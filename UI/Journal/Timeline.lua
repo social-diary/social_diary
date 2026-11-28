@@ -554,10 +554,16 @@ local function BuildTimelineRow(list)
     -- it out puts it away (TLN-12, UI/Dungeon/Spread.lua). An episode with
     -- something folded away opens and folds; all its other lines answer,
     -- open or folded, the rows on its bracket too.
-    row:SetScript("OnMouseUp", function(self)
+    -- A right click on a note's line is its menu (Profile.lua's J.NoteMenu:
+    -- change it, or what else it may become).
+    row:SetScript("OnMouseUp", function(self, button)
         if self.item and self.item.note and J.EditNote then
             GameTooltip:Hide()
-            J.EditNote(self.item.note)
+            if button == "RightButton" and J.NoteMenu then
+                MenuUtil.CreateContextMenu(self, J.NoteMenu(self.item.note))
+            else
+                J.EditNote(self.item.note)
+            end
             return
         end
         -- An aside's slip or its line: its feature's click (a free card:

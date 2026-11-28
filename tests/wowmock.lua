@@ -1059,6 +1059,9 @@ local function Description(text, kind, a, b)
     d.CreateRadio = Adder("radio")
     d.CreateCheckbox = Adder("checkbox")
     d.CreateDivider = Adder("divider")
+    -- (a line greyed out, and its tooltip: fn(tooltip, description))
+    d.SetEnabled = function(self, on) self.enabled = on end
+    d.SetTooltip = function(self, fn) self.tooltip = fn end
     return d
 end
 
@@ -1084,6 +1087,8 @@ function M.MenuClick(...)
         if not found then return false end
         node = found
     end
+    -- (a greyed-out line cannot be picked, as in the client)
+    if node.enabled == false then return false end
 
     if node.kind == "radio" or node.kind == "checkbox" then
         node.b()

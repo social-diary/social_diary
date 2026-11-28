@@ -20,6 +20,16 @@
 -- offered here where it is in KINDS. Only the character playing writes on a
 -- run of their own (`visit.me`): it is their writing. The time is never asked
 -- (TimeOf): it orders the notes and places a note on a timeline.
+--
+-- A note on the way (a diary note made a card, Features/Note/Convert.lua)
+-- has its time and no spot: { kind, t, way = true, timed = true, level, ... },
+-- no f, x, y, boss. The map places it as it places a death on the way, from
+-- its time, every time it is drawn (RunNotes.Way): at a boss's face where it
+-- falls in that boss's fight, else on the leg it falls on, so it follows the
+-- way the player draws. Moved by the player (Move), it breaks out: it takes
+-- the spot it was put on and `way` goes, as any note's. `timed`: its time is
+-- the one it was written at, so a move keeps it rather than reading one off
+-- the new spot. RunNotes.On, a caller with one floor in hand, never has one.
 
 local addonName, ns = ...
 
@@ -133,6 +143,39 @@ function RunNotes.TimeOf(visit, where)
     return math.floor(math.max(from, math.min(t, math.max(from, to))))
 end
 
+-- Where a note on the way stands on `visit` (`notes`, DungeonRun.Notes'):
+-- { boss = name } where its time falls in a boss's fight (its first pull to its
+-- kill), at that boss's face as a pinned note is; else the leg it falls on, as
+-- DungeonRun.When gives a death's ({ after, before, frac, open, dt, known,
+-- time }), for the map's LegPoint. Nil for a note with a spot of its own.
+function RunNotes.Way(visit, rec, notes)
+    local saved = Saved(rec)
+    if not (type(saved) == "table" and saved.way and type(saved.t) == "number") then return nil end
+    for _, e in ipairs(notes and notes.bosses or {}) do
+        local fight = e.fight
+        if fight and fight.from and fight.to and fight.from <= saved.t and saved.t <= fight.to then
+            local b = e.boss
+            local name = type(b) == "table" and b.name or b
+            if type(name) == "string" then return { boss = name } end
+        end
+    end
+    return ns.DungeonRun.When(visit, notes, saved.t)
+end
+
+-- The run `t` falls in among the logged-in character's own (RunNotes.Writable),
+-- of the dungeon `instanceID` where it is given: inside it from its start to its
+-- end, an open run to now. Nil where there is none.
+function RunNotes.RunAt(t, instanceID)
+    if type(t) ~= "number" then return nil end
+    for _, visit in pairs(ns.db.instances or {}) do
+        if RunNotes.Writable(visit) and (instanceID == nil or visit.instanceID == instanceID)
+            and type(visit.startedAt) == "number" and visit.startedAt <= t and t <= (visit.endedAt or ns.Now()) then
+            return visit
+        end
+    end
+    return nil
+end
+
 -- The character's level on the run at `t`: their own line among its members,
 -- else what their route says then.
 local function LevelOn(visit, t)
@@ -180,6 +223,25 @@ function RunNotes.Insert(visit, kind, fields, where)
     return rec
 end
 
+-- A note of `kind` on `visit` at time `t` with no spot: a note on the way
+-- (above), placed from its time whenever the map is drawn. `t` is the note's
+-- own, kept within the run. Returns the saved record, or nil where it cannot
+-- be (another character's run, a kind not offered, no time).
+function RunNotes.InsertOnWay(visit, kind, fields, t)
+    if not (RunNotes.Writable(visit) and RunNotes.Offered(kind) and type(t) == "number") then return nil end
+    local from = visit.startedAt or t
+    local to = math.max(from, visit.endedAt or ns.Now())
+    t = math.floor(math.max(from, math.min(t, to)))
+    local rec = { kind = kind, t = t, way = true, timed = true, level = LevelOn(visit, t) }
+    if not ns.Custom.Fill(rec, kind, fields, ns.Journey.Mine(), true, KINDS[kind].skip) then return nil end
+    if type(visit.custom) ~= "table" then visit.custom = {} end
+    local at = #visit.custom + 1
+    while at > 1 and (visit.custom[at - 1].t or 0) > t do at = at - 1 end
+    table.insert(visit.custom, at, rec)
+    Touched()
+    return rec
+end
+
 -- Fields changed on a note of the run's.
 function RunNotes.Edit(visit, rec, fields)
     local saved = Saved(rec)
@@ -190,7 +252,8 @@ function RunNotes.Edit(visit, rec, fields)
 end
 
 -- A note moved on the map (another floor, a boss or off one). Its time
--- follows the new spot, and the list stays oldest first.
+-- follows the new spot, but for a note whose time is its own (`timed`), and
+-- the list stays oldest first. A note on the way breaks out of it here.
 function RunNotes.Move(visit, rec, where)
     local saved = Saved(rec)
     local at = saved and Position(visit, saved)
@@ -198,7 +261,8 @@ function RunNotes.Move(visit, rec, where)
     local f, x, y, boss = Spot(where)
     if not f then return false end
     saved.f, saved.x, saved.y, saved.boss = f, x, y, boss
-    saved.t = RunNotes.TimeOf(visit, { f = f, x = x, y = y, boss = boss })
+    saved.way = nil
+    if not saved.timed then saved.t = RunNotes.TimeOf(visit, { f = f, x = x, y = y, boss = boss }) end
     table.remove(visit.custom, at)
     local to = #visit.custom + 1
     while to > 1 and (visit.custom[to - 1].t or 0) > saved.t do to = to - 1 end

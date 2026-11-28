@@ -453,3 +453,62 @@ Eq(asked, "Delete this note you wrote?\n\nIt comes off the map. This cannot be u
 Eq(visit.custom, nil, "not removed")
 Eq(#view.ownStrips, 0, "its strip left on the map")
 Page.Close(true)
+
+--------------------------------------------------------------------------
+Section("a note on the way (a diary note made a card): placed from its time; moved, it breaks out")
+
+view, spread = Open()
+view.K.Cursor = function() return cursor[1], cursor[2] end
+Clear()
+local B1, B2 = DOWN[1], DOWN[2]
+visit.pulls = { { name = B1.name, start = START + 600, stop = START + 700, killed = true },
+    { name = B2.name, start = START + 1500, stop = START + 1620, killed = true } }
+local onWay = RunNotes.InsertOnWay(visit, KIND, { icon = "heart", text = "between the two" }, START + 1000)
+Check(onWay and onWay.way and onWay.f == nil, "setup: a note on the way")
+Relay()
+if view.floors[view.floorIndex].uiMapID ~= 292 then view.links[2].scripts.OnClick(view.links[2]) end
+Eq(view.floors[view.floorIndex].uiMapID, 292, "setup: the floor of the kills")
+Eq(#view.plan.own, 1, "the note on the way not on the sheet of its leg")
+local o = view.plan.own[1]
+Eq(o.boss, nil, "between two fights: pinned to a face")
+Check(o.x and o.y, "no point on the sheet")
+Eq(#view.plan.ownMarks, 1, "no mark of its own on the way")
+Eq(#view.ownStrips, 1, "its strip not laid")
+-- In a boss's fight: at that boss's face, as a pinned note.
+local inFight = RunNotes.InsertOnWay(visit, KIND, { icon = "skull", text = "in the fight" }, START + 650)
+Relay()
+local pinnedTo
+for _, x in ipairs(view.plan.own) do
+    if (x.rec.customOf or x.rec) == inFight then pinnedTo = x.boss end
+end
+Eq(pinnedTo, B1.name, "in a fight: not at that boss's face")
+Eq(Page.NoteOwnOf(view, inFight).boss, B1.name, "NoteOwnOf does not say where it lies")
+Eq(#view.plan.ownMarks, 1, "a note in a fight took a mark of its own")
+-- Not on the other floor's sheet.
+view.links[1].scripts.OnClick(view.links[1])
+Eq(#view.plan.own, 0, "a note on the way on the other floor's sheet")
+view.links[2].scripts.OnClick(view.links[2])
+-- Changed: the form opens with the ring where it lies, nothing errs.
+local entry
+for _, x in ipairs(view.ownStrips) do if (x.rec.customOf or x.rec) == onWay then entry = x end end
+entry.strip.link.scripts.OnMouseUp(entry.strip.link, "RightButton")
+mock.MenuClick("Change this note")
+local wayForm = CardSheet.View()
+Check(wayForm:IsShown(), "Change did not open the form on a note on the way")
+Check(view.ring.used > 0, "no ring at the note on the way")
+wayForm.cancel.scripts.OnClick(wayForm.cancel)
+-- Moved: it takes the spot, leaves the way, keeps its time.
+Page.NoteMove(view, onWay)
+local mc = _G[Page.NOTE_MOVE.name]
+cursor = { view.w * 0.55, view.h * 0.7 }
+mc.scripts.OnMouseUp(mc, "LeftButton")
+Eq(onWay.way, nil, "moved, still on the way")
+Eq(onWay.f, 292, "moved, not on the floor it was put on")
+Eq(onWay.t, START + 1000, "moved, its own time lost")
+Relay()
+local moved = Page.NoteOwnOf(view, onWay)
+local mx, my = view.At(292, onWay.x, onWay.y)
+Check(moved and math.abs(moved.x - mx) < 1e-6 and math.abs(moved.y - my) < 1e-6, "not drawn at its new spot")
+visit.pulls = nil
+Clear()
+Page.Close(true)

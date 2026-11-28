@@ -416,6 +416,21 @@ local function CleanText(text, most, lines)
     return ns.Diary.Clean(text, most or TEXT_MOST)
 end
 
+-- Whether `text` goes into the text field `key` of `kind` whole: nothing cut
+-- for its length. Lines past the field's run on into its last, which is not
+-- a loss. Nothing to write fits nowhere. (A note made a card, Features/Note/
+-- Convert.lua: a note longer than its card is not offered.)
+function Custom.TextFits(kind, key, text)
+    local spec = SpecOf(kind)
+    for _, field in ipairs(spec and spec.fields or {}) do
+        if field.key == key and field.type == "text" then
+            local whole = CleanText(text, math.huge, field.lines)
+            return whole ~= nil and CleanText(text, field.most or TEXT_MOST, field.lines) == whole
+        end
+    end
+    return false
+end
+
 -- A diary entry a name may link to: only one in the diary.
 local function Linkable(guid)
     guid = ns.SafeGUID(guid)

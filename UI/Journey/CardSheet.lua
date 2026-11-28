@@ -883,7 +883,7 @@ local function Fields()
         local value = row:Get()
         local now = row.Key and row:Key() or value
         local guidKey = row.field.type == "person" and ns.Custom.GuidKey(row.field)
-        if view.where or now ~= row.was or (guidKey and row.guid ~= row.guidWas) then
+        if view.where or view.custom or now ~= row.was or (guidKey and row.guid ~= row.guidWas) then
             fields[row.field.key] = value
             if guidKey then fields[guidKey] = row.guid end
             if row.Extra then row:Extra(fields) end
@@ -914,7 +914,7 @@ local function Holding()
     local base = view.rec and ns.Custom.Values(view.rec) or nil
     local rec = ns.Custom.Shaped(view.kind, base, fields)
     if rec then
-        rec.t = rec.t or (view.where and view.where.from) or ns.Now()
+        rec.t = rec.t or (view.where and view.where.from) or (view.custom and view.custom.t) or ns.Now()
     end
     return rec
 end
@@ -1150,6 +1150,16 @@ local function Build()
     view.another:SetText(WORDS.another)
 
     view.save = K.Link(FONT.strong, function()
+        -- Opened with a store of its own (CardSheet.OpenWith): written
+        -- there, and told whether it was (its onClose, as the form goes).
+        local custom = view.custom
+        if custom then
+            local rec = custom.store.Insert(view.kind, (Fields()))
+            custom.saved = rec ~= nil
+            if rec then Style.PlaySound("write") end
+            Close(true)
+            return
+        end
         -- On a run's map: written through the run's own store, not the
         -- route's (CardSheet.OpenRun).
         local run = view.run
@@ -1249,8 +1259,17 @@ local function Build()
             if view:IsShown() and not view.run then view:Hide(true) end
         end)
     end
+    -- A form with a store of its own (OpenWith) is the open page's: the book
+    -- shut puts it away unwritten, as its page turned does (its hideWith).
+    book:HookScript("OnHide", function()
+        if view:IsShown() and view.custom then
+            view.custom.away = true
+            view:Hide(true)
+        end
+    end)
     view:HookScript("OnHide", RingOff)
     view:HookScript("OnHide", function() CardSheet.Unhost() end)
+    view:HookScript("OnHide", function() CardSheet.Release() end)
     view:HookScript("OnHide", Settle)
     view:HookScript("OnHide", PadRefresh)
     -- The target watched while a form with a creature's line is open
@@ -1492,7 +1511,7 @@ local function Lay(spec)
     view.hide:SetShown(detected)
     view.reset:SetShown(changed)
     view.remove:SetShown(inserted)
-    view.another:SetShown(view.where ~= nil and not view.run)
+    view.another:SetShown(view.where ~= nil and not view.run and not view.custom)
     if view.where and not view.run then view.another:PlaceAt(M, footAt) end
     if detected then
         view.hide:PlaceAt(M, linksAt)
@@ -1614,17 +1633,21 @@ end
 
 -- The form for `rec` of `kind`, or a new one to go `where`. A new one always
 -- starts from the kind's defaults: nothing typed outlives its form.
-function Open(kind, rec, where)
+-- `custom`: a new one opened with values and a store of its own
+-- (CardSheet.OpenWith).
+function Open(kind, rec, where, custom)
     local spec = ns.Custom.Spec(kind)
     if not spec then return end
     if not view then Build() end
     RowsOff(kind)
     ShowForm(true)
     view.kind, view.rec, view.where, view.rows = kind, rec, where, RowsOf(kind, spec)
+    view.custom = custom
     -- Scoped to a run's map: the rows its kind leaves out there (the free
     -- card's "Write it into the entry": RunNotes.KINDS[kind].skip) are off
     -- the form, and so out of what is written and of the card beside it.
-    local skip = view.run and view.run.skip
+    -- (a form with a store of its own says its own: OpenWith's `skip`)
+    local skip = (view.run and view.run.skip) or (custom and custom.skip)
     if skip then
         local kept = {}
         for _, row in ipairs(view.rows) do
@@ -1634,6 +1657,13 @@ function Open(kind, rec, where)
     end
     view.title:SetText(spec.heading or Capital(spec.label))
     local values = rec and ns.Custom.Values(rec) or spec.defaults or {}
+    -- (given values over the kind's defaults: a field they leave out, the icon,
+    -- starts as a new card's does)
+    if custom then
+        values = {}
+        for key, value in pairs(spec.defaults or {}) do values[key] = value end
+        for key, value in pairs(custom.values or {}) do values[key] = value end
+    end
     -- What a detected card shows but keeps elsewhere (Core/Custom.lua's `values`).
     if rec and spec.values then spec.values(values, rec.customOf or rec) end
     -- (the card beside the form written once they are all in: Lay)
@@ -1662,7 +1692,7 @@ function Open(kind, rec, where)
     -- With the pad in hand no line takes the cursor by itself: A gives it one
     -- (UI/Journey/CardPad.lua), and a line holding it unasked would take the
     -- keyboard's keys from play with no sign of it under the pad's box.
-    if where and not ns.UI.Pad.Input.Active() then
+    if (where or custom) and not ns.UI.Pad.Input.Active() then
         for _, row in ipairs(view.rows) do
             local first = Lines(row)[1]
             if first and first.box:IsShown() then
@@ -1728,6 +1758,49 @@ function CardSheet.Unhost()
     view:SetAllPoints(book)
     view:SetFrameLevel(book:GetFrameLevel() + 40)
     if run.onClose then run.onClose() end
+end
+
+-- A new card's form filled with values given, saved through a store of its
+-- own, on the book over whatever page is open (no plate under it: no ring,
+-- no spot, no "Choose another", no Delete). `scope`:
+--   values     the fields to start from, over the kind's defaults
+--   t          the card's time, for the card beside the form
+--   skip       the kind's rows left out (as OpenRun's)
+--   store      { Insert(kind, fields) }: where it is written; the card, or
+--              nil where it could not be
+--   hideWith   a frame: hidden (its page turned, the book shut), it puts
+--              the form away unwritten
+--   onClose(saved, away)  after it is put away, however; `saved` whether
+--              Save wrote it, `away` whether its page or the book went
+-- Returns the view.
+local hiders = setmetatable({}, { __mode = "k" })
+function CardSheet.OpenWith(kind, scope)
+    if not ns.Custom.Spec(kind) then return nil end
+    if not view then Build() end
+    if view:IsShown() then Close(true) end
+    RingOff()
+    local frame = scope.hideWith
+    if frame and not hiders[frame] then
+        hiders[frame] = true
+        frame:HookScript("OnHide", function(self)
+            local c = view and view:IsShown() and view.custom
+            if c and c.hideWith == self then
+                c.away = true
+                view:Hide(true)
+            end
+        end)
+    end
+    scope.saved, scope.away = nil, nil
+    Open(kind, nil, nil, scope)
+    return view
+end
+
+-- The form opened by OpenWith put away: its caller told whether it was saved.
+function CardSheet.Release()
+    local custom = view and view.custom
+    if not custom then return end
+    view.custom = nil
+    if custom.onClose then custom.onClose(custom.saved == true, custom.away == true) end
 end
 
 -- The run the form is scoped to now (OpenRun's scope), or nil.

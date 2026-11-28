@@ -179,7 +179,7 @@ local function RingPoint(view)
     if r.sx then return r.sx, r.sy, r.r end
     local t = r.boss and view.plan.targets[r.boss]
     if t then return t.x, t.y, t.r + RING.face end
-    if not view.At then return nil end
+    if not (view.At and r.f and r.x and r.y) then return nil end
     local x, y = view.At(r.f, r.x, r.y)
     if x then return x, y, RING.r end
 end
@@ -230,13 +230,35 @@ local function Store(visit)
     }
 end
 
+-- Where `rec` lies on the sheet as laid (Print.lua's plan.own): its entry
+-- ({ rec, x, y, boss, mark }), or nil where it is not on this sheet.
+local function OwnOf(view, rec)
+    local saved = Saved(rec)
+    for _, o in ipairs(view.plan and view.plan.own or {}) do
+        if Saved(o.rec) == saved then return o end
+    end
+    return nil
+end
+DungeonPage.NoteOwnOf = OwnOf
+
+-- The ring's place for `rec`: its own spot, or for a note on the way (no
+-- spot: RunNotes.Way), where the sheet laid it, its face or its point; nil
+-- where it is not on this sheet.
+local function RingOf(view, rec)
+    if rec.f and rec.x and rec.y then return { f = rec.f, x = rec.x, y = rec.y, boss = rec.boss } end
+    local o = OwnOf(view, rec)
+    if not o then return nil end
+    if o.boss then return { boss = o.boss } end
+    return { sx = o.x, sy = o.y, r = RING.r }
+end
+
 -- The form on the table for `rec` (nil: a new note at `where`), the ring at
 -- its spot while it is up.
 local function OpenForm(view, kind, rec, where)
     local spread = DungeonPage.Spread()
     if not spread then return end
     local visit = view.visit
-    local ringAt = where or { f = rec.f, x = rec.x, y = rec.y, boss = rec.boss }
+    local ringAt = where or RingOf(view, rec)
     SetRing(view, ringAt)
     CardSheet().OpenRun(kind, rec, {
         host = spread, where = where, skip = ns.RunNotes.KINDS[kind] and ns.RunNotes.KINDS[kind].skip,
@@ -258,7 +280,7 @@ local function OpenForm(view, kind, rec, where)
         end,
         hear = function(form) DungeonPage.Hear(form) end,
         onClose = function()
-            if view.ringAt == ringAt then SetRing(view, nil) end
+            if ringAt and view.ringAt == ringAt then SetRing(view, nil) end
             if spread:IsShown() then DungeonPage.StandIn(DungeonPage.SPREAD.name) end
             ns.UI.Pad.Refresh()
         end,

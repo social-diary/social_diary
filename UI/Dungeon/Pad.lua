@@ -183,8 +183,11 @@ local function AddMarks(f, view)
             if moving then
                 local rec = moving.rec
                 local saved = rec.customOf or rec
-                if rec.boss and what == "boss" and DungeonPage.NoteWhereOfHit(view, hit)
-                    and DungeonPage.NoteWhereOfHit(view, hit).boss == rec.boss then
+                -- (pinned, or a note on the way laid at a face: RunNotes.Way)
+                local own = not rec.boss and DungeonPage.NoteOwnOf and DungeonPage.NoteOwnOf(view, rec)
+                local pinned = rec.boss or (own and own.boss)
+                if pinned and what == "boss" and DungeonPage.NoteWhereOfHit(view, hit)
+                    and DungeonPage.NoteWhereOfHit(view, hit).boss == pinned then
                     start = item
                 end
                 for _, r in ipairs(hit.own or {}) do

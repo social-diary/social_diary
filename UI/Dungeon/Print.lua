@@ -419,15 +419,41 @@ function DungeonPage.Plan(spec)
     -- any other has a mark of its own at its spot, two within
     -- OWN_MARK.merge sharing one (the oldest's). Their marks are spots the
     -- folds keep off too.
+    -- A note on the way (RunNotes.Way: a diary note made a card) has no spot
+    -- of its own: it is placed from its time every time, as a death on the
+    -- way is. In a boss's fight it is pinned to that boss's face, where the
+    -- face is on this sheet; else on the leg it falls on (LegPoint, the
+    -- path above); with no way drawn at all, beside the boss before it or
+    -- after it, else at the way in. Off this sheet, it is not shown here.
     plan.own, plan.ownMarks = {}, {}
-    local byName = {}
-    for _, mark in ipairs(plan.marks) do byName[ns.Dungeons.Norm(mark.name)] = mark.name end
+    local byName, markOf = {}, {}
+    for _, mark in ipairs(plan.marks) do
+        byName[ns.Dungeons.Norm(mark.name)] = mark.name
+        markOf[ns.Dungeons.Norm(mark.name)] = mark
+    end
+    local function Beside(b)
+        local m = b and markOf[ns.Dungeons.Norm(b.name)]
+        if m then return m.x - (MEDAL.kill / 2 + DEATH.ring) * 0.9, m.y + (MEDAL.kill / 2 + DEATH.ring) * 0.9 end
+    end
     local OM = DungeonPage.OWN_MARK
     for _, rec in ipairs(ns.RunNotes and ns.RunNotes.List(visit) or {}) do
-        local x, y
-        if spec.floor then x, y = At(rec.f, rec.x, rec.y) end
+        local x, y, pinned
+        local way = spec.floor and ns.RunNotes.Way(visit, rec, notes)
+        if way and way.boss then
+            local m = markOf[ns.Dungeons.Norm(way.boss)]
+            if m then x, y, pinned = m.at[1], m.at[2], m.name end
+        elseif way then
+            x, y = DungeonPage.LegPoint(plan.path, way)
+            if not x and not plan.path then
+                x, y = Beside(way.after)
+                if not x then x, y = Beside(way.before) end
+                if not x and plan.door then x, y = plan.door.x, plan.door.y end
+            end
+        elseif spec.floor then
+            x, y = At(rec.f, rec.x, rec.y)
+        end
         if x and DungeonPage.NoteFace(rec.kind) then
-            local boss = rec.boss and byName[ns.Dungeons.Norm(rec.boss)] or nil
+            local boss = pinned or (rec.boss and byName[ns.Dungeons.Norm(rec.boss)]) or nil
             local o = { rec = rec, x = x, y = y, boss = boss }
             if not boss then
                 for k, m in ipairs(plan.ownMarks) do

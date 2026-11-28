@@ -571,6 +571,13 @@ ns.Locale.Add("enUS", {
     ["Now level %s"] = "Now level %s",
     -- Features/Note/Card.lua
     ["Whose page?"] = "Whose page?",
+    -- Features/Note/Convert.lua
+    ["Another of your characters wrote this note. Only they can move it to their map."] = "Another of your characters wrote this note. Only they can move it to their map.",
+    ["Too long for a card on your map. Shorten the note first."] = "Too long for a card on your map. Shorten the note first.",
+    ["A card on your map names four people at most. Unlink some of them first."] = "A card on your map names four people at most. Unlink some of them first.",
+    ["There is nowhere on your map to put this note."] = "There is nowhere on your map to put this note.",
+    ["Move it to your map"] = "Move it to your map",
+    ["A card on your map replaces the note, where and when you wrote it."] = "A card on your map replaces the note, where and when you wrote it.",
     -- Features/Note/Icons.lua
     ["A note"] = "A note",
     ["A meeting"] = "A meeting",
@@ -1088,10 +1095,10 @@ ns.Locale.Add("enUS", {
     ["See their story"] = "See their story",
     ["See where you saw them"] = "See where you saw them",
     ["Go to the tabs"] = "Go to the tabs",
-    ["Change the note"] = "Change the note",
     ["Write about them"] = "Write about them",
     ["Back to the left page"] = "Back to the left page",
     -- UI/Journal/Profile.lua
+    ["Change the note"] = "Change the note",
     ["Their story"] = "Their story",
     ["Add a note"] = "Add a note",
     ["edit"] = "edit",
@@ -1708,6 +1715,7 @@ ns.Locale.Add("enUS", {
     ["ABOUT"] = "ABOUT",
     ["What happened? Write it down while you remember it."] = "What happened? Write it down while you remember it.",
     ["Delete this note"] = "Delete this note",
+    ["Save your changes to the note first."] = "Save your changes to the note first.",
     ["Save"] = "Save",
     ["Link who it is about"] = "Link who it is about",
     ["A new note"] = "A new note",

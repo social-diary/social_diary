@@ -69,6 +69,7 @@ local FILES = {
     "custom_campfire",
     "custom_note",
     "run_notes",
+    "note_convert", "note_card_ui",
     "note_sheet",
     "margin_row",
     "note_icons",
