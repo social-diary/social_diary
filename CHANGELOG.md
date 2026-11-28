@@ -2,8 +2,23 @@
 
 ## [Unreleased]
 
+### Shiny new Things
+
+- You can now choose what each page of _Your Diary_ shows
+  - Right-click a _Plate_ or a person to leave it out
+- Auto-Add Players now follows rules you can create yourself
+  - Each rule also can set a tag to the new entry, to find them in _People_
+- _Your Diary_ remembers your city trips: auctions, mail, crafting, quests and the gear you put on in town on one sheet
+- _Your Diary_ notices people wearing gear you made them
+  - And people who gave or sold you the gear you wear
+- _Toasts_ can now all be switched off at once
+- Write your own notes on a run's map in the _Dungeon View_
+  - Right-click the map, or a boss to pin the note to it
+  - Anyone you name on a note finds it on their timeline
+
 ### Fixes
 
+- Lucky and unlucky quest drops in _Your Diary_ are judged fairly now
 - A death to another player is no longer written down twice (#74)
 
 ## [4.2.6]

@@ -22,11 +22,13 @@
 -- What a generator may describe (the description's methods): CreateTitle,
 -- CreateButton (a callback; or a submenu, its children made on it),
 -- CreateRadio and CreateCheckbox (isSelected, setSelected, data),
--- CreateDivider, CreateSpacer, SetEnabled, SetResponse; any other method is
--- heard and does nothing (a tooltip, a scroll mode).
+-- CreateDivider, CreateSpacer, SetEnabled, SetResponse, SetTooltip (its
+-- function given the GameTooltip, shown while the pad stands on the line);
+-- any other method is heard and does nothing (a scroll mode).
 --
 -- With the pad: up and down walk the choices (titles, dividers and the
--- disabled passed over); A on a choice does what the mouse's pick does (a
+-- disabled passed over, but for a disabled one with a tooltip: it is stood on
+-- so the tooltip can say why, and A does nothing there); A on a choice does what the mouse's pick does (a
 -- button's callback, a radio's or checkbox's setSelected, with its data),
 -- and closes or stays open as Blizzard's does: closes, a checkbox stays,
 -- and a callback's MenuResponse (Open / Refresh stay, Close / CloseAll
@@ -124,6 +126,7 @@ function Element:CreateCheckbox(text, isSelected, setSelected, data)
 end
 function Element:SetEnabled(on) self.enabled = on end
 function Element:SetResponse(response) self.response = response end
+function Element:SetTooltip(fn) self.tooltip = fn end
 
 local function Enabled(e)
     if type(e.enabled) == "function" then return e.enabled(e.data) and true or false end
@@ -535,8 +538,18 @@ function scope.build(f)
             f:Add("menu", {
                 key = key, index = index, element = e,
                 level = slip:GetFrameLevel() + 3,
-                available = function() return Enabled(e) end,
-                enter = function() end, leave = function() end,
+                available = function() return Enabled(e) or type(e.tooltip) == "function" end,
+                enter = function()
+                    local laid = slips[Depth()]
+                    local line = laid and laid.at and laid.at[index]
+                    if not (line and type(e.tooltip) == "function") then return end
+                    GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
+                    e.tooltip(GameTooltip, e)
+                    GameTooltip:Show()
+                end,
+                leave = function()
+                    if type(e.tooltip) == "function" then GameTooltip:Hide() end
+                end,
                 press = function() Pick(index) end,
                 step = function(dir)
                     if dir == "RIGHT" and HasSub(e) then return In(index) end
@@ -573,9 +586,12 @@ function scope.legend()
     local item = scope.focus and scope.focus:Current()
     local e = item and item.element
     local sub = e and HasSub(e)
+    local back = { "PAD2", (state and #state.path > 0) and PROMPT.back or PROMPT.away }
+    -- (a greyed-out line stood on for its tooltip: nothing for A to do)
+    if e and not Enabled(e) then return { back } end
     return {
         { "PAD1", sub and PROMPT.open or PROMPT.choose, main = true },
-        { "PAD2", (state and #state.path > 0) and PROMPT.back or PROMPT.away },
+        back,
     }
 end
 

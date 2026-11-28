@@ -163,7 +163,7 @@ local NOOPS = {
     "SetShadowOffset", "SetShadowColor", "SetGradient", "SetDesaturated",
     "SetAtlas", "AddMaskTexture", "SetRotation", "SetHitRectInsets",
     "SetFixedFrameStrata", "SetFixedFrameLevel", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetVertexOffset",
-    "SetPassThroughButtons", "EnableKeyboard", "SetPropagateKeyboardInput", "SetHyperlinksEnabled", "SetFixedFrameStrata",
+    "SetPassThroughButtons", "EnableKeyboard", "SetTextInsets", "SetPropagateKeyboardInput", "SetHyperlinksEnabled", "SetFixedFrameStrata",
 }
 
 local ANCHORS = {}
@@ -222,6 +222,14 @@ local function NewWidget(frameType, name, parent, template)
         if n > 0 then rec.points[n] = anchor else rec.points[#rec.points + 1] = anchor end
     end
     function w:ClearAllPoints() rec.points = {} end
+    -- An anchor read back, as set (the client normalises a short SetPoint;
+    -- the mock gives what was passed): point, then its arguments.
+    function w:GetNumPoints() return #rec.points end
+    function w:GetPoint(i)
+        local a = rec.points[i or 1]
+        if not a then return nil end
+        return a.point, unpack(a.args, 1, a.args.n)
+    end
     function w:SetAllPoints(relative)
         rec.points = {}
         Anchor("TOPLEFT", relative or self.parent, "TOPLEFT")
@@ -852,6 +860,8 @@ _G.NUM_BAG_SLOTS = 4
 M.bags = { [0] = { size = 16 } }
 M.equipped = {}
 M.itemInfo = {}
+M.itemByName = {}
+M.itemAsked = {}
 
 _G.C_Container = {
     GetContainerNumSlots = function(bag)
@@ -880,9 +890,20 @@ _G.GetInventoryItemQuality = function(_, slot)
 end
 
 -- M.itemInfo[itemID].icon is its icon (134400, the question mark, else);
--- .quality what GetItemQualityByID says (nil, not cached, else).
+-- .quality what GetItemQualityByID says (nil, not cached, else); .name what
+-- GetItemNameByID says (nil, not cached, else; M.itemAsked[itemID] counts the
+-- loads asked for).
 _G.C_Item = {
     GetItemInfoInstant = function(id)
+        -- By name, as the client: only an item in its cache
+        -- (M.itemByName[name] = itemID), nil else.
+        if type(id) == "string" and not tonumber(id) and not id:find("item:") then
+            local byName = M.itemByName[id]
+            if not byName then return nil end
+            id = byName
+        elseif type(id) == "string" and id:find("item:") then
+            id = tonumber(id:match("item:(%d+)"))
+        end
         local info = M.itemInfo[tonumber(id)]
         if not info then return id, "Miscellaneous", "Junk", "", 134400, 15, 0 end
         return id, nil, nil, info.equipLoc or "", info.icon or 134400, info.classID or 15, info.subclassID or 0
@@ -894,6 +915,13 @@ _G.C_Item = {
     GetItemQualityByID = function(id)
         local info = M.itemInfo[tonumber(id)]
         return info and info.quality
+    end,
+    GetItemNameByID = function(id)
+        local info = M.itemInfo[tonumber(id)]
+        return info and info.name
+    end,
+    RequestLoadItemDataByID = function(id)
+        M.itemAsked[tonumber(id)] = (M.itemAsked[tonumber(id)] or 0) + 1
     end,
 }
 
@@ -1031,6 +1059,9 @@ local function Description(text, kind, a, b)
     d.CreateRadio = Adder("radio")
     d.CreateCheckbox = Adder("checkbox")
     d.CreateDivider = Adder("divider")
+    -- (a line greyed out, and its tooltip: fn(tooltip, description))
+    d.SetEnabled = function(self, on) self.enabled = on end
+    d.SetTooltip = function(self, fn) self.tooltip = fn end
     return d
 end
 
@@ -1056,6 +1087,8 @@ function M.MenuClick(...)
         if not found then return false end
         node = found
     end
+    -- (a greyed-out line cannot be picked, as in the client)
+    if node.enabled == false then return false end
 
     if node.kind == "radio" or node.kind == "checkbox" then
         node.b()

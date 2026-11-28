@@ -49,9 +49,9 @@ TestData.Register("route", function(c)
     Hunt(stop, stop.to - 300, STONETALON, 0.71, 0.61, { 6284, "Harpies Threaten", "Witchwing Talon" }, 6, 11,
         4022, "Bloodfury Harpy", { itemID = 5064 })
     -- Good luck in a narrow column (the lucky card's M, two lines on its
-    -- tag): the remains off the first, where nine were expected.
+    -- tag): the remains off the first, where twelve were expected.
     Hunt(stop, stop.to - 250, STONETALON, 0.72, 0.62, { 6283, "Bloodfury Bloodline", "Bloodfury Ripper's Remains" },
-        1, 1, 4024, "Bloodfury Ripper", { expected = 9 })
+        1, 1, 4024, "Bloodfury Ripper", { expected = 12 })
 
     -- Level 13, back at the Crossroads after the Wailing Caverns.
     stop = c.Stop(13, "The Crossroads")
@@ -67,13 +67,14 @@ TestData.Register("route", function(c)
         3, 4, 3239, "Thunder Lizard", { expected = 33 })
 
     -- Level 14, Camp Taurajo. Good luck (EXT-3): the one item off the
-    -- first kill, where ten were expected; and seven off four, where 58
-    -- were.
+    -- first kill, where twelve were expected; and seven off twelve, where
+    -- 41 were. (Luck is how seldom a hunt goes this way, Kind.lua's
+    -- T.fortune: one in ten or less.)
     stop = c.Stop(14, "Camp Taurajo")
     Hunt(stop, stop.to - 900, BARRENS, 0.46, 0.59, { 852, "Hezrul's Head", "Hezrul's Head" }, 1, 1, 3396,
-        "Hezrul Bloodmark", { expected = 10, itemID = 5025 })
-    Hunt(stop, stop.to - 300, BARRENS, 0.48, 0.60, { 4021, "Counterattack!", "Kolkar Booty Key" }, 7, 4, 3275,
-        "Kolkar Marauder", { expected = 58.3 })
+        "Hezrul Bloodmark", { expected = 12, itemID = 5025 })
+    Hunt(stop, stop.to - 300, BARRENS, 0.48, 0.60, { 4021, "Counterattack!", "Kolkar Booty Key" }, 7, 12, 3275,
+        "Kolkar Marauder", { expected = 41 })
 
     -- Level 15, the Raptor Grounds. The bad luck: five horns took 26
     -- raptors of two kinds, where twelve were expected (EXT-2).

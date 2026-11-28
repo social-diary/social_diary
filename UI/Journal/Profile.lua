@@ -85,6 +85,37 @@ function J.EditNote(note)
     if note then OpenNote(note) end
 end
 
+-- A note's menu on the timeline (its line's right click, UI/Journal/
+-- Timeline.lua; the pad's Y, UI/Journal/PeoplePad.lua, on Pad.Menu: the
+-- same generator, so the two never drift): change it, as its click does,
+-- then whatever else it may become (UI/Paper/NoteSheet.lua's choices). One
+-- that cannot be taken now is in the menu all the same, greyed, its tooltip
+-- saying why.
+function J.NoteMenu(note)
+    local Sheet = ns.UI.NoteSheet
+    return function(_, root)
+        root:CreateButton(ns.L["Change the note"], function() J.EditNote(note) end)
+        for _, spec in ipairs(Sheet.Choices()) do
+            local ok, why = Sheet.May(spec, note)
+            local button = root:CreateButton(spec.label, function()
+                local p = J.journal and J.journal.profile
+                if not (p and ns.Notes.Get(note.id)) then return end
+                GameTooltip:Hide()
+                spec.choose(note, function(done)
+                    if done then ns.UI.RefreshJournal() end
+                    ns.UI.Pad.Refresh()
+                end, p:GetParent())
+            end)
+            if not ok then button:SetEnabled(false) end
+            local tip = Sheet.Tip(spec, ok, why)
+            button:SetTooltip(function(tooltip)
+                tooltip:SetText(unpack(tip[1]))
+                for i = 2, #tip do tooltip:AddLine(unpack(tip[i])) end
+            end)
+        end
+    end
+end
+
 -- A stranger's glimpse (the stranger-glimpse proposal, 5 Nov 2026;
 -- UI/Journal/Glimpse.lua) where nobody's page is open: shown for J.glimpse
 -- while ns.Glimpse.Of still has one (read afresh every time: the buffer
