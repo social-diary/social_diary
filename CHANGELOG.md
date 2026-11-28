@@ -16,6 +16,10 @@
   - Right-click the map, or a boss to pin the note to it
   - Anyone you name on a note finds it on their timeline
 
+### Fixes
+
+- Lucky and unlucky quest drops in _Your Diary_ are judged fairly now
+
 ## [4.2.6]
 
 This Update makes your save files around 60 to 80% smaller, and a new _Memory_ setting caps how many strangers the diary keeps.

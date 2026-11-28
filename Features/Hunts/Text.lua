@@ -57,7 +57,9 @@ end
 -- expected, or it came out even.
 function Hunts.ExpectedWords(hunt)
     if not hunt.expected then return "" end
-    local off = math.floor((hunt.kills or 0) - hunt.expected + 0.5)
+    -- Off the figure the card prints (ExpectedLabel), rounded once: 4 kills
+    -- against 10.5 is "expected 11" and 7 fewer, never 6 (28 Nov).
+    local off = (hunt.kills or 0) - math.floor(hunt.expected + 0.5)
     if off == 0 then return "" end
     return Counts(math.abs(off), off > 0 and L["%d more than expected|%d more than expected##plural"]
         or L["%d fewer than expected|%d fewer than expected##plural"])
@@ -200,9 +202,8 @@ local function OffLine(hunts, all)
     local off = 0
     for _, hunt in ipairs(hunts) do
         if not hunt.expected then return nil end
-        off = off + (hunt.kills or 0) - hunt.expected
+        off = off + (hunt.kills or 0) - math.floor(hunt.expected + 0.5)
     end
-    off = math.floor(off + 0.5)
     if off == 0 then return nil end
     return Counts(math.abs(off), OFF[(off > 0 and "more" or "fewer") .. (all and "All" or "")])
 end
