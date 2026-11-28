@@ -118,6 +118,13 @@ ns.Locale.Add("ruRU", {
     ["Now level %s"] = "Теперь на %s-м уровне",
     -- Features/Note/Card.lua
     ["Whose page?"] = "Чья страница?",
+    -- Features/Note/Convert.lua
+    ["Another of your characters wrote this note. Only they can move it to their map."] = "Эту заметку написал другой твой персонаж. Перенести её на свою карту может только он.",
+    ["Too long for a card on your map. Shorten the note first."] = "Слишком длинно для карточки на твоей карте. Сначала сократи заметку.",
+    ["A card on your map names four people at most. Unlink some of them first."] = "Карточка на твоей карте вмещает не больше четырёх имён. Сначала отвяжи кого-нибудь.",
+    ["There is nowhere on your map to put this note."] = "На твоей карте некуда поместить эту заметку.",
+    ["Move it to your map"] = "Перенести на свою карту",
+    ["A card on your map replaces the note, where and when you wrote it."] = "Заметку заменит карточка на твоей карте, там и тогда, где и когда заметка написана.",
     -- Features/Note/Icons.lua
     ["A note"] = "Заметка",
     ["A meeting"] = "Встреча",

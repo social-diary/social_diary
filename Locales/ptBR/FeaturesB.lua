@@ -120,6 +120,13 @@ ns.Locale.Add("ptBR", {
     ["Now level %s"] = "Chegou ao nível %s",
     -- Features/Note/Card.lua
     ["Whose page?"] = "A página de quem?",
+    -- Features/Note/Convert.lua
+    ["Another of your characters wrote this note. Only they can move it to their map."] = "Outro personagem seu escreveu esta nota. Só esse personagem pode movê-la para o próprio mapa.",
+    ["Too long for a card on your map. Shorten the note first."] = "Longa demais para um cartão no seu mapa. Encurte a nota primeiro.",
+    ["A card on your map names four people at most. Unlink some of them first."] = "Um cartão no seu mapa cita no máximo quatro pessoas. Desvincule algumas primeiro.",
+    ["There is nowhere on your map to put this note."] = "Não há lugar no seu mapa para pôr esta nota.",
+    ["Move it to your map"] = "Mover para o seu mapa",
+    ["A card on your map replaces the note, where and when you wrote it."] = "Um cartão no seu mapa substitui a nota, onde e quando você a escreveu.",
     -- Features/Note/Icons.lua
     ["A note"] = "Uma nota",
     ["A meeting"] = "Um encontro",

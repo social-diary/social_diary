@@ -206,6 +206,7 @@ ns.Locale.Add("zhTW", {
     ["ABOUT"] = "關於",
     ["What happened? Write it down while you remember it."] = "發生了什麼事？趁還記得，趕快寫下來。",
     ["Delete this note"] = "刪除這則筆記",
+    ["Save your changes to the note first."] = "先儲存你對這則筆記的修改。",
     ["Save"] = "儲存",
     ["Link who it is about"] = "連結相關的人",
     ["A new note"] = "新筆記",

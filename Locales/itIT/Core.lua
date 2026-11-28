@@ -191,6 +191,7 @@ ns.Locale.Add("itIT", {
     ["ABOUT"] = "SU",
     ["What happened? Write it down while you remember it."] = "Che cos’è successo? Scrivilo finché te lo ricordi.",
     ["Delete this note"] = "Elimina questa nota",
+    ["Save your changes to the note first."] = "Prima salva le modifiche alla nota.",
     ["Save"] = "Salva",
     ["Link who it is about"] = "Collega la persona di cui parla",
     ["A new note"] = "Una nuova nota",

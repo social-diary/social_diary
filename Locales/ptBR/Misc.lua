@@ -89,6 +89,7 @@ ns.Locale.Add("ptBR", {
     ["ABOUT"] = "SOBRE",
     ["What happened? Write it down while you remember it."] = "O que aconteceu? Escreva enquanto ainda lembra.",
     ["Delete this note"] = "Excluir esta nota",
+    ["Save your changes to the note first."] = "Salve as alterações da nota primeiro.",
     ["Save"] = "Salvar",
     ["Link who it is about"] = "Vincular a quem se refere",
     ["A new note"] = "Uma nova nota",

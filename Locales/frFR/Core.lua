@@ -209,6 +209,7 @@ ns.Locale.Add("frFR", {
     ["ABOUT"] = "À PROPOS DE",
     ["What happened? Write it down while you remember it."] = "Que s’est-il passé ? Écris-le tant que tu t’en souviens.",
     ["Delete this note"] = "Supprimer cette note",
+    ["Save your changes to the note first."] = "Enregistre d’abord les modifications de la note.",
     ["Save"] = "Enregistrer",
     ["Link who it is about"] = "Lier la personne concernée",
     ["Your note"] = "Ta note",

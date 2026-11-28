@@ -217,6 +217,7 @@ ns.Locale.Add("plPL", {
     ["ABOUT"] = "DOTYCZY",
     ["What happened? Write it down while you remember it."] = "Co się wydarzyło? Zapisz to, póki pamiętasz.",
     ["Delete this note"] = "Usuń tę notatkę",
+    ["Save your changes to the note first."] = "Najpierw zapisz zmiany w notatce.",
     ["Save"] = "Zapisz",
     ["Link who it is about"] = "Powiąż postacie z notatką",
     ["A new note"] = "Nowa notatka",

@@ -209,6 +209,7 @@ ns.Locale.Add("esES", {
     ["ABOUT"] = "SOBRE",
     ["What happened? Write it down while you remember it."] = "¿Qué pasó? Escríbelo mientras lo recuerdas.",
     ["Delete this note"] = "Eliminar esta nota",
+    ["Save your changes to the note first."] = "Guarda primero los cambios de la nota.",
     ["Save"] = "Guardar",
     ["Link who it is about"] = "Vincular a quién se refiere",
     ["A new note"] = "Una nota nueva",

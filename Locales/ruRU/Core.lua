@@ -210,6 +210,7 @@ ns.Locale.Add("ruRU", {
     ["ABOUT"] = "О КОМ",
     ["What happened? Write it down while you remember it."] = "Что случилось? Запиши, пока помнишь.",
     ["Delete this note"] = "Удалить эту заметку",
+    ["Save your changes to the note first."] = "Сначала сохрани изменения в заметке.",
     ["Save"] = "Сохранить",
     ["Link who it is about"] = "Привязать, о ком заметка",
     ["A new note"] = "Новая заметка",

@@ -270,6 +270,17 @@ ns.Locale.Add("deDE", {
     ["Now level %s"] = "Jetzt Stufe %s",
     -- Features/Note/Card.lua
     ["Whose page?"] = "Wessen Seite?",
+    -- Features/Note/Convert.lua
+    ["Another of your characters wrote this note. Only they can move it to their map."] =
+        "Einer deiner anderen Charaktere hat diese Notiz geschrieben. Nur er kann sie auf seine Karte übertragen.",
+    ["Too long for a card on your map. Shorten the note first."] =
+        "Zu lang für eine Karte auf deiner Landkarte. Kürze zuerst die Notiz.",
+    ["A card on your map names four people at most. Unlink some of them first."] =
+        "Eine Karte auf deiner Landkarte nennt höchstens vier Personen. Löse zuerst ein paar Verknüpfungen.",
+    ["There is nowhere on your map to put this note."] = "Auf deiner Karte gibt es keine Stelle für diese Notiz.",
+    ["Move it to your map"] = "Auf deine Karte übertragen",
+    ["A card on your map replaces the note, where and when you wrote it."] =
+        "Eine Karte auf deiner Landkarte ersetzt die Notiz, wo und wann du sie geschrieben hast.",
     -- Features/Note/Icons.lua
     ["A note"] = "Eine Notiz",
     ["A meeting"] = "Eine Begegnung",

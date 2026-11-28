@@ -117,6 +117,13 @@ ns.Locale.Add("zhCN", {
     ["Now level %s"] = "现在%s级",
     -- Features/Note/Card.lua
     ["Whose page?"] = "谁的页面？",
+    -- Features/Note/Convert.lua
+    ["Another of your characters wrote this note. Only they can move it to their map."] = "这条笔记是你的另一个角色写的。只有那个角色能把它移到自己的地图上。",
+    ["Too long for a card on your map. Shorten the note first."] = "太长了，放不进地图上的卡片。请先缩短笔记。",
+    ["A card on your map names four people at most. Unlink some of them first."] = "地图上的一张卡片最多写4个人。请先取消关联其中几位。",
+    ["There is nowhere on your map to put this note."] = "你的地图上没有地方放这条笔记。",
+    ["Move it to your map"] = "移到你的地图上",
+    ["A card on your map replaces the note, where and when you wrote it."] = "这条笔记会换成你地图上的一张卡片，地点和时间与你写下它时相同。",
     -- Features/Note/Icons.lua
     ["A note"] = "一则笔记",
     ["A meeting"] = "相遇",

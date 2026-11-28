@@ -85,6 +85,7 @@ ns.Locale.Add("deDE", {
     ["What happened? Write it down while you remember it."] =
         "Was ist passiert? Schreib es auf, solange du es noch weißt.",
     ["Delete this note"] = "Diese Notiz löschen",
+    ["Save your changes to the note first."] = "Speichere zuerst deine Änderungen an der Notiz.",
     ["Save"] = "Speichern",
     ["Link who it is about"] = "Verknüpfen, um wen es geht",
     ["A new note"] = "Eine neue Notiz",

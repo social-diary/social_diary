@@ -208,6 +208,7 @@ ns.Locale.Add("zhCN", {
     ["ABOUT"] = "关于",
     ["What happened? Write it down while you remember it."] = "发生了什么？趁还记得就写下来。",
     ["Delete this note"] = "删除此笔记",
+    ["Save your changes to the note first."] = "请先保存对笔记的修改。",
     ["Save"] = "保存",
     ["Link who it is about"] = "关联这是关于谁的",
     ["A new note"] = "新笔记",
