@@ -1,7 +1,7 @@
 -- Portuguese (Brazil): HEAD words (first words of place names that
 -- take an article), used by grammar.PLACE to pick the preposition.
 -- Single source of truth: the curated base (originally in Grammar.lua)
--- plus words derived from Locales/ptBR/AreaTable.csv column AreaName_ptBR
+-- plus words derived from Locales/ptBR/AreaTable.csv column AreaTable.csv
 -- (frequency >= 5).
 --
 -- Active entries are merged into ns.Locale.grammar.HEAD by this file,
