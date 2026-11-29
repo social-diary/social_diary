@@ -1,7 +1,9 @@
 -- Custom cards with the pad (UI/Journey/CardPad.lua, Y in UI/Journey/Pad.lua,
 -- CardSheet.PadRight; .claude/controller-plan.md, step 4c): Y on a card or its
--- mark opens its form, Y on a plate or another mark adds a card where the
--- player stands (or, off this map, at the mark; on the plate itself, nothing);
+-- mark opens its form; Y on a plate or another mark opens its menu on the
+-- pad's slip (the page's own lines, and "Add custom event..." first where the
+-- player stands, or, off this map, at the mark; on the plate itself no add),
+-- its add line the picker; Y on a person's strip their menu;
 -- the slip's controls are found and stepped, its lines written on with A, a
 -- person's names picked from; B backs out to the very place Y was pressed; the
 -- delete popup takes the pad from us; the mouse takes over.
@@ -94,6 +96,24 @@ local function Stand(group, test)
             return item
         end
     end
+end
+-- A close-up plate's Y opens its menu on the pad's slip (Pad.Menu: "Leave
+-- this place out" and "Choose what's on this page...", with "Add custom
+-- event..." first where a card can be added; choose-page.md, "Later: the
+-- gamepad"). Its lines, and a line picked with the D-pad and A.
+local ADD = ns.L["Add custom event..."]
+local function MenuLines()
+    local out = {}
+    for _, item in ipairs(Items("menu")) do out[#out + 1] = item.element.text end
+    return table.concat(out, " | ")
+end
+local function PickLine(text)
+    for _ = 1, 10 do
+        if At().element and At().element.text == text then break end
+        Press("PADDDOWN")
+    end
+    Eq(At().element and At().element.text, text, "setup: the menu's line")
+    Press("PAD1")
 end
 -- Not on the plate's map unless a test says so.
 mock.mapID, mock.position = nil, nil
@@ -205,16 +225,24 @@ Check(not Sheet(), "B did not put it away")
 Eq(At().key, onMark.key, "not back on the mark")
 
 --------------------------------------------------------------------------
-Section("off this map: not offered on the plate; at the mark's spot on a mark")
+Section("off this map: no add on the plate's menu; at the mark's spot on a mark")
 
 Press("PAD2")
 Eq(At().plate, 1, "setup: on the plate")
-Eq(Legend().PAD4, nil, "Y offered on a plate with the player elsewhere")
-Check(Press("PAD4"), "Y with nothing to do was taken from the game")
-Check(not Sheet(), "Y opened something with the player elsewhere")
+-- (the plate's menu still holds the page's own lines: Y opens it, no add)
+Eq(Legend().PAD4, "Open the menu", "Y's prompt on a close-up plate with the player elsewhere")
+Check(not Press("PAD4"), "Y on the plate went on to the game")
+Check(not Sheet(), "Y opened the picker with the player elsewhere")
+Check(ns.UI.Pad.Menu.IsOpen(), "Y on the plate did not open its menu")
+Check(not MenuLines():find(ADD, 1, true), "an add line with the player elsewhere: " .. MenuLines())
+Press("PAD2")
+Check(not ns.UI.Pad.Menu.IsOpen(), "B did not put the menu away")
+Eq(At().plate, 1, "not back on the plate from the menu")
 -- In an instance on the zone's map: no position given, the same.
 mock.mapID, mock.position, mock.inInstance = MAP, { x = 0.5, y = 0.5 }, true
-Eq(Legend().PAD4, nil, "Y offered in an instance")
+Press("PAD4")
+Check(not MenuLines():find(ADD, 1, true), "an add line in an instance")
+Press("PAD2")
 mock.mapID, mock.position, mock.inInstance = nil, nil, nil
 
 -- A mark that is not a card's (the close call's, its spot taken off) lends
@@ -223,8 +251,10 @@ Press("PAD1")
 local mark = Stand("marks", function(item) return item.key == onMark.key end)
 local spot = mark.frame.spot
 mark.frame.spot = nil
-Eq(Legend().PAD4, "Add a card here", "Y on a mark not offered with the player elsewhere")
+Eq(Legend().PAD4, "Open the menu", "Y on a mark not offered with the player elsewhere")
 Press("PAD4")
+Eq(MenuLines():match("^[^|]+"), ADD .. " ", "the add line not first on a mark's menu")
+PickLine(ADD)
 mark.frame.spot = spot
 Check(Sheet(), "Y on the mark did not open the picker")
 local where = CardSheet.View().where
@@ -241,8 +271,9 @@ Section("on this map: Y on the plate adds a card where the player stands")
 
 mock.mapID, mock.position = MAP, { x = 0.47, y = 0.53 }
 Eq(At().plate, 1, "setup: on the plate")
-Eq(Legend().PAD4, "Add a card here", "Y's prompt on a plate")
+Eq(Legend().PAD4, "Open the menu", "Y's prompt on a plate")
 Press("PAD4")
+PickLine(ADD)
 Check(Sheet(), "the picker not open")
 Check(CardSheet.View().list:IsShown(), "not the picker")
 Eq(At().group, "picker", "the pad not on the picker")
@@ -359,6 +390,157 @@ do
 end
 
 --------------------------------------------------------------------------
+Section("the free card's form: icons, the + Add strips, people, the item, the caption")
+
+do
+    local guid = "Player-1-0AAAAAAA"
+    ns.db.characters[guid] = ns.db.characters[guid] or { guid = guid, names = { { first = "Brannoc", surname = "" } } }
+    ns.db.diary[guid] = ns.db.diary[guid] or { tags = {}, addedAt = now, relationship = "", note = "" }
+    mock.bags[0] = { size = 16, [1] = { link = "|cff1eff00|Hitem:100:0:0:0:0:0:0:0:11|h[Thistle Sash]|h|r", quality = 2 } }
+    local note = ns.Custom.Insert("noteCard", { text = "at the pier", people = { { name = "Old Tom" } } },
+        { mapID = MAP, x = 0.41, y = 0.59, from = t0, to = t0 + 1800 })
+    CardSheet.Edit("noteCard", note)
+    Eq(Scope().key, "cards", "setup: the slip has the pad")
+    Eq(At().key, "icon:quill", "the pad on the first icon, the first control")
+    Check(At().ring == true, "the icon ringed by the pen")
+    Eq(Legend().PAD1, "Choose", "A's prompt on an icon")
+    -- Along the sixteen, then their rows, then off the grid.
+    Press("PADDRIGHT")
+    Eq(At().key, "icon:meeting", "right: the next icon")
+    Press("PADDLEFT")
+    Press("PADDLEFT")
+    Eq(At().key, "icon:quill", "left stops at the first")
+    Press("PADDDOWN")
+    Eq(At().key, "icon:" .. ns.NoteIcons.KEYS[9], "down: the row under it")
+    Press("PADDUP")
+    Eq(At().key, "icon:quill", "up: back to the first row")
+    Press("PADDDOWN")
+    Press("PADDDOWN")
+    Eq(At().key, "field:text", "down off the grid: the text")
+    Press("PADDUP")
+    Eq(At().group, "form", "up from the text: back on the grid")
+    Check(At().icon ~= nil, "on an icon")
+    Press("PAD1")
+    Eq(Row("icon"):Get(), ns.NoteIcons.KEYS[At().icon], "A chose it")
+    -- Who was there: faces, and the line under them.
+    local face = Stand("form", function(item) return item.key == "face:people:1" end)
+    Check(face ~= nil and face.ring == true, "Old Tom's face reachable, ringed by the pen")
+    Eq(Legend().PAD1, "Take them off the card", "A's prompt on a face")
+    Press("PADDDOWN")
+    Eq(At().key, "field:people", "down from the faces: the line")
+    Check(not Row("people").box:HasFocus(), "which has no cursor till A")
+    Press("PAD1")
+    local line = Row("people").box
+    Check(line:HasFocus(), "A: the cursor")
+    line:SetText("bran")
+    line:GetScript("OnTextChanged")(line, true)
+    Eq(Legend().PADDDOWN, "Go to the names", "names offered on the people's line")
+    Press("PADDDOWN")
+    Eq(At().group, "found", "into the names")
+    Press("PAD1")
+    Eq(#Row("people").people, 2, "A picked them: a second face")
+    Eq(Row("people").people[2].guid, guid, "linked")
+    Eq(At().key, "field:people", "back on the line")
+    Check(Stand("form", function(item) return item.key == "face:people:2" end) ~= nil, "their face reachable")
+    -- One taken off, and back.
+    Stand("form", function(item) return item.key == "face:people:1" end)
+    Press("PAD1")
+    Eq(#Row("people").people, 1, "A on a face took them off")
+    Eq(At().key, "face:people:1", "the pad on the next face")
+    Eq(Row("people").people[1].guid, guid, "which is who was second")
+    Stand("form", function(item) return item.key == "field:people" end)
+    Press("PAD1")
+    line:SetText("Old Tom")
+    line:GetScript("OnEnterPressed")(line)
+    Eq(#Row("people").people, 2, "Enter on the line added the name typed")
+    Press("PAD2")
+    -- The strips.
+    local strip = Stand("form", function(item) return item.key == "more:mob" end)
+    Check(strip ~= nil and strip.kind == "strip", "the mob's strip reachable")
+    Eq(Legend().PAD1, "Add", "A's prompt on a strip")
+    Check(strip.outline() ~= nil, "outlined as a card")
+    Press("PAD1")
+    Check(Row("mob").on, "A added the mob")
+    Eq(At().key, "field:mob", "the pad on its line")
+    Check(not Row("mob").box:HasFocus(), "with no cursor till A")
+    Press("PAD1")
+    Row("mob").box:SetText("Plainstrider")
+    Press("PAD2")
+    local off = Stand("form", function(item) return item.key == "off:mob" end)
+    Check(off ~= nil, "its Remove reachable")
+    Press("PAD1")
+    Check(not Row("mob").on, "A took it off")
+    Eq(Row("mob"):Get(), "", "cleared")
+    Eq(At().key, "more:mob", "the pad back on its strip")
+    -- The item, from the search (the pad's way: no shift-click).
+    Stand("form", function(item) return item.key == "more:item" end)
+    Press("PAD1")
+    Eq(At().key, "field:item", "on the item's line")
+    Press("PAD1")
+    local box = Row("item").box
+    box:SetText("sash")
+    box:GetScript("OnTextChanged")(box, true)
+    Press("PADDDOWN")
+    Eq(At().group, "found", "into the items offered")
+    Press("PAD1")
+    Eq(Row("item").id, 100, "A picked it")
+    -- The caption's box.
+    Stand("form", function(item) return item.key == "tick:caption" end)
+    Eq(Legend().PAD1, "Tick", "A's prompt on the caption's box")
+    Press("PAD1")
+    Eq(Row("caption"):Get(), true, "A ticked it")
+    -- Saved with A on Save.
+    Stand("form", function(item) return item.key == "link:" .. ns.L["Save"] end)
+    Press("PAD1")
+    Check(not Sheet(), "saved and put away")
+    Eq(note.icon ~= nil and note.people and #note.people, 2, "both people")
+    Eq(note.people[1].guid, guid, "the one picked linked")
+    Eq(note.itemID, 100, "the item")
+    Eq(note.caption, true, "the caption")
+    Eq(note.mob, nil, "no mob")
+    -- Combat: the catcher off with the slip up.
+    CardSheet.Edit("noteCard", note)
+    mock.inCombat = true
+    mock.fire("PLAYER_REGEN_DISABLED")
+    Check(not catcher:IsGamePadButtonEnabled(), "in combat the pad is the game's")
+    mock.inCombat = false
+    mock.fire("PLAYER_REGEN_ENABLED")
+    Press("PAD2")
+    Check(not Sheet(), "B put it away")
+    ns.Custom.Remove(note)
+    mock.bags[0] = { size = 16 }
+end
+
+--------------------------------------------------------------------------
+Section("a free card naming two: A asks whose page, on the pad's slip")
+
+do
+    local a, b = "Player-1-0AAAAAAA", "Player-1-0BBBBBBB"
+    ns.db.characters[b] = { guid = b, names = { { first = "Wenna", surname = "" } } }
+    ns.db.diary[b] = { tags = {}, addedAt = now, relationship = "", note = "" }
+    local note = ns.Custom.Insert("noteCard", { people = { { name = "Brannoc", guid = a }, { name = "Wenna", guid = b } } },
+        { mapID = MAP, x = 0.41, y = 0.59, from = t0, to = t0 + 1800 })
+    J.Touch()
+    ns.UI.RefreshJourneyPage(true)
+    OpenLevel()
+    Press("PADDDOWN")
+    Scope().focus:EnterGroup("page")
+    local onNote = Stand("page", function(item) return item.note and item.note.freeRec ~= nil end)
+    Check(onNote ~= nil, "the free card among the page's things")
+    mock.contextMenu = nil
+    Press("PAD1")
+    Eq(mock.contextMenu, nil, "A opened Blizzard's menu")
+    Check(Pad.Menu.IsOpen(), "A did not open the pad's slip")
+    Check(MenuLines():find("Wenna") ~= nil, "the people to choose from: " .. MenuLines())
+    Press("PAD2")
+    Check(not Pad.Menu.IsOpen(), "B put it away")
+    ns.Custom.Remove(note)
+    J.Touch()
+    ns.UI.RefreshJourneyPage(true)
+    OpenLevel()
+end
+
+--------------------------------------------------------------------------
 Section("the mouse takes over the slip cleanly")
 
 Scope().focus:Set(onCard)
@@ -385,3 +567,58 @@ mock.mapID, mock.position = MAP, { x = 0.47, y = 0.53 }
 mock.contextMenu = nil
 Plate().clip.scripts.OnMouseUp(Plate().clip, "RightButton")
 Check(not Sheet(), "a right click on the map opened the picker with no menu")
+
+--------------------------------------------------------------------------
+Section("Y on a person's strip: their menu on the pad's slip")
+
+-- (.claude/features/choose-page.md, "Later: the gamepad": "Leave <name> off
+-- this page" on the pad too, now the ticklist is the pad's way back; the
+-- same generator as the mouse's, CardSheet.PersonGenerator, never MenuUtil)
+do
+    local WHO = "Player-2222-0000CCCC"
+    ns.Characters.Observe(WHO, { first = "Thessaly", surname = "Brookmere" })
+    j.marks = { { kind = "fight", outcome = "won", guid = WHO, t = t0 + 1000, mapID = MAP, x = 0.41, y = 0.59 } }
+    J.Touch()
+    ns.UI.RefreshJourneyPage(true)
+    OpenLevel()
+    local function Strip()
+        for i = 1, page.notePool.used do
+            local s = page.notePool[i]
+            if s:IsShown() and s.guid == WHO then return s end
+        end
+    end
+    local strip = Strip()
+    Check(strip ~= nil and strip.onRight ~= nil and strip.rightMenu == true, "setup: their strip with its menu")
+    mock.fire("GAME_PAD_ACTIVE_CHANGED", true)
+    Check(Pad.Input.Active(), "setup: the pad in hand")
+    Press("PADDDOWN")  -- (the title lets go after the page fell open)
+    Scope().focus:EnterGroup("page")
+    local onStrip = Stand("page", function(item) return item.note == strip end)
+    Check(onStrip ~= nil, "setup: the pad on their strip")
+    Eq(Legend().PAD4, "Open the menu", "Y's prompt on a person's strip")
+    mock.contextMenu = nil
+    Check(not Press("PAD4"), "Y on a person's strip went on to the game")
+    Eq(mock.contextMenu, nil, "Y on a person's strip opened Blizzard's menu")
+    Check(Pad.Menu.IsOpen(), "Y on a person's strip did not open the pad's menu")
+    local leave = ns.Fmt(ns.L["Leave %1$s off this page"], "Thessaly")
+    Eq(MenuLines(), leave, "their menu's line")
+    Press("PAD2")
+    Check(not Pad.Menu.IsOpen(), "B did not put their menu away")
+    Eq(At().key, onStrip.key, "not back on their strip from the menu")
+    Eq(j.chosen, nil, "putting the menu away left them off")
+    Press("PAD4")
+    PickLine(leave)
+    Check(not Pad.Menu.IsOpen(), "the menu left up after the pick")
+    Check(Strip() == nil, "their strip still on the page after the pick")
+    local theirs = 0
+    for key, v in pairs(j.chosen or {}) do
+        if key:find(WHO, 1, true) then
+            Eq(v, "out", "left off: not out")
+            theirs = theirs + 1
+        end
+    end
+    Check(theirs > 0, "the pick wrote nothing")
+    j.chosen = nil
+    j.marks = {}
+    J.Touch()
+end

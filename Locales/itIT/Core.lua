@@ -7,6 +7,12 @@ ns.Locale.Add("itIT", {
     -- Capture/Menus.lua
     ["Social Diary: open entry"] = "Social Diary: apri la voce",
     ["Social Diary: remember this"] = "Social Diary: ricorda questa persona",
+    -- Core/AutoAdd.lua
+    ["Group mates"] = "Compagni di gruppo",
+    ["Dungeon and raid companions"] = "Compagni di dungeon e raid",
+    ["Familiar faces"] = "Volti noti",
+    ["dungeon##autotag"] = "dungeon",
+    ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "|cffffffff%1$s|r è stato aggiunto al diario in automatico: %2$s.",
     -- Core/Candidates.lua
     ["your target"] = "il tuo bersaglio",
     ["under your cursor"] = "sotto il cursore",
@@ -18,6 +24,9 @@ ns.Locale.Add("itIT", {
     ["they resurrected you"] = "ti ha resuscitato",
     ["they summoned you"] = "ti ha evocato",
     ["recent %s"] = "di recente: %s",
+    -- Core/DB.lua
+    ["group##autotag"] = "gruppo",
+    ["seen##autotag"] = "di vista",
     ["recent whisper_in"] = "ti ha sussurrato da poco",
     ["recent whisper_out"] = "le hai sussurrato da poco",
     ["recent say"] = "ha parlato qui vicino da poco",
@@ -111,6 +120,17 @@ ns.Locale.Add("itIT", {
     ["in your diary"] = "nel tuo diario",
     ["|cffffd100Diary:|r %s"] = "|cffffd100Diario:|r %s",
     ["Met %1$d time, last %2$s|Met %1$d times, last %2$s##plural"] = "Incontrato %1$d volta, l’ultima %2$s|Incontrato %1$d volte, l’ultima %2$s",
+    -- UI/Dungeon/NoteMenu.lua
+    ["Add a note here"] = "Aggiungi una nota qui",
+    ["Change this note"] = "Cambia questa nota",
+    ["Move this note"] = "Sposta questa nota",
+    ["Delete this note you wrote?\n\nIt comes off the map. This cannot be undone."] = "Eliminare questa nota che hai scritto?\n\nSparisce dalla mappa. L’operazione non si può annullare.",
+    ["Click to put it here"] = "Clicca per metterla qui",
+    ["Click to pin it to %s"] = "Clicca per appuntarla su %s",
+    ["Right-click or Escape to leave it where it was"] = "Clic destro o Esc per lasciarla dov’era",
+    ["Right-click to change it"] = "Clic destro per cambiarla",
+    ["Put it here"] = "Mettila qui",
+    ["Leave it where it was"] = "Lasciala dov’era",
     -- UI/Kit/Confirm.lua
     ["Delete"] = "Elimina",
     ["Cancel"] = "Annulla",
@@ -171,6 +191,7 @@ ns.Locale.Add("itIT", {
     ["ABOUT"] = "SU",
     ["What happened? Write it down while you remember it."] = "Che cos’è successo? Scrivilo finché te lo ricordi.",
     ["Delete this note"] = "Elimina questa nota",
+    ["Save your changes to the note first."] = "Prima salva le modifiche alla nota.",
     ["Save"] = "Salva",
     ["Link who it is about"] = "Collega la persona di cui parla",
     ["A new note"] = "Una nuova nota",

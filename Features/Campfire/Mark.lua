@@ -40,6 +40,8 @@ ns.UI.JourneyPlate.RegisterMark("campfire", {
     order = 70, cap = 20, count = "campfires",
     radius = MARK.h / 2 + 1, halo = MARK.halo, hover = MARK.halo,
     tip = function(m, now) return Campfire.Tip(m.campfire, now) end,
+    -- A row of the ticklist: "Campfire", no place or time (Text.lua's Campfire.Label).
+    label = function() return Campfire.Label() end,
     -- Every sitting on the spot in one account (Text.lua's Campfire.Tips).
     tips = function(list, now)
         local fires = {}

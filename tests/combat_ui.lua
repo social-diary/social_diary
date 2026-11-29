@@ -580,10 +580,10 @@ do
     -- its tooltip the hunt's; never a tally. Levels 11, 12 and 13 have one
     -- each, for the lucky card's sizes (Features/Hunts/LuckyCard.lua, 13 Oct).
     Eq(table.concat(stars, ","), "11x1,12x1,13x1,14x2", "the good luck's stars")
-    Check(Any(marked, "^14: 7" .. NB .. "Kolkar Booty Keys|Killed 4" .. NB .. "Kolkar Marauders|54" .. NB
+    Check(Any(marked, "^14: 7" .. NB .. "Kolkar Booty Keys|Killed 12" .. NB .. "Kolkar Marauders|29" .. NB
         .. "fewer kills than expected|For \226\128\156Counterattack!\226\128\157|"), "the star's tooltip: "
         .. table.concat(marked, "; "))
-    Check(Any(marked, "^14: Hezrul's Head|Dropped by the first Hezrul Bloodmark|9" .. NB
+    Check(Any(marked, "^14: Hezrul's Head|Dropped by the first Hezrul Bloodmark|11" .. NB
         .. "fewer kills than expected|For \226\128\156Hezrul's Head\226\128\157|"), "the first-kill star's tooltip: "
         .. table.concat(marked, "; "))
     -- A chain's end (JRN-28): a tailpiece at levels 10 and 13, its tooltip

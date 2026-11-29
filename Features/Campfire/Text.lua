@@ -87,6 +87,14 @@ function Campfire.Describe(fire)
     return Fmt(L["%1$s, %2$s"], place, ns.UI.Format.At(fire.t or 0, ns.Now()))
 end
 
+-- A row of the ticklist ("Choose what's on this page", the mark's `label`):
+-- "Campfire", what it is. Not its place (the user, 26 Nov: a subzone in the
+-- list reads like a stop, not a fire); the list's time column tells two
+-- sittings apart, the tooltip says where.
+function Campfire.Label()
+    return L["Campfire"]
+end
+
 -- The caption's words. `said.campfire` (true): the plate's slip ("sat by a
 -- campfire") found no room in the margin, so the words say it, last of
 -- everything and as short as the rest of the list (", and a campfire"),

@@ -6,8 +6,44 @@
 
 - Zone and dungeon names now read with their article in Brazilian Portuguese
 
+## [5.0.0]
+
+v5 is Social Diary's biggest update yet! This is the _customization_ update. It allows you to finally choose what each page of _Your Diary_ shows! Just right-click the map and select `Choose what's on this page...` and you can select or deselect to your heart's content.
+
+Also new is the option to design _your own Cards_. Again, right-click the map in _Your Diary_ and select `Add custom Event` and then choose `Other`. Now you can design the card exactly how you want to, to have it fit the memorable event you want to jot down.
+
+Lastly, you can now design _Auto-Add Rules_ to automatically add players that fit certain criteria (trading, grouping, ...).
+
+Unrelated, but still really cool: The Diary now finds players that wear your crafted items and notifies you about that!
+
+Coming in a later `5.x` Update: Note Pages for diary entries – a page where you can freely write about the player without it having to fit into some timeline or map.
+
+I hope you enjoy these new features! Thanks for all your warm words, and thanks to all contributors on GitHub!
+
+### Shiny new Things
+
+- You can now choose what each page of _Your Diary_ shows
+  - Right-click a _Plate_ or a person to leave it out
+- Add or edit your own cards on _Your Diary_'s _Plates_
+  - They also show on that person's page
+  - Turn a note on someone's page into a card
+- _Auto-Add Players_ now follows rules you create yourself
+  - A rule can also tag the people it adds
+- _Your Diary_ now remembers your city trips
+- _Your Diary_ notices people wearing gear you made them
+  - It also remembers who gave or sold you your gear
+- _Toasts_ can now all be switched off at once
+- Write your own notes on a run's map in the _Dungeon View_
+  - Notes can be pinned to a boss
+  - Anyone you name on a note finds it on their timeline
+
+### Changes
+
+- _Dungeon View_ maps and bosses are up to date with Dungeon Crawler Forever
+
 ### Fixes
 
+- Lucky and unlucky quest drops in _Your Diary_ are judged fairly now
 - A death to another player is no longer written down twice (#74)
 
 ## [4.2.6]
