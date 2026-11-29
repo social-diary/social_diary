@@ -5,7 +5,7 @@
 --
 -- A first sighting in hindsight (JRN-23) puts a stranger on a Your Diary
 -- plate once they mattered later, and their margin strip names them; a
--- witness card and a custom "met" strip can name one too. A click on any
+-- witness card and a free card's strip can name one too. A click on any
 -- of them used to turn to an empty People page, as SelectPerson found no
 -- diary entry. The glimpse is the answer to "who was that, and why are they
 -- on my plate?": where you first saw them, what made them matter (the
@@ -78,11 +78,54 @@ end
 -- When the pencil runs out for `guid`: the latest thing the buffer holds
 -- of them plus bufferDays. The record goes at the next login after it at
 -- the latest (pruning runs at login), so it is a day to say "until", not a
--- time. Nil without a record.
+-- time. Nil without a record, and nil for someone an import keeps
+-- (Core/Import/Store.lua's KeepsPerson): their record is never pruned, so
+-- the pencil does not run out (Glimpse.Of says `kept`).
 function Glimpse.Until(guid)
     local record = ns.db.characters[guid]
     if not record then return nil end
+    if ns.Import and ns.Import.KeepsPerson(guid) then return nil end
     return Latest(guid, record) + ns.BufferDays() * ns.DAY
+end
+
+-- What imports keep of `guid` (.claude/features/rt60-import.md, the
+-- user's decision on the empty glimpse), or nil where none does: the
+-- other addon's own tallies (Import.Person's summary per journey, summed
+-- over the journeys: each is one of the user's characters), and the
+-- imported sessions and dungeon visits they are in (tagged `imported`),
+-- `met` the oldest of those sessions (where adding them says they were
+-- met, Glimpse.Where). An import writes no interaction rows, so without
+-- this their glimpse had no hinge and stood empty.
+--   groups, seconds, raids, raidSeconds, dungeons, raidRuns   summed
+--   first, last   the earliest and latest the tallies know of
+--   sessions, visits   how many imported sessions and visits hold them
+--   met           the oldest imported session, or nil
+local SUMMED = { "groups", "seconds", "raids", "raidSeconds", "dungeons", "raidRuns" }
+
+local function Imported(guid)
+    local Import = ns.Import
+    local kept = Import and Import.Person and Import.Person(guid, "rt60")
+    if type(kept) ~= "table" or next(kept) == nil then return nil end
+    local out = { sessions = 0, visits = 0 }
+    for _, key in ipairs(SUMMED) do out[key] = 0 end
+    for _, summary in pairs(kept) do
+        if type(summary) == "table" then
+            for _, key in ipairs(SUMMED) do out[key] = out[key] + (tonumber(summary[key]) or 0) end
+            if type(summary.first) == "number" and (not out.first or summary.first < out.first) then out.first = summary.first end
+            if type(summary.last) == "number" and (not out.last or summary.last > out.last) then out.last = summary.last end
+        end
+    end
+    -- (Sessions.For is newest first: the oldest imported one is the last)
+    for _, session in ipairs(ns.Sessions.For(guid)) do
+        if session.imported then
+            out.sessions = out.sessions + 1
+            out.met = session
+        end
+    end
+    for _, visit in ipairs(ns.Instances.For(guid)) do
+        if visit.imported then out.visits = out.visits + 1 end
+    end
+    return out
 end
 
 -- The glimpse of `guid`, read now; nil for a diary entry (they have a
@@ -91,12 +134,18 @@ end
 --   record        the character record (level, race, class, faction, seen)
 --   first         where they were first seen (First, above), or nil
 --   hinge         the first interaction row that `matters`, or nil (a thin
---                 glimpse: opened from a witness card or a "met" strip)
+--                 glimpse: opened from a witness card or a free card's strip)
 --   after         the rows that matter after the hinge, newest first, at
 --                 most LOOK.after; `more` how many past those
 --   seen          { days, since, count } from the sightings' summary, or
 --                 nil where they were never sighted
---   ["until"]     Glimpse.Until's time
+--   ["until"]     Glimpse.Until's time; nil when `kept`
+--   kept          true: an import keeps them (Core/Import/Store.lua), so
+--                 they stay until forgotten or removed with the import.
+--                 The foot strip says so instead of a date
+--                 (UI/Words/Person.lua's GlimpseFoot)
+--   imported      what imports keep of them (Imported, above), or nil: the
+--                 page's note in the hinge's place where there is no hinge
 function Glimpse.Of(guid, now)
     guid = ns.SafeGUID(guid)
     if not guid or ns.Diary.Get(guid) then return nil end
@@ -138,7 +187,9 @@ function Glimpse.Of(guid, now)
 
     local summary = ns.Sightings.Summary(guid)
     if summary then g.seen = { days = summary.days or 1, since = summary.first, count = summary.count } end
+    g.kept = ns.Import ~= nil and ns.Import.KeepsPerson(guid) or nil
     g["until"] = Glimpse.Until(guid)
+    g.imported = Imported(guid)
     return g
 end
 
@@ -152,9 +203,24 @@ end
 -- (Recap.WhereAt, as the person plate's Spot does) where the row has none
 -- and was not inside; the route alone where the row has no place at all;
 -- and nil, so Diary.Add takes ns.Where() as adding always has.
+-- Without a hinge, someone an import keeps was met where their oldest
+-- imported session began (ImportedWhere): not where the player stands as
+-- they add them.
+local function ImportedWhere(g)
+    local session = g and g.imported and g.imported.met
+    if not (session and session.startedAt) then return nil end
+    local zone = session.zones and session.zones[1]
+    local j = session.me and ns.Journey.For(session.me)
+    local map, x, y
+    if j then map, x, y = ns.JourneyRecap.WhereAt(j, session.startedAt) end
+    if not (zone or map) then return nil end
+    -- (the zone the spot is on where there is one, so the two agree)
+    return { zone = map and ns.MapName(map) or zone, mapID = map, x = x, y = y }
+end
+
 function Glimpse.Where(g)
     local row = g and g.hinge
-    if not row then return nil end
+    if not row then return ImportedWhere(g) end
     local j = row.me and ns.Journey.For(row.me)
     local map, x, y
     if j and row.time and not row.instanceID and not row.x then

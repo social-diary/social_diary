@@ -299,6 +299,12 @@ PersonText.GLIMPSE = {
     ["until"] = L["Pencilled in until %s"],
     words = L["Strangers are forgotten after %s. Once in your diary, all of this is kept for good."],
     add = L["Add %s to your diary"],
+    -- Someone an import keeps: the foot strip's name in place of
+    -- "Pencilled in until %s", and its words in place of `words` (they are
+    -- not forgotten after the days; adding them is still what lets the
+    -- player write about them).
+    kept = L["Kept from Road to Sixty"],
+    keptWords = L["Imported, so they are not forgotten. Add them to your diary to write about them."],
 }
 local GW = PersonText.GLIMPSE
 
@@ -309,7 +315,7 @@ local function AtCapital(t, now)
 end
 
 -- The tooltip of a stranger's name that opens their glimpse (a margin
--- strip, a "met" strip, the hindsight line): their full name, that they are
+-- strip, a free card's strip, the hindsight line): their full name, that they are
 -- not in the diary, and the click hint in its grey. A list for
 -- Style.Tooltip.
 function PersonText.GlimpseTip(full)
@@ -373,6 +379,49 @@ function PersonText.GlimpseHinge(row, first, onPrint, now, guid)
     return heading, line, place, levels and Fmt(GW.joinLevels, place, levels) or nil
 end
 
+-- The note in the hinge's place for someone an import keeps and nothing
+-- the addon wrote made matter (`imp`, ns.Glimpse.Of's `imported`): its
+-- heading, its line (how often grouped, how long together) and its sub
+-- line (dungeons and raids, else when last grouped). The other addon's own
+-- tallies first, the imported sessions where it kept none.
+-- Its words: the time as the margin notes say it ("1 h 5 min together",
+-- Format.Duration), dropped where under a minute or none was kept; only
+-- that you met where no count came in; the sub line in lower case, as
+-- the other notes' ("at level %d").
+GW.importHeading = L["From Road to Sixty"]
+GW.importGrouped = L["Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together##import glimpse##plural"]
+GW.importGroupedBrief = L["Grouped %d time|Grouped %d times##import glimpse##plural"]
+GW.importMet = L["Met before this diary began"]
+GW.importDungeons = L["%d dungeon|%d dungeons##import glimpse##plural"]
+GW.importRaids = L["%d raid|%d raids##import glimpse##plural"]
+GW.importLast = L["last grouped %s##import glimpse"]
+
+function PersonText.GlimpseImported(imp, now)
+    now = now or ns.Now()
+    local groups = (imp.groups or 0) > 0 and imp.groups or (imp.sessions or 0)
+    local line
+    if groups > 0 and (imp.seconds or 0) >= 60 then
+        line = ns.Plural(groups, GW.importGrouped, groups, Format.Duration(imp.seconds))
+    elseif groups > 0 then
+        line = ns.Plural(groups, GW.importGroupedBrief)
+    else
+        line = GW.importMet
+    end
+    local dungeons = (imp.dungeons or 0) > 0 and imp.dungeons or (imp.visits or 0)
+    local raids = imp.raidRuns or 0
+    local sub
+    if dungeons > 0 and raids > 0 then
+        sub = Fmt(GW.joinLevels, ns.Plural(dungeons, GW.importDungeons), ns.Plural(raids, GW.importRaids))
+    elseif dungeons > 0 then
+        sub = ns.Plural(dungeons, GW.importDungeons)
+    elseif raids > 0 then
+        sub = ns.Plural(raids, GW.importRaids)
+    elseif imp.last then
+        sub = Fmt(GW.importLast, Format.DayMonth(imp.last, now))
+    end
+    return GW.importHeading, line, sub
+end
+
 -- A ledger line's day, short ("today", "yesterday", "3 Nov"), for its
 -- 76 px column (Format.DayLabel is three times that); the page sets it in
 -- capitals.
@@ -407,9 +456,15 @@ end
 -- The foot strip: its name ("Pencilled in until 5 December", the year
 -- only across New Year), the same short where that differs (or nil: "4 Jan
 -- 2027"), its words with the buffer's days (`days`, "30 days"), and its
--- link with their short name.
+-- link with their short name. Someone an import keeps: a name and words of
+-- their own, no short form.
 function PersonText.GlimpseFoot(g, short, days, now)
     now = now or ns.Now()
+    -- Someone an import keeps (Core/Glimpse.lua's `kept`) has no date to
+    -- be pencilled in until, and the buffer's days do not apply to them.
+    if g.kept then
+        return GW.kept, nil, GW.keptWords, Fmt(GW.add, short or g.name or "")
+    end
     local t = g["until"] or now
     local long = Fmt(GW["until"], Format.DayMonth(t, now))
     local brief = Fmt(GW["until"], Day(t, now, true))

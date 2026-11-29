@@ -13,15 +13,26 @@ local SettingsUI = ns.UI.Settings
 local Kit = SettingsUI.Kit
 local Number = Kit.Number
 
+-- The sessions the addon recorded itself: one imported from another addon
+-- (`imported`, UI/Settings/Sections/Import.lua) is counted on the Import
+-- page, with what else it brought, not here.
+local function OwnSessions()
+    local n = 0
+    for _, session in pairs(ns.db.sessions or {}) do
+        if not (type(session) == "table" and session.imported) then n = n + 1 end
+    end
+    return n
+end
+
 local function SizeText(bytes)
     local rows = ns.Interactions.Totals()
 
     local P = ns.Plural
     return Fmt(L["%1$d in the diary, %2$s, %3$s, %4$s and %5$s.  About %6$d KB on disk."],
         ns.Diary.Count(), P(ns.Characters.Count(), L["%d character known|%d characters known##plural"]),
-        P(ns.CountKeys(ns.db.sessions), L["%d session|%d sessions##plural"]),
+        P(OwnSessions(), L["%d session|%d sessions##plural"]),
         P(rows, L["%d interaction|%d interactions##plural"]),
-        P(ns.CountKeys(ns.db.sightings), L["%d sighting|%d sightings##plural"]), math.ceil(bytes / 1024))
+        P(select(2, ns.Sightings.Count()), L["%d sighting|%d sightings##plural"]), math.ceil(bytes / 1024))
 end
 
 -- Past ns.SIZE_WARNING: what it costs, and what to turn down. Empty below.
@@ -83,7 +94,17 @@ local function BuildMemory(pane, c)
             ns.Sightings.Rollup()
             ns.Characters.Prune()
         end)
-    c:Hint(L["Imagine adding a stranger to your diary after you've met them many times already. This setting pre-saves stranger's data for this so interaction data is available even though they were always strangers. Data for people in your diary are kept indefinitely."])
+    -- The other bound (ns.Strangers.Limit, run by the prune): a lower number
+    -- applies now. No unit: "strangers" overflows its 34 px, as "matches"
+    -- does (Sections/Battlegrounds.lua), and the room goes to the line, which
+    -- holds six figures here and keeps its right edge in the column.
+    local WIDER = 16
+    page.strangerLimit = Number(c, L["Keep at most this many strangers"], "", "strangerLimit", 100, 100000,
+        function() ns.Characters.Prune() end)
+    page.strangerLimit.box:SetMaxLetters(6)
+    page.strangerLimit.box:SetWidth(page.strangerLimit.box:GetWidth() + WIDER)
+    page.strangerLimit.label:SetWidth(page.strangerLimit.label:GetWidth() - WIDER)
+    c:Hint(L["People outside the diary stay pencilled in for a while, so their history is there if you add them later. Strangers you only ever saw also go once there are more than this many, whichever comes first. A lower number forgets those seen longest ago at once. People in your diary are kept for good."])
 
     c:Heading(L["Your data"])
     -- DAT-1: the page's one account setting, so it says so. Ticked is the

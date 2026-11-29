@@ -163,7 +163,7 @@ local NOOPS = {
     "SetShadowOffset", "SetShadowColor", "SetGradient", "SetDesaturated",
     "SetAtlas", "AddMaskTexture", "SetRotation", "SetHitRectInsets",
     "SetFixedFrameStrata", "SetFixedFrameLevel", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetVertexOffset",
-    "SetPassThroughButtons", "EnableKeyboard", "SetPropagateKeyboardInput", "SetHyperlinksEnabled", "SetFixedFrameStrata",
+    "SetPassThroughButtons", "EnableKeyboard", "SetTextInsets", "SetPropagateKeyboardInput", "SetHyperlinksEnabled", "SetFixedFrameStrata",
 }
 
 local ANCHORS = {}
@@ -222,6 +222,14 @@ local function NewWidget(frameType, name, parent, template)
         if n > 0 then rec.points[n] = anchor else rec.points[#rec.points + 1] = anchor end
     end
     function w:ClearAllPoints() rec.points = {} end
+    -- An anchor read back, as set (the client normalises a short SetPoint;
+    -- the mock gives what was passed): point, then its arguments.
+    function w:GetNumPoints() return #rec.points end
+    function w:GetPoint(i)
+        local a = rec.points[i or 1]
+        if not a then return nil end
+        return a.point, unpack(a.args, 1, a.args.n)
+    end
     function w:SetAllPoints(relative)
         rec.points = {}
         Anchor("TOPLEFT", relative or self.parent, "TOPLEFT")
@@ -689,6 +697,14 @@ M.mapRects = {
     [2000] = { 1000, 1000, 200, 150 },
 }
 
+-- The continents the world's continent IDs are drawn on, for a world
+-- position asked of no map (GetMapPosFromWorldPos): continent 1 is
+-- Kalimdor's map, 1414 (a continent, M.mapTypes), its rect in yards as
+-- M.mapRects' (left, top, width, height) holding every zone above. Kept
+-- apart from M.mapRects, so the continent's own map still cannot be placed
+-- on (a level pinned on 1414 stays where the tests put it).
+M.continents = { [1] = { mapID = 1414, rect = { 0, 0, 20000, 15000 } } }
+
 -- The player in the world, as UnitPosition hands it: { x, y, inst }, or nil
 -- for no reading.
 M.world = nil
@@ -707,10 +723,47 @@ _G.C_Map = {
         if not r then return nil end
         return 1, CreateVector2D(-(r[2] + pos.y * r[4]), -(r[1] + pos.x * r[3]))
     end,
-    GetMapPosFromWorldPos = function(_, world, mapID)
+    -- Without a map to place it on, the client answers with the continent
+    -- map holding the spot and the position on it, never the zone (probe
+    -- on Forever, 29 Nov 2026: 1414 Kalimdor, 1415 Eastern Kingdoms). Here
+    -- the continent of M.continents for the world's continent ID, and
+    -- nothing for one it has not (the Road to Sixty import's Zephras Isle,
+    -- 2991) or a spot off its rect. With a map given, that map and the
+    -- position on it, as before.
+    GetMapPosFromWorldPos = function(continent, world, mapID)
+        if mapID == nil then
+            local c = M.continents[continent]
+            if not c then return nil end
+            local r = c.rect
+            local px, py = -world.y, -world.x
+            if px < r[1] or px > r[1] + r[3] or py < r[2] or py > r[2] + r[4] then return nil end
+            return c.mapID, CreateVector2D((px - r[1]) / r[3], (py - r[2]) / r[4])
+        end
         local r = M.mapRects[mapID]
         if not r then return nil end
         return mapID, CreateVector2D((-world.y - r[1]) / r[3], (-world.x - r[2]) / r[4])
+    end,
+    -- The map at (x, y) on `mapID`, as GetMapInfo has it: on a continent
+    -- the zone whose rect holds the spot, on a zone a micro map of its own
+    -- there, else the zone itself; nil off every map.
+    GetMapInfoAtPosition = function(mapID, x, y)
+        local base
+        for _, c in pairs(M.continents) do
+            if c.mapID == mapID then base = c.rect end
+        end
+        local zone = not base and M.mapRects[mapID]
+        local r = base or zone
+        if not r then return nil end
+        local px, py = r[1] + x * r[3], r[2] + y * r[4]
+        local best
+        for id, rect in pairs(M.mapRects) do
+            local kind = M.mapTypes[id] or 3
+            local fits = px >= rect[1] and px <= rect[1] + rect[3] and py >= rect[2] and py <= rect[2] + rect[4]
+            local wanted = base and kind == 3 or (zone and kind > 3 and M.mapParents[id] == mapID)
+            if fits and wanted and (not best or id < best) then best = id end
+        end
+        best = best or (zone and mapID) or nil
+        return best and C_Map.GetMapInfo(best) or nil
     end,
     GetMapWorldSize = function(mapID)
         local r = M.mapRects[mapID]
@@ -852,6 +905,8 @@ _G.NUM_BAG_SLOTS = 4
 M.bags = { [0] = { size = 16 } }
 M.equipped = {}
 M.itemInfo = {}
+M.itemByName = {}
+M.itemAsked = {}
 
 _G.C_Container = {
     GetContainerNumSlots = function(bag)
@@ -880,9 +935,20 @@ _G.GetInventoryItemQuality = function(_, slot)
 end
 
 -- M.itemInfo[itemID].icon is its icon (134400, the question mark, else);
--- .quality what GetItemQualityByID says (nil, not cached, else).
+-- .quality what GetItemQualityByID says (nil, not cached, else); .name what
+-- GetItemNameByID says (nil, not cached, else; M.itemAsked[itemID] counts the
+-- loads asked for).
 _G.C_Item = {
     GetItemInfoInstant = function(id)
+        -- By name, as the client: only an item in its cache
+        -- (M.itemByName[name] = itemID), nil else.
+        if type(id) == "string" and not tonumber(id) and not id:find("item:") then
+            local byName = M.itemByName[id]
+            if not byName then return nil end
+            id = byName
+        elseif type(id) == "string" and id:find("item:") then
+            id = tonumber(id:match("item:(%d+)"))
+        end
         local info = M.itemInfo[tonumber(id)]
         if not info then return id, "Miscellaneous", "Junk", "", 134400, 15, 0 end
         return id, nil, nil, info.equipLoc or "", info.icon or 134400, info.classID or 15, info.subclassID or 0
@@ -894,6 +960,13 @@ _G.C_Item = {
     GetItemQualityByID = function(id)
         local info = M.itemInfo[tonumber(id)]
         return info and info.quality
+    end,
+    GetItemNameByID = function(id)
+        local info = M.itemInfo[tonumber(id)]
+        return info and info.name
+    end,
+    RequestLoadItemDataByID = function(id)
+        M.itemAsked[tonumber(id)] = (M.itemAsked[tonumber(id)] or 0) + 1
     end,
 }
 
@@ -1031,6 +1104,9 @@ local function Description(text, kind, a, b)
     d.CreateRadio = Adder("radio")
     d.CreateCheckbox = Adder("checkbox")
     d.CreateDivider = Adder("divider")
+    -- (a line greyed out, and its tooltip: fn(tooltip, description))
+    d.SetEnabled = function(self, on) self.enabled = on end
+    d.SetTooltip = function(self, fn) self.tooltip = fn end
     return d
 end
 
@@ -1056,6 +1132,8 @@ function M.MenuClick(...)
         if not found then return false end
         node = found
     end
+    -- (a greyed-out line cannot be picked, as in the client)
+    if node.enabled == false then return false end
 
     if node.kind == "radio" or node.kind == "checkbox" then
         node.b()

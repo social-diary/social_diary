@@ -24,14 +24,19 @@ local MEAT = "|cffffffff|Hitem:4739::::::::5:::::|h[Plainstrider Meat]|h|r"
 -- in; GetRaw gives the English.
 local db = {
     npc = { [2955] = "Plainstrider", [2956] = "Adult Plainstrider", [3108] = "Encrusted Surf Crawler",
-        [474] = "Defias Rogue Wizard" },
+        [474] = "Defias Rogue Wizard", [2306] = "Baron Vardus" },
     german = { [2955] = "Ebenenschreiter" },
     items = { [4739] = { name = "Plainstrider Meat", npcDrops = { 2956, 2955 } },
         [5001] = { name = "Gnoll Paw", npcDrops = { 98 } }, [5002] = { name = "Gnoll Tooth", npcDrops = { 98 } },
-        [1019] = { name = "Red Linen Bandana", npcDrops = { 474 } } },
+        [1019] = { name = "Red Linen Bandana", npcDrops = { 474 } },
+        -- `flags` as the server has them: 2048 is a drop a corpse gives
+        -- everyone on the quest (a head), alone or among other flags.
+        [3626] = { name = "Head of Baron Vardus", npcDrops = { 2306 }, flags = 2048 },
+        [5004] = { name = "Gnoll Chief's Ear", flags = 2052 }, [5005] = { name = "Gnoll Rag", flags = 4160 } },
     quests = { [781] = { objectives = { nil, nil, { { 4739, nil, 0 } } } },
         [800] = { objectives = { nil, nil, { { 5001 }, { 5002 } } } },
-        [83] = { objectives = { nil, nil, { { 1019 } } } } },
+        [83] = { objectives = { nil, nil, { { 1019 } } } },
+        [566] = { objectives = { nil, nil, { { 3626 } } } } },
 }
 local function Entity(get)
     return {
@@ -54,9 +59,9 @@ local function Bring()
                 -- The bandana as QuestieDB has it (12 Oct): 66% for every
                 -- Defias in the server data, 37% on Wowhead.
                 return { wowheadData = "return { [4739] = { [2955] = 30.0, [2956] = 40.0 }, [5001] = { [98] = 10.0 },"
-                        .. " [1019] = { [474] = 36.9752 } }",
+                        .. " [1019] = { [474] = 36.9752 }, [3626] = { [2306] = 81.6895 } }",
                     cmangosData = "return { [4739] = { [2955] = 25.0, [2956] = 50.0 }, [5002] = { [98] = 0 },"
-                        .. " [1019] = { [474] = 66.0 } }" }
+                        .. " [1019] = { [474] = 66.0 }, [3626] = { [2306] = 100.0 } }" }
             end
             if name == "QuestieItemDropCorrections" then
                 return { Era = { [5001] = { [98] = -1 }, [5003] = { [98] = 60.0 } } }
@@ -77,6 +82,7 @@ Away()
 Eq(Q.On(), false, "on without QuestieDB")
 Eq(Q.NpcName(2955), nil, "a name without QuestieDB")
 Eq(Q.DropRate(4739, 2955), nil, "a rate without QuestieDB")
+Eq(Q.PartyLoot(3626), nil, "a copy for everyone without QuestieDB")
 Bring()
 Eq(Q.On(), true, "off with QuestieDB")
 Eq(Q.Status(), "on", "the settings' status with QuestieDB")
@@ -110,6 +116,11 @@ Eq(Q.ItemFor(800, "Something Else"), nil, "one of two, unmatched")
 Eq(Q.ItemFor(999, "Plainstrider Meat"), nil, "an unknown quest")
 Eq(table.concat(Q.Droppers(4739), ","), "2955,2956", "every kind that drops it")
 Eq(Q.Droppers(9999), nil, "an item nothing drops")
+Eq(Q.PartyLoot(3626), true, "a head, a copy for everyone on the quest")
+Eq(Q.PartyLoot(5004), true, "the flag among others")
+Eq(Q.PartyLoot(5005), false, "other flags without it")
+Eq(Q.PartyLoot(4739), false, "an item with no flags")
+Eq(Q.PartyLoot(9999), false, "an unknown item")
 
 Eq(Q.DropRate(4739, 2955), 25.0, "cmangos before wowhead")
 Eq(Q.DropRate(5001, 98), 10.0, "a correction pointing at wowhead")
@@ -217,11 +228,14 @@ Eq(ns.Hunts.Rated(done), false, "a rate without QuestieDB")
 Bring()
 -- Read again with QuestieDB here (12 Oct, in the client: a hunt kept
 -- before the rates were read had none on its card): the item by the
--- quest, the rate of the kind it kept. 4 at 25% is one item, so 7 should
--- take 28.
-Eq(ns.Hunts.Rated(done), true, "an old hunt was not given its rate")
+-- quest, the rate of the kind it kept. Seven off four kills is more than
+-- a corpse gives one at a time, which no rate believes (28 Nov).
+Eq(ns.Hunts.Rated(done), false, "seven off four kills was given a rate")
 Eq(done.itemID, 4739, "an old hunt's item, by its quest")
-Eq(done.expected, 28, "an old hunt's expected kills")
+-- 28 at 25% is seven items, so 7 should take 28.
+local old = { questID = 781, item = "Plainstrider Meat", need = 7, kills = 28, npcID = 2955 }
+Eq(ns.Hunts.Rated(old), true, "an old hunt was not given its rate")
+Eq(old.expected, 28, "an old hunt's expected kills")
 Eq(ns.Hunts.Rated({ questID = 781, item = "Plainstrider Meat", need = 7, kills = 4, npcID = 3108 }), false,
     "a kind with no rate was given one")
 mock.groupSize = 0
@@ -234,7 +248,13 @@ Section("a rate past belief, and the group's own drops")
 -- Wowhead's 37%, bad luck.
 Eq(ns.Hunts.Believable(37, 6, 9.1), false, "37 kills for 6 at 66% believed")
 Eq(ns.Hunts.Believable(37, 6, 16.2), true, "37 kills for 6 at 37% not believed")
-Eq(ns.Hunts.Believable(4, 7, 58.3), true, "a quick hunt doubted (only slow ones are)")
+Eq(ns.Hunts.Believable(4, 7, 58.3), false, "seven off four kills believed")
+-- 20 Theramore Medals off 21 kills (28 Nov, from the saved hunts): at
+-- Wowhead's 43% a chance in two million; the user's 10 alone, at it, not.
+Eq(ns.Hunts.Believable(21, 20, 47), false, "a hunt far too quick for its rate believed")
+Eq(ns.Hunts.Believable(21, 10, 23.5), true, "a quick hunt doubted")
+Check(ns.Hunts.Fast(3, 1, 0.1) > 0.27 and ns.Hunts.Fast(3, 1, 0.1) < 0.272, "one in three at 10%: " .. ns.Hunts.Fast(3, 1, 0.1))
+Eq(ns.Hunts.Fast(11, 12, 0.5), 0, "more items than kills")
 Check(ns.Hunts.Slow(10, 1, 0.1) > 0.38 and ns.Hunts.Slow(10, 1, 0.1) < 0.39, "nine misses at 10%: " .. ns.Hunts.Slow(10, 1, 0.1))
 local bandanas = { questID = 83, item = "Red Linen Bandana", need = 6, kills = 37, npcID = 474, expected = 9.1 }
 Eq(ns.Hunts.Rated(bandanas), true, "the bandanas lost their rate")
@@ -282,34 +302,160 @@ Eq(ns.Hunts.BadLuck(j, { kills = 30, need = 4, shared = 8 }), false, "30 for 12,
 Eq(ns.Hunts.BadLuck(j, { kills = 30, need = 4 }), true, "setup: 30 for 4 alone is bad luck")
 mock.groupSize = 0
 
--- A kind with no rate: nothing expected at all.
-Eq(ns.Hunts.Expected({ [1] = { n = 5 }, [2] = { n = 5 } }, 10, 2, function(id) return id == 1 and 20 or nil end), nil,
-    "an expectation with a kind unrated")
+-- A kind with no rate drops none, as far as the source knows: its kills
+-- count, at nothing (28 Nov: Sunscale Lashtails among the horns' raptors).
+-- None with one: nothing expected at all.
+Eq(ns.Hunts.Expected({ [1] = { n = 5 }, [2] = { n = 5 } }, 10, 2, function(id) return id == 1 and 20 or nil end), 20,
+    "a kind unrated, its kills for nothing")
+Eq(ns.Hunts.Expected({ [1] = { n = 5 } }, 5, 2, function() return nil end), nil, "no kind rated")
 Eq(ns.Hunts.Expected({ [1] = { n = 10 } }, 10, 2, function() return 20 end), 10, "two at 20%")
 
 --------------------------------------------------------------------------
-Section("bad luck with the rate known: eight more, and a quarter more")
+Section("what a corpse gives everyone on the quest is no one's to miss")
 
-local function Luck(kills, expected, need)
-    return { kills = kills, need = need or 5, expected = expected }
+-- Baron Vardus's head (22 Nov, in the client): one kill gave the user
+-- theirs and the group member theirs. Counted as the group's, that was
+-- 1 kill for 2 where 2 were expected at his 100%: good luck.
+local VARDUS = "Creature-0-4615-1-832-2306-00004B6C11"
+local HEAD = "|cffffffff|Hitem:3626::::::::35:::::|h[Head of Baron Vardus]|h|r"
+local WANTED = { questID = 566, title = "WANTED: Baron Vardus", objectives = {
+    { text = "Head of Baron Vardus: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false } } }
+mock.quests = { QUEST, WANTED }
+mock.groupSize = 2
+mock.SetUnit("party1", STRANGER)
+mock.fire("GROUP_ROSTER_UPDATE")
+mock.fire("QUEST_ACCEPTED", 566)
+mock.RunTimers()
+hunt = ns.Hunts.Hunting(j, 566, 1)
+Check(hunt and hunt.itemID == 3626, "setup: the head not counted")
+mock.fire("PARTY_KILL", SELF.guid, VARDUS)
+Loot("Someone receives loot: " .. HEAD .. ".", STRANGER.guid)
+Eq(hunt.shared, nil, "the group member's own copy counted as one the user missed")
+Loot("You receive loot: " .. HEAD .. ".", SELF.guid)
+WANTED.objectives[1].numFulfilled, WANTED.objectives[1].finished = 1, true
+mock.fire("QUEST_LOG_UPDATE")
+mock.RunTimers()
+done = ns.Hunts.List(j)[#ns.Hunts.List(j)]
+Check(done and done.questID == 566, "the head's hunt kept nothing")
+Eq(done.kills, 1, "the one kill")
+Eq(done.shared, nil, "no copies of the group's")
+Eq(ns.Hunts.Items(done), 1, "the one head the kill gave the user")
+Eq(done.expected, 1, "one kill expected for one head")
+Eq(ns.Hunts.GoodLuck(done), false, "the one kill that was expected was good luck")
+Eq(ns.Hunts.BadLuck(j, done), false, "or bad")
+mock.quests = { QUEST }
+mock.groupSize = 0
+
+-- Counted while QuestieDB was away, and known by the hunt's end: the
+-- copies stay as they were caught, marked, and out of the reckoning.
+ns.Hunts.Begin(j, { questID = 566, index = 2, title = "WANTED: Baron Vardus", item = "Head of Baron Vardus", need = 1,
+    t = mock.now, itemID = 3626, droppers = { 2306 } })
+Away()
+ns.Hunts.Kill(j, 2306, "Baron Vardus")
+Eq(ns.Hunts.Shared(j, "Head of Baron Vardus", 3626, 1), true, "without QuestieDB, a group member's copy is not counted")
+ns.Hunts.Looted(j, "Head of Baron Vardus", 3626, 1)
+Bring()
+done = ns.Hunts.Done(j, 566, 2, { t = mock.now, Rates = { Q.DropRate, Q.WowheadRate } }, { mapID = 1412, x = 0.5, y = 0.5 })
+Eq(done.shared, 1, "what was caught of the group is kept")
+Eq(done.each, true, "marked: each their own")
+Eq(ns.Hunts.Items(done), 1, "and left out of the items")
+Eq(done.expected, 1, "and of what was expected")
+
+-- A hunt kept before (the saved one): read with QuestieDB here, its
+-- copies are marked and its rate read again; without, it is as it was.
+local head = { t = mock.now, mapID = 1412, x = 0.5, y = 0.5, level = 35, questID = 566, title = "WANTED: Baron Vardus",
+    item = "Head of Baron Vardus", itemID = 3626, need = 1, shared = 1, kills = 1, npcID = 2306, name = "Baron Vardus",
+    expected = 2 }
+local function Among(list, rec)
+    for _, r in ipairs(list) do
+        if r == rec then return true end
+    end
+    return false
+end
+j.hunts[#j.hunts + 1] = head
+Away()
+Eq(ns.Hunts.Rated(head), true, "without QuestieDB a kept rate is lost")
+Eq(head.expected, 2, "without QuestieDB, the rate as it was kept")
+Eq(head.each, nil, "without QuestieDB, nothing is known of the item")
+-- Two heads off one kill is more than one a corpse gives: no rate to
+-- believe, so no luck either way, even as it was kept (28 Nov).
+Eq(Among(R.Gather(j, 0, mock.now + 1, {}).fortunes, head), false, "two heads off one kill, as it was kept, is good luck")
+Bring()
+Eq(Among(R.Gather(j, 0, mock.now + 1, {}).fortunes, head), false, "the head is still good luck on the page")
+Eq(head.each, true, "its copies marked: each their own")
+Eq(head.shared, 1, "what was caught of the group is kept in the record")
+Eq(ns.Hunts.Items(head), 1, "the one head")
+Eq(head.expected, 1, "its rate read again, for the one head")
+Eq(ns.Hunts.GoodLuck(head), false, "one kill where one was expected is good luck")
+-- Marked once, it reads the same with QuestieDB gone again.
+Away()
+Eq(ns.Hunts.Rated(head), true, "marked, its rate is lost without QuestieDB")
+Eq(ns.Hunts.Items(head), 1, "marked, the group's copies are back without QuestieDB")
+Eq(head.expected, 1, "marked, its rate changes without QuestieDB")
+Bring()
+table.remove(j.hunts)
+-- What only one of the group can loot is the group's as before.
+local meat = { questID = 781, item = "Plainstrider Meat", itemID = 4739, need = 7, shared = 2, kills = 20, npcID = 2955,
+    expected = 36 }
+Eq(ns.Hunts.Rated(meat), true, "the meat's rate is lost")
+Eq(meat.each, nil, "the meat's copies are marked each their own")
+Eq(ns.Hunts.Items(meat), 9, "the meat the group took is not counted")
+Eq(meat.expected, 36, "the meat's rate is read again")
+
+--------------------------------------------------------------------------
+Section("bad and good luck with the rate known: how seldom it goes this way")
+
+-- The saved hunts' (28 Nov): one in ten or less (T.misfortune, T.fortune).
+local function Luck(kills, expected, need, shared)
+    return { kills = kills, need = need or 5, shared = shared, expected = expected }
 end
 local k = { hunts = {} }
-Eq(ns.Hunts.BadLuck(k, Luck(27, 20)), false, "seven more than expected")
-Eq(ns.Hunts.BadLuck(k, Luck(28, 20)), true, "eight more, and 1.4 times")
-Eq(ns.Hunts.BadLuck(k, Luck(49, 40)), false, "nine more, but 1.225 times")
-Eq(ns.Hunts.BadLuck(k, Luck(50, 40)), true, "ten more, and 1.25 times")
+Eq(ns.Hunts.BadLuck(k, Luck(18, 12.3, 4, 4)), true, "8 Makrura Eyes in 18 at 65%, 4% of the time")
+Eq(ns.Hunts.BadLuck(k, Luck(10, 3.7, 1)), true, "one drop in ten at 27%, 6%: no small hunt is spared")
+Eq(ns.Hunts.BadLuck(k, Luck(39, 32, 8, 8)), false, "16 in 39 at 41%, 13%")
+Eq(ns.Hunts.BadLuck(k, Luck(31, 20.7, 7)), true, "7 in 31 at 34%, 8%")
+Eq(ns.Hunts.BadLuck(k, Luck(28, 20)), false, "5 in 28 at 25%, 16%")
 -- Without a rate, the old rule (tests/combat.lua has it in full).
 Eq(ns.Hunts.BadLuck(k, { kills = 24, need = 8 }), true, "three an item, no rate")
 Eq(ns.Hunts.BadLuck(k, Luck(24, 30, 8)), false, "three an item, but fewer than expected")
+-- A rate kept that cannot be believed, and no QuestieDB to read it again,
+-- is no rate.
+Away()
+Eq(ns.Hunts.BadLuck(k, Luck(24, 2, 8)), true, "an unbelievable rate judged on, not the old rule")
+Bring()
+
+Eq(ns.Hunts.GoodLuck(Luck(12, 17.7, 12)), true, "12 Raptor Heads off 12 at 68%, 1% of the time")
+Eq(ns.Hunts.GoodLuck(Luck(23, 36.2, 10)), true, "10 Gray Bear Tongues in 23 at 28%, 8%")
+Eq(ns.Hunts.GoodLuck(Luck(3, 10, 1)), false, "a Cats Eye Emerald in three at 10%, 27%")
+Eq(ns.Hunts.GoodLuck(Luck(4, 20, 1)), false, "a Hardened Tumor in four at 5%, 19%")
+Eq(ns.Hunts.GoodLuck(Luck(1, 2, 1)), false, "the first kill, at one in two")
+Eq(ns.Hunts.GoodLuck(Luck(34, 53.3, 8, 8)), false, "Canvas Scraps lucky only with the group's copies")
+Eq(ns.Hunts.GoodLuck(Luck(11, 24, 6, 6)), false, "12 Lake Creeper Moss off 11 kills")
+Away()
+Eq(ns.Hunts.GoodLuck(Luck(21, 47, 10, 10)), false, "20 Theramore Medals off 21 at 43%, kept and not read again")
+Bring()
+Eq(ns.Hunts.GoodLuck({ kills = 1, need = 1 }), false, "no rate, no good luck")
+
+-- The group's copies left out where no source can believe the kills gave
+-- them all: 25 Bloody Bone Necklaces of the user's and 25 of the group's
+-- off 125 kills, where both sources say 17%. As the bandanas: 6 of the
+-- user's and 30 of the group's off 37.
+local group = { questID = 83, item = "Red Linen Bandana", need = 6, shared = 30, kills = 37, npcID = 474 }
+Eq(ns.Hunts.Rated(group), true, "the user's own items not rated")
+Eq(group.each, true, "the group's copies not left out")
+Eq(ns.Hunts.Items(group), 6, "the user's own")
+Eq(group.expected, 16.2, "Wowhead's, for the user's own")
+-- A rate kept is read again as QuestieDB has it now, and kept where it has
+-- none now and can still be believed.
+local stale = { questID = 83, item = "Red Linen Bandana", need = 6, kills = 37, npcID = 474, expected = 30 }
+Eq(ns.Hunts.Rated(stale), true, "a kept rate lost")
+Eq(stale.expected, 16.2, "a kept rate not read again")
+local unrated = { questID = 83, item = "Red Linen Bandana", need = 6, kills = 37, npcID = 99999, expected = 16 }
+Eq(ns.Hunts.Rated(unrated), true, "a kept rate dropped where no source has one now")
+Eq(unrated.expected, 16, "a kept rate changed where no source has one now")
 
 --------------------------------------------------------------------------
-Section("good luck: half the kills expected (EXT-3)")
-
-Eq(ns.Hunts.GoodLuck(Luck(10, 20)), true, "twice")
-Eq(ns.Hunts.GoodLuck(Luck(10, 19)), false, "1.9 times")
-Eq(ns.Hunts.GoodLuck(Luck(1, 2, 1)), true, "the first kill, at one in two")
-Eq(ns.Hunts.GoodLuck({ kills = 1, need = 1 }), false, "no rate, no good luck")
-Eq(ns.Hunts.BadLuck(k, Luck(10, 20)) and ns.Hunts.GoodLuck(Luck(10, 20)), false, "both bad and good")
+Section("good luck in words (EXT-3)")
 
 local lucky = { kills = 4, need = 7, expected = 58.3, name = "Plainstrider", item = "Plainstrider Meat" }
 Eq(ns.Hunts.Line(lucky), "4" .. NB .. "Plainstriders for 7" .. NB .. "Plainstrider Meat, 54" .. NB
@@ -319,6 +465,8 @@ Eq(ns.Hunts.Fortune(lucky), "It took only 4" .. NB .. "Plainstriders to get 7" .
 Eq(ns.Hunts.Fortune({ kills = 1, need = 1, expected = 10, name = "Sharptalon", item = "Sharptalon's Claw" }),
     "The first Sharptalon gave up its Sharptalon's Claw, where 10" .. NB .. "were expected.", "the first kill")
 Eq(ns.Hunts.ExpectedWords({ kills = 20, expected = 20.3 }), "", "even")
+Eq(ns.Hunts.ExpectedWords({ kills = 4, expected = 10.5 }), "7" .. NB .. "fewer than expected",
+    "off the printed figure (expected 11)")
 
 local tip, lines = ns.Hunts.Tip({ kills = 31, need = 7, name = "Plainstrider", item = "Plainstrider Meat",
     expected = 20.7, title = "Break Sharptusk!", t = mock.now, level = 12,
@@ -453,8 +601,9 @@ Eq(R.RANK.fortune, R.RANK.luck, "good luck ranks with bad")
 j.hunts[#j.hunts + 1] = { t = mock.now, mapID = mock.mapID, x = 0.5, y = 0.5, kills = 2, need = 1, expected = 20,
     name = "Plainstrider", item = "Plainstrider Meat", questID = 1 }
 e = R.Gather(j, 0, mock.now + 1, {})
--- With the 4 for 7 from above, a seventh of its 28 expected: good luck since the half (13 Nov).
-Eq(#e.fortunes, 2, "the good luck in the entry")
+-- One off the second kill at 5%, one time in ten. The 7 for 4 from above
+-- has no rate it can be believed at (28 Nov).
+Eq(#e.fortunes, 1, "the good luck in the entry")
 Check(ns.Hunts.Lines(e):find("It took only 2", 1, true), "the good luck in the prose")
 Check(table.concat(Text.Lines(e, mock.now), " "):find("a chain of eight", 1, true), "the finale in the prose")
 

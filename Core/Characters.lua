@@ -66,6 +66,9 @@ function Characters.FindByName(name, surname)
     first = first:lower()
     if last then last = last:lower() end
 
+    -- The packed strangers of that name, unpacked first.
+    ns.Strangers.UnpackNamed(first)
+
     local match, hits = nil, 0
     for guid in pairs(ns.db.characters) do
         local f, s = Characters.Name(guid)
@@ -79,8 +82,9 @@ function Characters.FindByName(name, surname)
     return match, 1
 end
 
+-- The records, and the strangers still packed (Core/Strangers.lua).
 function Characters.Count()
-    return ns.CountKeys(ns.db.characters)
+    return ns.CountKeys(ns.db.characters) + ns.Strangers.People()
 end
 
 --------------------------------------------------------------------------
@@ -259,7 +263,9 @@ end
 -- after N days". A record goes once nothing else holds on to it -- no
 -- interaction or raw sighting left (their own prunes run first) and not
 -- observed since `cutoff` -- taking its sighting summary and last-seen place
--- with it. Diary entries and the user's own characters are never pruned.
+-- with it. Diary entries and the user's own characters are never pruned,
+-- nor anyone an import keeps (Core/Import/Store.lua's KeepsPerson): they
+-- are in imported sessions, and the import brought them to be kept.
 --
 -- Only the record goes. What other stores copied out of it stays: an
 -- instance visit keeps its members' names, a death its killer's.
@@ -274,12 +280,17 @@ function Characters.Prune(cutoff)
     for guid, record in pairs(ns.db.characters) do
         if not record.isSelf and not own[guid] and guid ~= ns.ownGUID
             and not ns.Diary.IsDiary(guid)
+            and not (ns.Import and ns.Import.KeepsPerson(guid))
             and ns.db.interactions[guid] == nil and ns.db.sightings[guid] == nil
             and (record.lastSeen or record.firstSeen or 0) < cutoff then
             ns.db.characters[guid] = nil
             dropped = dropped + 1
         end
     end
+    -- The same for the packed strangers.
+    dropped = dropped + ns.Strangers.Prune(cutoff)
+    -- And past the limit on how many are kept, those seen longest ago.
+    dropped = dropped + ns.Strangers.Limit()
     ns.Sessions.PruneLeftovers()
 
     if dropped > 0 then ns.Debug("forgot %d character(s) outside the diary", dropped) end

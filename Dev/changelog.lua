@@ -36,9 +36,17 @@ end
 -- CHANGELOG.md's text -> the releases, newest first, every one of them.
 function M.Parse(source)
     local releases, release, group, entry = {}, nil, nil, nil
+    -- (the summary: its paragraphs, each a list of lines; a blank line
+    -- starts the next one, and they are kept apart by "\n\n")
     local summary
     local function Close()
-        if release and summary and #summary > 0 then release.summary = Trim(table.concat(summary, " ")) end
+        if release and summary then
+            local paragraphs = {}
+            for _, lines in ipairs(summary) do
+                if #lines > 0 then paragraphs[#paragraphs + 1] = Trim(table.concat(lines, " ")) end
+            end
+            if #paragraphs > 0 then release.summary = table.concat(paragraphs, "\n\n") end
+        end
         summary = nil
     end
     for line in (source .. "\n"):gmatch("([^\n]*)\n") do
@@ -51,7 +59,7 @@ function M.Parse(source)
             else
                 release = { version = version, groups = {} }
                 releases[#releases + 1] = release
-                summary = {}
+                summary = { {} }
             end
             group, entry = nil, nil
         elseif line:match("^##%s") then
@@ -73,7 +81,10 @@ function M.Parse(source)
                 entry.sub = entry.sub or {}
                 entry.sub[#entry.sub + 1] = Entry(sub)
             elseif summary and Trim(line) ~= "" then
-                summary[#summary + 1] = Trim(line)
+                local lines = summary[#summary]
+                lines[#lines + 1] = Trim(line)
+            elseif summary and #summary[#summary] > 0 then
+                summary[#summary + 1] = {}
             end
         end
     end
@@ -88,7 +99,9 @@ function M.Newest(releases, keep)
     return out
 end
 
-local function Q(s) return string.format("%q", s) end
+-- (a summary's paragraph break written as "\n", not a backslash and a
+-- real newline, as %q would)
+local function Q(s) return (string.format("%q", s):gsub("\\\n", "\\n")) end
 
 local function WriteEntry(out, e, indent)
     local parts = { "text = " .. Q(e.text) }

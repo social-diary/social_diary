@@ -109,6 +109,13 @@ local function ByGuid()
     return byGuid
 end
 
+-- The index dropped, to be built again on next use: after something puts
+-- sessions back into the table under ids it never saw join (an import's
+-- Undo, or a failed Commit's restore, Core/Import/Store.lua).
+function Sessions.Reindex()
+    byGuid, byGuidSource = nil, nil
+end
+
 local function Indexed(guid, id)
     if not byGuid or byGuidSource ~= ns.db.sessions then return end
     local list = ns.ListFor(byGuid, guid)
@@ -692,8 +699,10 @@ end
 -- sessions and stretches too, or those would show a bare GUID. A death they
 -- caused keeps its killer, as Characters.Prune leaves it.
 function Sessions.PruneLeftovers()
+    -- Not someone whose line would not open (Core/Strangers.lua): they are
+    -- still on record, and stay until the line itself goes.
     local function Gone(guid)
-        return ns.db.characters[guid] == nil and not ns.Diary.IsDiary(guid)
+        return ns.db.characters[guid] == nil and not ns.Diary.IsDiary(guid) and not ns.Strangers.Packed(guid)
     end
 
     local changed = false

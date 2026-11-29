@@ -36,6 +36,8 @@ Never commit images (`*.png` is gitignored) or anything recorded from real playe
 
 The addon is live, so players' saved data has to survive every update. Never drop, move or reinterpret saved fields without a migration: bump the matching schema in `Core/DB.lua`, add a `STEPS` entry, and test it on an old-shaped table.
 
+Strangers with nothing in the interaction buffer are saved packed, one line each in `db.strangers`, and become their record in `db.characters` and their rows in `db.sightings` only when someone asks for their GUID (`Core/Strangers.lua`). Asking by GUID needs nothing. Code that walks either table (`pairs`, `next`, a count) finds only the people who are tables: unpack or count the packed strangers first with one of `ns.Strangers`' helpers. `tests/strangers.lua` lists every such walk and fails on a new one.
+
 When working on UI, invoke a subagent and supply it with the /frontend-design skill, as this agent has the expertise to design the UI. Give it /controller-support (`.claude/skills/controller-support/`) as well: everything a player can reach must work with WoW Forever's Gamepad UI the way the rest of the diary does, and that skill holds the rules (no Blizzard Gamepad UI calls, the focus model, the chosen look, the button map, tests).
 
 Work on Your Diary's plates (layouts, captions, margin notes and cards, marks, the full zone page) goes to a subagent that loads /plates (`.claude/skills/plates/`) as well as /frontend-design.
@@ -54,3 +56,56 @@ design and its decisions are in `.claude/rules/pace.md`.
 New detections (`Features/<Name>/`) go through /new-feature (`.claude/skills/new-feature/`), from the first idea to the in-client rounds. It is the reference for what a feature touches; when a run teaches something new, update the skill.
 
 Releases go through /release-version (`.claude/skills/release-version/`).
+
+## Teams
+
+Bigger work runs as an agent team; one hand-off stays a subagent. The roles
+are in `.claude/agents/` (each works as either) and their shared rules in
+`.claude/rules/team.md`. The rules the team keeps:
+
+- **Design before code.** The lead (the main session) settles the scope
+  with the user and writes the Record, the interfaces and the ownership map
+  into the dossier or plan. Nobody builds before the user signed it.
+- **One owner per file.** Each task names its files. The TOC,
+  `tests/run.lua`, `Locales/enUS.lua`, the changelog and git are the
+  lead's.
+- **The author doesn't verify their own work.** Tests come from the design
+  (test engineer); review comes from someone who wrote none of it.
+- **Least privilege.** Reviewer and investigator can't edit.
+- **Saved data has its own owner**, because a bad migration loses what
+  players recorded.
+- **Done means its checks pass**, and the lead reads every diff before it
+  calls anything done.
+- **Only the lead runs tests.** The suite is expensive, and parallel runs
+  bring the machine down. Teammates send test requests and keep working.
+  The lead collects them, runs one combined pass at a time (never two at
+  once), and sends each teammate its results.
+
+| Role | Owns |
+|---|---|
+| lead (main session) | design, dossier, task list, integration files, all test runs, verification |
+| `data-engineer` | `Core/DB.lua` schemas and `STEPS`, `Core/Strangers.lua`, saved shapes |
+| `capture-engineer` | `Capture/`, a feature's `Kind.lua` / `Capture.lua` / `Dev.lua`, designed core hooks |
+| `ui-engineer` | `UI/`, a feature's UI files, the proposal and mockup |
+| `content-engineer` | the player-facing strings (`-- COPY:` → `L["..."]`) |
+| `localization-engineer` | one locale's `Locales/<id>/` files |
+| `test-engineer` | new tests, fixtures, mock additions |
+| `reviewer` | nothing (reads, reports) |
+| `investigator` | nothing (one hypothesis per bug) |
+
+When a team is worth it:
+
+- **A feature**: after the user signs the scope and the design, the
+  engineers the design needs and the test engineer work side by side. The
+  lead integrates, a reviewer reviews, the user runs the in-client round.
+  /new-feature says which phase goes to whom.
+- **A bug whose cause is unclear**: two to four investigators with
+  competing hypotheses, then the fix by the owner of those files, a
+  regression test, a review.
+- **A refactor**: the test engineer locks today's behaviour first, then one
+  engineer per layer.
+- **A translation run**: a localization engineer per locale or area.
+- **Before a release**: reviewers, one focus each.
+
+A single small change, or a sequential job (a release, one dungeon's pace
+data), doesn't need a team.

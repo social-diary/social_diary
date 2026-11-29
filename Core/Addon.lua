@@ -58,7 +58,7 @@ end
 
 -- A hunter's Feign Death fires PLAYER_DEAD (and UNIT_DIED for a group
 -- member) like a real death (issue #33): every death handler asks this
--- first. `unit` is a unit token, or a GUID for one that UNIT_DIED gives
+-- first (the user's own through ns.FreshDeath, Core/Events.lua). `unit` is a unit token, or a GUID for one that UNIT_DIED gives
 -- (no token for it: not feigning, as far as can be told).
 function ns.Feigning(unit)
     if type(unit) == "string" and unit:find("-", 1, true) then
@@ -149,6 +149,16 @@ function ns.RegisterStore(name, forget)
 end
 
 -- In registration order, which is load order.
-function ns.ForgetEverywhere(guid)
-    for i = 1, #stores do stores[i].forget(guid) end
+--
+-- An import under way (Core/Bridges/RoadToSixty/Run.lua) is called off
+-- before any store forgets: its rollback puts earlier imports back, and
+-- done after the stores had forgotten, it would write the forgotten back
+-- (code review, 29 Nov 2026). The imports store does the same, as a backstop.
+-- `opts.keepImport`: not called off, and passed on to every store as their
+-- second argument -- the import's own rollback forgetting someone again
+-- (Core/Import/Store.lua), where a Cancel would start the rollback over.
+function ns.ForgetEverywhere(guid, opts)
+    local keep = type(opts) == "table" and opts.keepImport
+    if not keep and ns.RT60 and ns.RT60.Running and ns.RT60.Running() then ns.RT60.Cancel() end
+    for i = 1, #stores do stores[i].forget(guid, opts) end
 end

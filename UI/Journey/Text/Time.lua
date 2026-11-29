@@ -65,7 +65,7 @@ end
 
 local function When(t, level, now)
     local text = Format.At(t, now)
-    text = G.Capital(text)
+    text = Text.Capital(text)
     if level then text = Fmt(L["%1$s, at level %2$d"], text, level) end
     return text
 end

@@ -379,7 +379,7 @@ do
 end
 
 --------------------------------------------------------------------------
-Section("hide, then bring it back from the menu")
+Section("hide; the map's menu no longer lists it, the ticklist brings it back")
 
 do
     local rec = j.closeCalls[1]
@@ -391,9 +391,16 @@ do
     local stayed = page.piece
     Eq(stayed, 1, "the sitting stayed open")
     RightMap(plate, 0.40, 0.60)
-    Check(mock.contextMenu ~= nil, "no menu")
-    Check(mock.MenuClick("Left out of this page"), "the hidden cards' heading")
-    Check(mock.MenuClick("Plainstrider, 6% health"), "the hidden card's line")
+    -- (the user's, 18 Nov: no "Left out of this page" in the map's menu)
+    Check(not (mock.contextMenu and mock.MenuClick("Left out of this page")), "the hidden cards' heading is gone")
+    Check(not (mock.contextMenu and mock.MenuClick("Plainstrider, 6% health")), "no hidden card's line")
+    -- (as a tick on the ticklist does, UI/Journey/Choose.lua: kept, drawn
+    -- again on this piece)
+    Check(ns.Chosen.Keep(nil, plate.entry.hidden[1]), "ticked back on the ticklist")
+    local e = page.recap.entries[page.open]
+    local piece = e and YourDiary.OpenPieceOf(e)
+    page.holdAt = piece and piece.from
+    ns.UI.RefreshJourneyPage(false)
     Eq(rec.custom, nil, "brought back")
     Eq(page.piece, stayed, "the sitting stayed")
     Check(Card() ~= nil, "its card is back")
@@ -494,8 +501,12 @@ do
     local w = plate.window
     local mx, my = w[1] * 0.3 + w[3] * 0.7, w[2] * 0.3 + w[4] * 0.7
     RightMap(plate, mx, my)
-    Eq(#mock.contextMenu.children, 1, "the menu has the one entry")
+    -- (under it the page's own choice, .claude/features/choose-page.md:
+    -- leave this place out, choose what's on this page)
+    Eq(#mock.contextMenu.children, 3, "the menu has the one entry and the page's choice")
     Eq(mock.contextMenu.children[1].text, "Add custom event...", "in the user's words")
+    Eq(mock.contextMenu.children[2].text, "Leave this place out", "the place's line under it")
+    Eq(mock.contextMenu.children[3].text, "Choose what's on this page...", "the ticklist's line last")
     Eq(plate.ringPoint, nil, "no ring before it is asked for")
     Check(mock.MenuClick("Add custom event..."), "offered")
     view = CardSheet.View()
@@ -848,14 +859,16 @@ do
     local zone = ns.ZoneOf
     ns.ZoneOf = function(id) return id + 1 end
     RightMap(plate, 0.42, 0.58)
-    Eq(mock.contextMenu, nil, "a spot on a map that is not a zone's is offered")
+    -- (the menu still holds the page's choice, .claude/features/choose-page.md:
+    -- the place left out, the ticklist; never a card to add)
+    Eq(mock.MenuClick("Add custom event..."), false, "a spot on a map that is not a zone's is offered")
     ns.ZoneOf = zone
-    -- Off the picture, with nothing hidden: no menu.
+    -- Off the picture, with nothing hidden: no card to add.
     plate.sheet.GetCenter = function() return 500, 400 end
     mock.pointer = { 500, 400 + plate.slot.h / 2 - 1 }
     mock.contextMenu = nil
     RightOn(plate.clip)
-    Eq(mock.contextMenu, nil, "the card's margin offers a card")
+    Check(mock.contextMenu == nil or not mock.MenuClick("Add custom event..."), "the card's margin offers a card")
     -- A plate with no close calls: the map's menu, and no error.
     local saved = j.closeCalls
     j.closeCalls = {}
@@ -1033,7 +1046,10 @@ do
         Eq(top.point, "TOPLEFT", "hung by its top")
         Eq(top.args[1], line, "from the line")
         Eq(top.args[2], "BOTTOMLEFT", "under it")
-        Eq(#rows[1].found.recorded.points, 2, "and as wide as it, and no other anchor")
+        -- (one anchor, its width its own: the line's column, never past the
+        -- sheet's margin, 19 Nov)
+        Eq(#rows[1].found.recorded.points, 1, "and no other anchor")
+        Eq(rows[1].found.width, CardSheet.View().sheet and 176 + 8, "as wide as the line's column")
     end
     line:GetScript("OnTabPressed")(line)
     Check(not rows[1].found:IsShown(), "Tab leaves the offer behind")
@@ -1076,12 +1092,143 @@ do
     mock.MenuClick("Add custom event...")
     local view = CardSheet.View()
     local before = #(j.custom or {})
-    PickKind("met")
-    local line = Row("who").box
-    line:SetText("Old Friend")
+    PickKind("noteCard")
+    -- (a text of several lines takes Enter as a new line: Enter on a line
+    -- of one saves it)
+    Eq(Row("text").box:GetScript("OnEnterPressed"), nil, "Enter on a text of several lines is the box's own")
+    Row("text").box:SetText("Old Friend")
+    -- (on the people's line, empty: Enter there saves too)
+    local line = Row("people").box
     line:GetScript("OnEnterPressed")(line)
     Eq(#j.custom, before + 1, "the card is written")
-    Eq(j.custom[#j.custom].who or j.custom[1].who, "Old Friend", "with what was typed")
+    Eq(j.custom[#j.custom].text or j.custom[1].text, "Old Friend", "with what was typed")
     Check(not view:IsShown(), "and the form closes")
     Custom.Remove(j.custom[1])
+end
+
+--------------------------------------------------------------------------
+Section("a free card written from the picker, every control")
+
+do
+    OpenFirst()
+    RightMap(Plate(), 0.40, 0.60)
+    mock.MenuClick("Add custom event...")
+    local view = CardSheet.View()
+    PickKind("noteCard")
+    local function Click(button) button:GetScript("OnClick")(button) end
+    Check(Row("text").box:HasFocus(), "a new card: its text has the cursor (the first line on the form)")
+    Eq(Row("icon"):Get(), ns.NoteIcons.KEYS[1], "the first icon chosen")
+    Click(Row("icon").cells[7])
+    Row("text").box:SetText("the view from the top")
+    Row("people"):Add("Brannoc", "Player-1-0AAAAAAA")
+    Click(Row("mob").add.link)
+    Row("mob").box:SetText("Plainstrider")
+    CardSheet.InsertLink("|cff1eff00|Hitem:2575:0:0:0:0:0:0:0:11|h[Red Linen Shirt]|h|r")
+    Click(Row("caption").flag)
+    local before = #(j.custom or {})
+    view.save.scripts.OnClick(view.save)
+    Eq(#j.custom, before + 1, "written")
+    local rec
+    for _, r in ipairs(j.custom) do if r.kind == "noteCard" then rec = r end end
+    Eq(rec.icon, ns.NoteIcons.KEYS[7], "its icon")
+    Eq(rec.text, "the view from the top", "its text")
+    Eq(rec.people and rec.people[1].name, "Brannoc", "who")
+    Eq(rec.people[1].guid, "Player-1-0AAAAAAA", "linked")
+    Eq(rec.mob, "Plainstrider", "the mob")
+    Eq(rec.item, "Red Linen Shirt", "the item")
+    Eq(rec.itemID, 2575, "its ID")
+    Eq(rec.caption, true, "in the caption")
+    -- A new card with nothing added has none of the optional fields.
+    RightMap(Plate(), 0.40, 0.60)
+    mock.MenuClick("Add custom event...")
+    PickKind("noteCard")
+    Check(not Row("mob").on and not Row("item").on, "a new card starts clean: the mob and the item behind their strips")
+    Eq(#Row("people").people, 0, "nobody on it")
+    Eq(Row("people").box:GetText(), "", "its line empty")
+    Click(view.cancel)
+    Custom.Remove(rec)
+end
+
+--------------------------------------------------------------------------
+Section("the form scoped to a run's map: rows skipped, its own store, another host, given back")
+
+do
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetAllPoints(UIParent)
+    host:Show()
+    local calls, heard, closed = {}, 0, 0
+    local store = {
+        Insert = function(kind, fields, where) calls[#calls + 1] = { "insert", kind, fields, where } return {} end,
+        Edit = function(rec, fields) calls[#calls + 1] = { "edit", rec, fields } return true end,
+        Remove = function(rec) calls[#calls + 1] = { "remove", rec } return true end,
+        Redraw = function() calls[#calls + 1] = { "redraw" } end,
+    }
+    local screen = { 1200, 800 }
+    local spot = { 300, 0 }
+    local function Scope(where)
+        return { host = host, where = where, skip = { caption = true }, store = store,
+            spot = function() return spot[1], spot[2] end,
+            sheet = function() return { -500, -300, 500, 300 } end,
+            screen = function() return screen[1], screen[2] end,
+            hear = function() heard = heard + 1 end,
+            onClose = function() closed = closed + 1 end }
+    end
+    local book = ns.UI.JournalFrame()
+    local before = #(j.custom or {})
+    local view = CardSheet.OpenRun("noteCard", nil, Scope({ f = 292, x = 0.5, y = 0.5 }))
+    Check(view and view:IsShown(), "the form did not open on the run")
+    Eq(view:GetParent(), host, "the form not moved onto the run's host")
+    Eq(heard, 1, "the host not told to let it hear clicks")
+    Eq(CardSheet.Run() and CardSheet.Run().host, host, "not scoped to the run")
+    Eq(Row("caption"), nil, "a skipped row on the form")
+    Check(Row("text") and Row("icon"), "the free card's rows")
+    Check(not view.another:IsShown(), "the picker offered on a run")
+    Check(view.preview:IsShown(), "no card beside the form on a run (the user, 28 Nov)")
+    Eq(view.preview.recorded.points[1].args[1], view.sheet, "the card not beside the form")
+    -- The spot right of the sheet's middle: the form's left edge TABLE.inset in from the sheet's.
+    Eq(view.runAt.left, -500 + CardSheet.TABLE.inset, "the form not on the far side from the spot")
+    Eq(view.runAt.total, view.W + CardSheet.PREVIEW.w - CardSheet.PREVIEW.over, "the card beside it not counted")
+    Row("text").box:SetText("a run's note")
+    view.save.scripts.OnClick(view.save)
+    Eq(calls[1] and calls[1][1], "insert", "Save not through the run's store")
+    Eq(calls[1][2], "noteCard", "its kind")
+    Eq(calls[1][3].text, "a run's note", "its words")
+    Eq(calls[1][3].caption, nil, "the skipped row written")
+    Eq(calls[1][4].f, 292, "its spot")
+    Eq(calls[2] and calls[2][1], "redraw", "the run not laid again")
+    Eq(#(j.custom or {}), before, "the route's cards written to")
+    Check(not view:IsShown(), "Save left the form up")
+    Eq(view:GetParent(), book, "the form not given back to the book")
+    Eq(closed, 1, "the run not told the form went")
+    Eq(CardSheet.Run(), nil, "still scoped to the run")
+    -- Edit: through the store, only what changed.
+    calls = {}
+    CardSheet.OpenRun("noteCard", { kind = "noteCard", text = "old words", icon = "heart", inserted = true },
+        Scope(nil))
+    Eq(Row("text"):Get(), "old words", "Edit did not load the note")
+    Row("text").box:SetText("new words")
+    view.save.scripts.OnClick(view.save)
+    Eq(calls[1] and calls[1][1], "edit", "Edit not through the run's store")
+    Eq(calls[1][3].text, "new words", "the edit")
+    -- Escape (its stand-in hidden) puts the form away alone.
+    CardSheet.OpenRun("noteCard", nil, Scope({ f = 292, x = 0.5, y = 0.5 }))
+    _G[CardSheet.TABLE.name]:Hide()
+    Check(not view:IsShown(), "Escape left the form up")
+    Check(host:IsShown(), "Escape hid the run's host")
+    -- A narrow screen: the form slides up or down off the spot.
+    screen, spot = { 700, 1000 }, { 0, 0 }
+    CardSheet.OpenRun("noteCard", nil, Scope({ f = 292, x = 0.5, y = 0.5 }))
+    local H = view.H
+    Check(math.abs(view.runAt.cy - spot[2]) >= H / 2 + CardSheet.TABLE.clear - 1e-6, "the form over the spot on a narrow screen")
+    Check(math.abs(view.runAt.cy) + H / 2 <= screen[2] / 2 - CardSheet.TABLE.edge + 1e-6, "the form off the screen")
+    Press(view.cancel)
+    Eq(view:GetParent(), book, "Cancel: the form not given back")
+    -- A zone card is written as it always was: on the book, its caption row there.
+    RightMap(Plate(), 0.40, 0.60)
+    mock.MenuClick("Add custom event...")
+    PickKind("noteCard")
+    Eq(CardSheet.View():GetParent(), book, "a zone card's form not on the book")
+    Check(Row("caption") ~= nil, "a zone card lost its caption row")
+    Check(CardSheet.View().another:IsShown(), "a zone card lost Choose another")
+    Press(CardSheet.View().cancel)
 end
