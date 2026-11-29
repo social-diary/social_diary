@@ -94,6 +94,7 @@ local FILES = {
     "minimap",
     "sightings",
     "strangers",
+    "capitals",
     "rt60_import",
     "rt60_backfill",
     "timeline",

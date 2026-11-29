@@ -41,6 +41,7 @@ I hope you enjoy these new features! Thanks for all your warm words, and thanks 
 
 - Lucky and unlucky quest drops in _Your Diary_ are judged fairly now
 - A death to another player is no longer written down twice (#74)
+- Chinese times and dungeon initials no longer show as boxes
 
 ## [4.2.6]
 

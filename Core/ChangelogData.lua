@@ -25,6 +25,7 @@ ns.Changelog = {
             { heading = "Fixes", entries = {
                 { text = "Lucky and unlucky quest drops in _Your Diary_ are judged fairly now" },
                 { text = "A death to another player is no longer written down twice (#74)" },
+                { text = "Chinese times and dungeon initials no longer show as boxes" },
             } },
         },
     },
