@@ -44,13 +44,15 @@ shared.
 |---|---|---|
 | `ns.Rows.Register(kind, spec)` | `Core/Rows.lua` (header) | Flags core reads instead of naming kinds: `climb`, `fight`, `witness`, `dealt` (from `Rows.DEALT` only). Words (`text`), `icon`, `reason`, `moment` in the same call. A `text` that says "you" goes through `ns.UI.Format.You(row.me, "{You} killed ")`, so a shared diary names the alt that wrote it (`UI/Words/Format.lua`). |
 | `ns.Journey.RegisterList(name, spec)` | `Core/Journey.lua` | `cap` (goes into `Journey.T`), `named`, `readNames` (`true` or a function: the list reads its own creature names), `prune(j, now)`, `forget(j, guid)`. A keyed table registers with no `cap`, for `prune` / `forget` alone (Firsts). Write with `Journey.Append(j, name, rec, where)`, read with `Journey.List(j, name)`. |
-| `ns.JourneyRecap.RegisterMoment(kind, spec)` | `Core/JourneyRecap.lua` | `order`, `list` or `gather`, `entry`, `field`, `rank`, `light`, `rankAs`, `moment`, `person` (a moment that is also someone's: a gift), `custom` (a card the player may edit or insert: its spec in `Core/Custom.lua`'s header; `custom.offer()` keeps a class's card off other classes' pickers). Needs a mark of the same kind (kinds.lua). |
+| `ns.JourneyRecap.RegisterMoment(kind, spec)` | `Core/JourneyRecap.lua` | `order`, `list` or `gather`, `entry`, `field`, `rank`, `light`, `rankAs`, `moment`, `person` (a moment that is also someone's: a gift), `custom` (a card the player may edit or insert: its spec in `Core/Custom.lua`'s header; `custom.offer()` keeps a class's card off other classes' pickers), `sheet` (told on a half-page leaf of its own, weighed `H`, not on a map; the moment may name `from`/`to` on its `mapID`, and a `stay` overlapping that span is the sheet's to tell). Needs a mark of the same kind, or for a `sheet` kind a sheet drawer (kinds.lua). |
+| `ns.UI.JourneySheet.Register(kind, spec)` | `UI/Journey/Sheet.lua` | The drawer of a `sheet` moment kind: `draw(leaf, plate, slot, c)` on a leaf (`UI/Paper/Leaf.lua`'s header: `Write`, `Name`, `Stop`, `Pen`, `Kit`, `Heading`), `label(m)` (the ticklist's row), optional `new(parent)`, `tip(m, now)`. Pen marks `ns.UI.Scribble`, small drawings `ns.UI.Sketch` (never another feature's). |
 | `ns.UI.JourneyPlate.RegisterMark(kind, spec)` | `UI/Journey/Plate.lua` | `order` (not the road deaths' turn), `cap` + `count` (in `Plate.CAP`), `radius`, `halo`, `hover`, `draw(kit, x, y, arg)`, `arg`, `tip`, `keep`, `join`, `chosen`, `choose`. |
 | `ns.UI.JourneyPlate.RegisterPass(key, spec)` | `UI/Journey/Plate.lua` | After every mark: `order` (killer 10, foe 20, witness 30, print 90), `draw(plate, c)`, `new(plate, kit)` for its own layers on the `over` frame. |
 | `ns.UI.JourneyMargin.Register(kind, spec)` | `UI/Journey/Margin.lua` | `order`, `pool`, `count`, `item`/`items`, `new`, `write`, `mark`, `assume`, `say`, `filler`, `flag`, `wants`, `fits`, `after`. |
 | `ns.Deaths.Card.RegisterFace(key, face)` | `Features/Deaths/Card.lua` | Wear the killer card (Close calls). |
 | `ns.UI.JourneyText.RegisterCaption(key, spec)` | `UI/Journey/Text/Caption.lua` | `lead` / `tail` / `coda`, each `{ at, say }`, with the `said` table shared between kinds. |
 | `ns.UI.JourneyText.RegisterLines(key, spec)` | `UI/Journey/Text/Prose.lua` | `at`, `lines(e, now, index)`, `run` (several kinds share one paragraph: "combat"). Reads `e[entry]`, never another feature's. |
+| `ns.UI.Toast.RegisterKind(kind, spec)` | `UI/Windows/Reunion/Queue.lua` | A toast card of the feature's own, on the reunion card, for strangers too: `snapshot`, `text`, optional `due` (its own rule: none of a reunion's apply), `setting` (its default `true` comes with registering, `ns.RegisterSettingDefault`: no `Core/DB.lua` edit), `label` (with `setting`: its own switch on Settings' Toasts page, under the master `showToasts`), `key`, `more`. The feature raises it with `ns.Fire("SD_TOAST", kind, guid, data)`. |
 | `ns.Style.AddArt(key, paths, tint)` | `UI/Style/Art.lua` | The feature's own art. Art shared with a core activity stays core. |
 | `ns.TestData.Register(point, fn)` | `Dev/TestData.lua` | See "Test data" below. |
 | `ns.UI.Journal.RegisterPage`, `ns.UI.Settings.RegisterSection`, `Slash.Register` | `UI/Journal/Pages.lua`, `UI/Settings/Page.lua`, `Core/Slash.lua` | Rarely a feature's. A setting follows `.claude/rules/settings.md`. |
@@ -71,7 +73,7 @@ pcall, so its error is logged and doesn't unwind the sender.
 | `SD_QUEST_ACCEPTED (questID)`, `SD_QUEST_TURNED_IN (questID)` | after the route counted the quest |
 | `SD_LEVEL_ROSE (guid, from, level)` | a character read at a higher level, the user's own included |
 | `SD_YOU_DIED (death)`, `SD_DEATH_RECAP (death, killer)` | the user died; the recap named who did it |
-| `SD_TRADE_COMPLETED (guid, received)` | a trade completed |
+| `SD_TRADE_COMPLETED (guid, received, given)` | a trade completed |
 | `SD_FIGHT_SURVIVED (started, ended, taken, max, foe)` | every fight the close-call judge read (never a duel's) |
 | `SD_DUEL_STARTED (guid)`, `SD_DUEL_FINISHED (guid, outcome)` | a duel's countdown began / it ended (outcome nil: no winner); fired by Duels. Kept by core as `ns.Duelling(guid, grace)`, which Close calls' judge, the route (no fighting) and the sightings (not hostile) read: a flight's end can come long after combat |
 | `SD_REUNION`, `SD_DIARY_CHANGED`, `SD_PAPER_CHANGED` | core's own; rarely a feature's |
@@ -111,7 +113,9 @@ order**. This is a decision, not a default:
 The case that bit us: Witnesses reading a unit in a fight filled in a
 diary entry's surname before Nearby's reunion toast took its snapshot. The
 toast said "Bram Redfen" where it should have said "Bram"
-(`tests/witnesses.lua`, "after the reunion toast").
+(`tests/witnesses.lua`, "after the reunion toast"). That test is the
+template for any capture that writes a person on nameplate, target or
+mouseover events (`tests/crafter_detection.lua` copies it).
 
 ## TOC
 
@@ -155,6 +159,9 @@ script itself writes there, in TOC order:
 - On the route, write the list as capture keeps it (`j.<list> = {}` then
   the records), not through `X.Add`.
 - Made-up strangers are forgotten at `"remove"` (`Characters.Forget`).
+- Rows written at `"tester"` change the lines `tests/timeline.lua` pins
+  on Tester. Add them with the UI build and update that test on purpose,
+  or keep the feature off Tester.
 
 ## Tests
 
@@ -168,7 +175,10 @@ script itself writes there, in TOC order:
 - Add both to `FILES` in `tests/run.lua`. `tests/kinds.lua` checks the
   feature's registrations by itself, with nothing to add.
 - **Break every new hook once:** break it, watch a test fail, restore the
-  file byte for byte.
+  file byte for byte. Build the case so that only the broken line stands
+  between it and failing. If a break passes, look for an early return
+  that hides it (Crafter detection's gate passed broken until a case had
+  someone else in the index).
 - Mind the luajit pitfall: `luajit -bl a.lua b.lua` writes into `b.lua`.
 
 ## Patterns by example
@@ -186,6 +196,7 @@ Start from the nearest one. Its `Kind.lua` header explains the folder.
 | A face on another feature's card | `CloseCalls` | `RegisterFace`; split out of shared files; `readNames` |
 | Units a core capture also reads | `Witnesses` | capture after `Capture/`; a page-wide index by a flag stays core, the feature's reading of it moves; strangers forgotten at `"remove"` |
 | A keyed table, a gift, a bespoke mark | `Firsts` | `forget`/`prune` without a cap; `person` on a moment; `join` on a mark; a hand-off from Trade by `SD_TRADE_COMPLETED` |
+| Hand-offs, an inspect queue, a toast of its own | `CrafterDetection` | trades by `SD_TRADE_COMPLETED`, auction letters, the user's worn slots; a paced inspect queue with Stage 2 behind a gate; `RegisterKind` for a toast with its own switch under the master one |
 | Static data | `QuestFinales` | `Data.lua`; `SD_QUEST_*` |
 | A reading against the last one | `ProfessionCaps` | first reading on `SD_WORLD_SETTLED` |
 

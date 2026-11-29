@@ -16,6 +16,14 @@
 -- takes no clicks. Turning to another tab or person hides it with the
 -- draft kept for the next time it opens on the same person; Cancel throws
 -- the draft away.
+--
+-- What else a saved note may become is a feature's (RegisterChoice, below:
+-- the free card's, Features/Note/Convert.lua): on a note opened to change,
+-- each is a link on the foot after Delete, and a line of the note's menu on
+-- the timeline (UI/Journal/Profile.lua's J.NoteMenu). One that cannot be
+-- taken now stays in sight, faded and without its underline, its tooltip
+-- saying why; so does every one while the sheet holds changes not saved,
+-- since a choice reads the note as saved.
 
 local addonName, ns = ...
 
@@ -41,6 +49,57 @@ local CREASE = {
 }
 
 local ELLIPSIS = "\226\128\166"
+
+-- The foot's links: the air between two.
+local FOOT = { gap = 18 }
+
+ns.UI.NoteSheet = {}
+
+--------------------------------------------------------------------------
+-- What a note may become
+--------------------------------------------------------------------------
+--
+--   ns.UI.NoteSheet.RegisterChoice(key, {
+--       label = L["..."],        -- the link's words and the menu's line
+--       tip = L["..."],          -- optional: what it does, its tooltip
+--       order = 100,             -- among the others (default 100)
+--       may = function(note) return true end,   -- or false, the words why
+--       choose = function(note, back, host) ... end,
+--   })
+--
+-- `choose` takes the note from wherever it was offered (the sheet put away
+-- first) and calls back(done, away) once it is over: done, the note is gone
+-- or changed and the page is drawn again; not done, the player is put back
+-- where they were (the sheet open on the note again), unless `away`: the
+-- page turned or the book shut under it. `host` is the frame of the page it
+-- was offered on: hidden, the choice is given up.
+
+local choices = ns.Registry.New({
+    what = "NoteSheet.RegisterChoice(key, { label, choose, may })",
+    key = "key", order = "order", default = 100,
+    check = function(_, spec) return type(spec.label) == "string" and type(spec.choose) == "function" end,
+})
+
+function ns.UI.NoteSheet.RegisterChoice(key, spec) choices:Add(key, spec) end
+
+-- Every choice, in order.
+function ns.UI.NoteSheet.Choices() return choices.list end
+
+-- Whether `spec` may be taken for `note` now, and the words why not.
+function ns.UI.NoteSheet.May(spec, note)
+    if not note then return false end
+    if not spec.may then return true end
+    local ok, why = spec.may(note)
+    return ok and true or false, why
+end
+
+-- A choice's tooltip: its words, then what it does or why it cannot.
+function ns.UI.NoteSheet.Tip(spec, ok, why)
+    local line = ok and spec.tip or why
+    local list = { { spec.label } }
+    if line then list[2] = { line, 1, 1, 1, true } end
+    return list
+end
 
 -- A round portrait with a paper button on its rim to unlink them.
 local function Ornament(S, onUnlink)
@@ -70,8 +129,6 @@ local function Ornament(S, onUnlink)
     o.cross = cross
     return o
 end
-
-ns.UI.NoteSheet = {}
 
 -- `parent` is the book. Returns the sheet; :Open(guid, note) lays it on
 -- the book for a new note about `guid`, or to change `note`. `onDone` runs
@@ -165,6 +222,105 @@ function ns.UI.NoteSheet.New(parent)
     end)
     view.cancel:SetText(L["Cancel"])
 
+    ----------------------------------------------------------------------
+    -- The choices (RegisterChoice), on a note opened to change
+
+    -- Whether the sheet holds what the saved note does not: its words, or
+    -- whom it is about.
+    local function Changed()
+        local note = view.editing
+        if not note then return false end
+        if (view.box:GetText() or "") ~= (note.text or "") then return true end
+        local saved = ns.Notes.Others(note, view.guid)
+        if #saved ~= #view.others then return true end
+        for _, guid in ipairs(saved) do
+            if not Linked(guid) then return true end
+        end
+        return false
+    end
+
+    -- Each link as it stands: in ink and underlined where it may be taken,
+    -- faded and bare where not, its tooltip saying which.
+    local function Ink(link)
+        local c = link.unavailable and Style.INK_FADED or (link.hot and Style.INK_STRONG or Style.INK)
+        link.label:SetTextColor(c[1], c[2], c[3])
+        link.line:SetShown(not link.unavailable)
+        local hot = link.hot and Style.HAIRLINE_HOT or Style.HAIRLINE
+        link.line:SetColorTexture(c[1], c[2], c[3], hot)
+    end
+    local function Stand(link)
+        local note, spec = view.editing, link.spec
+        local ok, why = ns.UI.NoteSheet.May(spec, note)
+        if ok and Changed() then ok, why = false, L["Save your changes to the note first."] end
+        link.unavailable, link.why = not ok or nil, why
+        Ink(link)
+        if link.hot then
+            GameTooltip:SetOwner(link, "ANCHOR_TOP")
+            local tip = ns.UI.NoteSheet.Tip(spec, ok, why)
+            GameTooltip:SetText(unpack(tip[1]))
+            for i = 2, #tip do GameTooltip:AddLine(unpack(tip[i])) end
+            GameTooltip:Show()
+        end
+    end
+
+    view.choices = {}
+    local function ChoiceLink(spec)
+        local link = view.choices[spec.key]
+        if link then return link end
+        link = K.Link(FONT.body, function(self)
+            local note = self.unavailable == nil and view.editing
+            if not note then return end
+            local guid = view.guid
+            GameTooltip:Hide()
+            view.box:ClearFocus()
+            -- (put away for what the choice opens; its onDone not yet)
+            view:Hide(true)
+            spec.choose(note, function(done, away)
+                local again = not done and not away and parent:IsVisible() and ns.Notes.Get(note.id)
+                if again then
+                    view:Open(guid, again)
+                    return
+                end
+                view.guid, view.editing, view.kept = nil, nil, false
+                if view.onDone then view.onDone() end
+            end, parent)
+        end)
+        link.spec = spec
+        link:SetText(spec.label)
+        link:SetScript("OnEnter", function(self)
+            self.hot = true
+            Stand(self)
+        end)
+        link:SetScript("OnLeave", function(self)
+            self.hot = nil
+            Ink(self)
+            GameTooltip:Hide()
+        end)
+        view.choices[spec.key] = link
+        return link
+    end
+
+    -- The links laid on the foot after `x`, each said as it stands now.
+    local function PlaceChoices(x, y)
+        for _, link in pairs(view.choices) do link:Hide() end
+        if not view.editing then return end
+        for _, spec in ipairs(ns.UI.NoteSheet.Choices()) do
+            local link = ChoiceLink(spec)
+            link:PlaceAt(x, y)
+            link:Show()
+            Stand(link)
+            x = x + K.Width(link.label) + FOOT.gap
+        end
+    end
+
+    -- Written in, the links may change their stand (the note no longer as saved).
+    view.box:HookScript("OnTextChanged", function()
+        if not view.editing then return end
+        for _, link in pairs(view.choices) do
+            if link:IsShown() then Stand(link) end
+        end
+    end)
+
     -- The note goes into the diary, or the changed one back, about everyone
     -- linked; a note being changed and emptied goes. Written but about
     -- nobody yet, it asks whom first.
@@ -246,8 +402,9 @@ function ns.UI.NoteSheet.New(parent)
         local y = H - SHEET.footer
         view.delete:SetShown(note ~= nil)
         view.delete:PlaceAt(M, y)
+        PlaceChoices(M + K.Width(view.delete.label) + FOOT.gap, y)
         view.save:PlaceAt(W - M, y, "RIGHT")
-        view.cancel:PlaceAt(W - M - K.Width(view.save.label) - 18, y, "RIGHT")
+        view.cancel:PlaceAt(W - M - K.Width(view.save.label) - FOOT.gap, y, "RIGHT")
     end
 
     -- A new note about `guid` keeps the draft it was hidden with; a note

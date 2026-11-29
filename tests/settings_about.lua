@@ -28,6 +28,8 @@ local function Release(version, n)
 end
 local releases = { Release("3.0.0", 10), Release("2.9.0", 10), Release("2.8.0", 10) }
 releases[1].groups[2].entries[1].thanks = "Tabi Lorang"
+-- (the second release's summary in two paragraphs, for the pad to read each)
+releases[2].summary = "A summary naming the _Dungeon View_.\n\nIts second paragraph."
 releases[2].groups[1].entries[1].sub = { { text = "A sub-entry", thanks = "Koko Skybluff" } }
 ns.Changelog = releases
 
@@ -113,6 +115,39 @@ Eq(lines[3].text, "SHINY NEW THINGS", "the group heading's words")
 -- The real changelog, as the data gives it: the same shape.
 local real = SettingsUI.ChangelogLines(ns.Changelog)
 Check(#real > 0, "no lines for the changelog")
+
+-- A summary's paragraphs ("\n\n" between them in the data): a line each, in
+-- order, parted by more than a wrapped line's leading and less than a group's
+-- air; the room above the first and below the last as a one-paragraph one's.
+local function Kinds(ls, kind)
+    local out = {}
+    for i, line in ipairs(ls) do if line.kind == kind then out[#out + 1] = i end end
+    return out
+end
+local one = SettingsUI.ChangelogLines({ { version = "1.0.0", summary = "Only _one_ paragraph.",
+    groups = { { heading = "Fixes", entries = { { text = "A fix" } } } } } })
+local single = Kinds(one, "summary")
+Eq(#single, 1, "a one-paragraph summary not one line")
+Eq(one[2].kind, "summary", "the summary not under the version")
+Check(not one[2].text:find("\n"), "a one-paragraph summary carries a line break")
+local three = SettingsUI.ChangelogLines({ { version = "1.0.0",
+    summary = "Only _one_ paragraph.\n\nThe second.\n\nThe third, last.",
+    groups = { { heading = "Fixes", entries = { { text = "A fix" } } } } } })
+local paras = Kinds(three, "summary")
+Eq(#paras, 3, "not a line per paragraph")
+Eq(paras[1], 2, "the first paragraph not under the version")
+Eq(paras[3], 4, "the paragraphs not one after another")
+Eq(three[2].text, one[2].text, "the first paragraph's words")
+Eq(three[3].text, "The second.", "the second paragraph's words, or out of order")
+Eq(three[4].text, "The third, last.", "the third paragraph's words, or out of order")
+Eq(three[5].kind, "group", "the group not after the last paragraph")
+for _, i in ipairs(paras) do Check(not three[i].text:find("\n"), "a paragraph's line carries a line break") end
+Eq(three[2].height, one[2].height, "the room above the first paragraph changed")
+Eq(three[2].pad, nil, "the first paragraph not on the summary's own room")
+Check(three[3].pad and three[3].pad + 3 > 2 and three[3].pad + 3 < 14,
+    "a paragraph break not between a wrapped line's leading and a group's air")
+Eq(three[3].pad, three[4].pad, "the paragraph breaks not all alike")
+Eq(three[5].height, one[3].height, "the room above the group after the summary changed")
 
 -- A thanks under its entry, on the entry's own row; a sub-entry's too.
 local thanked, sub
@@ -273,15 +308,26 @@ Eq(At().key, "changelog:1", "not on the newest release's heading")
 Eq(At().kind, "read", "its kind")
 Eq(Prompt(), "Read on", "a line's prompt")
 Eq(At().words, P.changelog:RowOf(1).text, "the heading's words not boxed")
-local seen = {}
+local seen, visited = {}, {}
 for _ = 1, 60 do
     Press("PADDDOWN")
     local line = P.changelog.data[At().index]
     seen[line.kind] = true
+    visited[At().index] = true
     Check(line.kind ~= "divider" and line.kind ~= "group", "the pad stood on a " .. line.kind)
     Check(P.changelog:RowOf(At().index) ~= nil, "a line read out of view")
 end
 Check(seen.entry and seen.summary and seen.version, "the pad did not read every kind of line")
+-- (each of a summary's paragraphs read, one by one)
+local paragraphs = 0
+for i, line in ipairs(P.changelog.data) do
+    if line.kind == "summary" and line.text == "Its second paragraph." then
+        Eq(P.changelog.data[i - 1].kind, "summary", "the second paragraph not after the first")
+        Check(visited[i - 1] and visited[i], "the pad did not read each of the summary's paragraphs")
+        paragraphs = paragraphs + 1
+    end
+end
+Eq(paragraphs, 1, "the two-paragraph summary not split")
 Check(P.changelog.pos > 0, "reading down did not scroll the list")
 Check(At().clip == P.changelog, "the box not clipped with the list")
 -- (A does nothing on a line, and moves nowhere)

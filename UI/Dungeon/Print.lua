@@ -411,6 +411,67 @@ function DungeonPage.Plan(spec)
         end
     end
     if plan.door then plan.spots[#plan.spots + 1] = { x = plan.door.x, y = plan.door.y, r = KILL.halo / 2 } end
+
+    -- The player's own notes (Core/RunNotes.lua) this sheet holds: where `At`
+    -- places each (its floor, or a combined map holding it; a note on
+    -- another floor is neither shown nor counted), oldest first. A note
+    -- pinned to a boss whose face is on this sheet has the face for its mark;
+    -- any other has a mark of its own at its spot, two within
+    -- OWN_MARK.merge sharing one (the oldest's). Their marks are spots the
+    -- folds keep off too.
+    -- A note on the way (RunNotes.Way: a diary note made a card) has no spot
+    -- of its own: it is placed from its time every time, as a death on the
+    -- way is. In a boss's fight it is pinned to that boss's face, where the
+    -- face is on this sheet; else on the leg it falls on (LegPoint, the
+    -- path above); with no way drawn at all, beside the boss before it or
+    -- after it, else at the way in. Off this sheet, it is not shown here.
+    plan.own, plan.ownMarks = {}, {}
+    local byName, markOf = {}, {}
+    for _, mark in ipairs(plan.marks) do
+        byName[ns.Dungeons.Norm(mark.name)] = mark.name
+        markOf[ns.Dungeons.Norm(mark.name)] = mark
+    end
+    local function Beside(b)
+        local m = b and markOf[ns.Dungeons.Norm(b.name)]
+        if m then return m.x - (MEDAL.kill / 2 + DEATH.ring) * 0.9, m.y + (MEDAL.kill / 2 + DEATH.ring) * 0.9 end
+    end
+    local OM = DungeonPage.OWN_MARK
+    for _, rec in ipairs(ns.RunNotes and ns.RunNotes.List(visit) or {}) do
+        local x, y, pinned
+        local way = spec.floor and ns.RunNotes.Way(visit, rec, notes)
+        if way and way.boss then
+            local m = markOf[ns.Dungeons.Norm(way.boss)]
+            if m then x, y, pinned = m.at[1], m.at[2], m.name end
+        elseif way then
+            x, y = DungeonPage.LegPoint(plan.path, way)
+            if not x and not plan.path then
+                x, y = Beside(way.after)
+                if not x then x, y = Beside(way.before) end
+                if not x and plan.door then x, y = plan.door.x, plan.door.y end
+            end
+        elseif spec.floor then
+            x, y = At(rec.f, rec.x, rec.y)
+        end
+        if x and DungeonPage.NoteFace(rec.kind) then
+            local boss = pinned or (rec.boss and byName[ns.Dungeons.Norm(rec.boss)]) or nil
+            local o = { rec = rec, x = x, y = y, boss = boss }
+            if not boss then
+                for k, m in ipairs(plan.ownMarks) do
+                    if (m.x - x) ^ 2 + (m.y - y) ^ 2 <= OM.merge ^ 2 then
+                        o.mark = k
+                        m.recs[#m.recs + 1] = rec
+                        break
+                    end
+                end
+                if not o.mark then
+                    plan.ownMarks[#plan.ownMarks + 1] = { x = x, y = y, recs = { rec } }
+                    o.mark = #plan.ownMarks
+                    plan.spots[#plan.spots + 1] = { x = x, y = y, r = OM.halo / 2 }
+                end
+            end
+            plan.own[#plan.own + 1] = o
+        end
+    end
     return plan
 end
 
@@ -1233,6 +1294,41 @@ end
 -- `face` (how its portrait came, or nil), targets (each mark by boss name,
 -- the door and each wipe on the way ("wipe:<n>"): { x, y, r } on the
 -- sheet), crosses.
+-- The player's own notes' marks (Plan's plan.ownMarks): each its first
+-- note's face's mark (the free card's: the icon picked) on a halo of the
+-- paper, through the placer's mark kit (P.ownKit: Plate.MarkKit over the
+-- sheet's toolkit, so it turns and folds with the paper), a hover square
+-- (`what` "note", its notes kept on it: `own`) with every note's account,
+-- and its target ("own:<k>") for the strips' leaders.
+local function OwnMarks(plan, P, stock)
+    local kit = P.ownKit
+    if kit then kit:Begin() end
+    local OM = DungeonPage.OWN_MARK
+    for k, m in ipairs(plan.ownMarks or {}) do
+        local face = DungeonPage.NoteFace(m.recs[1].kind)
+        if kit and face then
+            kit.P = stock or kit.P
+            kit.Dot(kit.halo, m.x, m.y, OM.halo, kit.P, ns.UI.JourneyPlate.MARK.halo)
+            face.mark(kit, m.x, m.y, m.recs[1])
+        end
+        local recs = m.recs
+        local hit = P.Hit(P.pools.hit, m.x, m.y, OM.hover, nil, "note")
+        hit.own = recs
+        hit.tipFn = function()
+            local title, lines = face.tips(recs, ns.Now())
+            local list = Style.TipList(title, lines)
+            -- (the mouse's way to change it; the pad's slip says Y instead)
+            if ns.RunNotes.Writable(plan.visit) and not ns.UI.Pad.Input.Active() then
+                list[#list + 1] = { DungeonPage.NOTE_WORDS.change, 0.6, 0.6, 0.6, true }
+            end
+            return list
+        end
+        hit.tip = hit.tipFn()
+        plan.targets["own:" .. k] = { x = m.x, y = m.y, r = OM.radius }
+    end
+    if kit then kit:Finish() end
+end
+
 function DungeonPage.Ink(plan, P, stock)
     local pools = P.pools
     for _, pool in pairs(pools) do pool:Begin() end
@@ -1340,6 +1436,7 @@ function DungeonPage.Ink(plan, P, stock)
         end
     end
     Flavour(plan, P, stock)
+    OwnMarks(plan, P, stock)
 
     for _, pool in pairs(pools) do pool:Finish() end
     return plan
