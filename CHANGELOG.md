@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixes
+
+- Chinese, Japanese, Korean and Thai first letters no longer show as boxes (#71, #79)
+
 ## [5.0.0]
 
 v5 is Social Diary's biggest update yet! This is the _customization_ update. It allows you to finally choose what each page of _Your Diary_ shows! Just right-click the map and select `Choose what's on this page...` and you can select or deselect to your heart's content.
@@ -41,7 +45,6 @@ I hope you enjoy these new features! Thanks for all your warm words, and thanks 
 
 - Lucky and unlucky quest drops in _Your Diary_ are judged fairly now
 - A death to another player is no longer written down twice (#74)
-- Chinese times and dungeon initials no longer show as boxes
 
 ## [4.2.6]
 
