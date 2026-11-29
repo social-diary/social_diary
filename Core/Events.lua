@@ -16,6 +16,23 @@
 --                              join, and Capture/Nearby.lua;
 --                              UI/Windows/Reunion/Queue.lua toasts it
 --                              (REU-1, REU-5).
+--   SD_TOAST (kind, guid, data)  a feature has something to tell the
+--                              player about someone, on the reunion
+--                              toast's card: `kind` a name registered with
+--                              ns.UI.Toast.RegisterKind (Queue.lua, its
+--                              spec above it), `guid` the player it is
+--                              about, a diary entry or a stranger, and
+--                              `data` whatever the kind wants handed back
+--                              to its spec (nil allowed). Fired by the
+--                              feature's own capture; UI/Windows/Reunion/
+--                              Queue.lua asks the kind whether it is due
+--                              and queues it with the reunions, behind the
+--                              same combat gate. None of a reunion's rules
+--                              apply (its switches, its cooldown, the
+--                              quiet list): only the kind's own, under the
+--                              master switch every toast has. An
+--                              unregistered kind, or a GUID that is not a
+--                              player's, is dropped.
 --   SD_MATCH_CLOSED (match)    a battleground match ended, its board read
 --                              or not (Core/Matches.lua's record; state
 --                              "complete", "noboard" or "left"). Fired by
@@ -25,6 +42,10 @@
 --                              entry form, the settings page's deletes,
 --                              /sd testdata. UI/Journal/Book.lua refreshes the
 --                              journal and the loose entry sheet.
+--   SD_IMPORT_CHANGED (journeyId)  an import was committed (or failed and
+--                              was taken out) or removed (Core/Import/
+--                              Store.lua). The Import settings page
+--                              refreshes its rows.
 --   SD_PAPER_CHANGED ()        the paper or its grain changed (/sd art, the
 --                              Paper Texture Intensity setting).
 --                              Fired by UI/Style/Art.lua and UI/Style/Book.lua;
@@ -93,13 +114,15 @@
 --                              feature once combat is over, before the
 --                              death it keeps takes its killer; never
 --                              when no recap came.
---   SD_TRADE_COMPLETED (guid, received)  a trade the client said was
---                              completed, with `guid` (who it was with),
---                              `received` what came the user's way: the
---                              trade row's context.received ({ { link,
---                              count }, ... }, or nil for none). Fired by
---                              the feature that captures trades as it
---                              stores the row, now (ns.Now() is its time).
+--   SD_TRADE_COMPLETED (guid, received, given)  a trade the client said
+--                              was completed, with `guid` (who it was
+--                              with), `received` what came the user's way
+--                              and `given` what went theirs: the trade
+--                              row's context.received and context.given
+--                              ({ { link, count }, ... }, or nil for none).
+--                              Fired by the feature that captures trades
+--                              as it stores the row, now (ns.Now() is its
+--                              time).
 --   SD_FIGHT_SURVIVED (started, ended, taken, max, foe)  a fight the user
 --                              came out of alive, as the feature that
 --                              judges close calls reads it once the damage
@@ -496,13 +519,14 @@ ns.On("ZONE_CHANGED_NEW_AREA", function() ns.FillBegunZone() end)
 ns.On("PLAYER_LOGIN", function()
     -- Each on its own: a bad row in one must not stop the rest, login after
     -- login. The records' prune comes after the rows': a record goes once
-    -- the rows that held on to it have.
+    -- the rows that held on to it have, and Auto-Add's declined list after
+    -- the records (it keeps whoever still has one).
     -- Last, the strangers still tables are packed (Core/Strangers.lua):
     -- those the roll-up unpacked and kept, a diary whose number is past
     -- STEPS.diary[6] without having run it, or a save that never heard
     -- the logout.
     for _, step in ipairs({ ns.Strangers.Attach, ns.TouchOwnCharacter, ns.Interactions.Prune, ns.Diary.FillSeen,
-        ns.Sightings.Rollup, ns.Characters.Prune, ns.Reunions.Prune,
+        ns.Sightings.Rollup, ns.Characters.Prune, function() ns.AutoAdd.PruneDeclined() end, ns.Reunions.Prune,
         function() ns.Matches.Expire() ns.Matches.Rollup() end,
         function()
             local started = debugprofilestop and debugprofilestop()

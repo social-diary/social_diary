@@ -13,13 +13,24 @@ local SettingsUI = ns.UI.Settings
 local Kit = SettingsUI.Kit
 local Number = Kit.Number
 
+-- The sessions the addon recorded itself: one imported from another addon
+-- (`imported`, UI/Settings/Sections/Import.lua) is counted on the Import
+-- page, with what else it brought, not here.
+local function OwnSessions()
+    local n = 0
+    for _, session in pairs(ns.db.sessions or {}) do
+        if not (type(session) == "table" and session.imported) then n = n + 1 end
+    end
+    return n
+end
+
 local function SizeText(bytes)
     local rows = ns.Interactions.Totals()
 
     local P = ns.Plural
     return Fmt(L["%1$d in the diary, %2$s, %3$s, %4$s and %5$s.  About %6$d KB on disk."],
         ns.Diary.Count(), P(ns.Characters.Count(), L["%d character known|%d characters known##plural"]),
-        P(ns.CountKeys(ns.db.sessions), L["%d session|%d sessions##plural"]),
+        P(OwnSessions(), L["%d session|%d sessions##plural"]),
         P(rows, L["%d interaction|%d interactions##plural"]),
         P(select(2, ns.Sightings.Count()), L["%d sighting|%d sightings##plural"]), math.ceil(bytes / 1024))
 end

@@ -47,7 +47,12 @@ local Journey = ns.Journey
 -- the finale with them, `started` the chain's start as kept, if it was.
 -- The newest 200 finales are kept a character.
 
-Journey.RegisterList("finales", { cap = 200 })
+-- `import` (the Road to Sixty import, Core/Bridges/RoadToSixty/Run.lua):
+-- chains() hands it the chains chosen (Data.lua's, read when an import
+-- starts), so it rebuilds j.finales and j.chainStarts from the quests the
+-- other addon saw taken and turned in.
+Journey.RegisterList("finales", { cap = 200,
+    import = { chains = function() return QuestFinales.CHAINS end } })
 
 local firstOf
 

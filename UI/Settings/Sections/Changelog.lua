@@ -54,10 +54,14 @@ local ROWS = 48
 
 -- The page's rhythm, one scale for all of it, each step clearly wider than
 -- the one under it: a wrapped line's leading, then between entries, between
--- a group and the release's head or the group before it, and between
--- releases (the divider's air, above its rule and below its hairline).
--- Tight inside a release, generous between them, so each reads as a whole.
-local SPACE = { leading = 2, sub = 4, lead = 5, entry = 6, group = 14, release = 18 }
+-- the summary's paragraphs, between a group and the release's head or the
+-- group before it, and between releases (the divider's air, above its rule
+-- and below its hairline). Tight inside a release, generous between them, so
+-- each reads as a whole. (A paragraph break is about two-thirds of a line of
+-- the summary's 14 px hand left blank: plainly not a wrapped line's leading,
+-- and plainly less than a group's air, so the summary still reads as one
+-- lead above the groups.)
+local SPACE = { leading = 2, sub = 4, lead = 5, entry = 6, para = 10, group = 14, release = 18 }
 
 -- The hanging column: every line's words in a release (a group's heading
 -- and its entries) start at one indent, `HANG`, and their ornaments hang
@@ -71,14 +75,17 @@ local HANG = 14
 -- of SPACE; `indent` where its words start, `bullet` where its ornament
 -- sits (its centre, from the left), `size` how big it is, `mid` how far
 -- down its first line's middle is from its words' top, `leading` between
--- its wrapped lines.
+-- its wrapped lines. `next` is the room above a line of the same kind that
+-- follows one (the summary's later paragraphs: a line each, so each is
+-- measured, wrapped and scrolled to on its own).
 -- (The version is in Goodmountain, whose tall letters reach 0.21 em over
 -- the line's box, UI/Journal/Header.lua's GOOD: `VERSION_RISE` px at its
 -- size, kept as room above it, or the list's top edge cuts them off.)
 local VERSION_RISE = 4
 local LINE = {
     version = { font = FONT.personNameLeast, pad = VERSION_RISE, after = 2 },
-    summary = { font = FONT.noteQuoted, pad = SPACE.lead - 2, after = 3, leading = SPACE.leading },
+    summary = { font = FONT.noteQuoted, pad = SPACE.lead - 2, next = SPACE.para - 3, after = 3,
+        leading = SPACE.leading },
     group = { font = FONT.headingRubricLarge, pad = SPACE.group - 3, after = 3, indent = HANG,
         bullet = 5, size = 6, mid = 6, paraph = true },
     entry = { font = FONT.body, pad = SPACE.entry - 3, after = 3, indent = HANG, bullet = 5, size = 4,
@@ -119,12 +126,14 @@ local function Measure(font, width, text, leading)
 end
 
 -- One line of the list: its kind, words, and the height it takes (its
--- words, any thanks, and the room round them).
-local function Line(kind, text, thanks)
+-- words, any thanks, and the room round them). `follows` is a line of the
+-- same kind before it: then it takes its kind's `next` room above it.
+local function Line(kind, text, thanks, follows)
     local L = LINE[kind]
     local line = { kind = kind, text = text, thanks = thanks and Fmt(THANKS, thanks) or nil }
+    if follows and L.next then line.pad = L.next end
     local width = TEXT_W - (L.indent or 0)
-    local height = L.pad + Measure(L.font, width, text, L.leading) + L.after
+    local height = (line.pad or L.pad) + Measure(L.font, width, text, L.leading) + L.after
     if line.thanks then
         height = height + THANKS_GAP + Measure(THANKS_FONT, width, line.thanks, SPACE.leading)
     end
@@ -141,7 +150,15 @@ local function Lines(releases)
     for i, release in ipairs(releases or {}) do
         if i > 1 then Add({ kind = "divider", height = DIVIDER.height }) end
         Add(Line("version", Fmt(VERSION, release.version)))
-        if release.summary and release.summary ~= "" then Add(Line("summary", Emphasis(release.summary))) end
+        -- (the summary a line per paragraph, parted by a blank line in the data)
+        local summary = release.summary and (release.summary .. "\n\n") or ""
+        local paragraphs = 0
+        for paragraph in summary:gmatch("(.-)\n\n") do
+            if paragraph ~= "" then
+                Add(Line("summary", Emphasis(paragraph), nil, paragraphs > 0))
+                paragraphs = paragraphs + 1
+            end
+        end
         for g, group in ipairs(release.groups or {}) do
             -- (its paraph red, then lapis, by turns, as the timeline's days)
             local heading = Line("group", Style.Upper(GROUP[group.heading] or group.heading))
@@ -207,7 +224,7 @@ local function UpdateRow(row, line)
     row.text:SetFontObject(L.font)
     row.text:SetSpacing(L.leading or 0)
     row.text:ClearAllPoints()
-    row.text:SetPoint("TOPLEFT", L.indent or 0, -L.pad)
+    row.text:SetPoint("TOPLEFT", L.indent or 0, -(line.pad or L.pad))
     row.text:SetWidth(width)
     row.text:SetText(line.text)
 
@@ -245,7 +262,8 @@ end
 --------------------------------------------------------------------------
 
 -- What the pad reads: every line with words of its own but a group's
--- heading (the entries under it say what it holds).
+-- heading (the entries under it say what it holds). Each of the summary's
+-- paragraphs is a line of its own, so the pad reads them one by one.
 local READ = { version = true, summary = true, entry = true, sub = true, footer = true }
 
 local function PadItems(pane, list)

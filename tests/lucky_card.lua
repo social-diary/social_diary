@@ -349,13 +349,13 @@ j.levels[11] = { at = t0 + 4000, mapID = 1412, x = 0.60, y = 0.45 }
 local CALL = { t = t0 + 900, mapID = 1412, x = 0.42, y = 0.58, level = 10, pct = 6, seconds = 42, npcID = 2955,
     foeLevel = 7, name = "Plainstrider", foes = 3 }
 -- A slow hunt (bad luck, with the rates) and two lucky ones: the beaks
--- (2 for 20, 0.10) are luckier than the claw (1 for 9, 0.11).
+-- (2 for 25, 0.08) are luckier than the claw (1 for 12, 0.083).
 local SLOW = { t = t0 + 1500, mapID = 1412, x = 0.38, y = 0.62, level = 10, questID = 1, title = "Break Sharptusk!",
     item = "Plainstrider Meat", need = 5, kills = 30, expected = 12, npcID = 2955, name = "Plainstrider" }
 local BEAKS = { t = t0 + 1600, mapID = 1412, x = 0.41, y = 0.61, level = 10, questID = 2, title = "Beaks",
-    item = "Plainstrider Beak", need = 2, kills = 2, expected = 20, npcID = 2956, name = "Adult Plainstrider" }
+    item = "Plainstrider Beak", need = 2, kills = 2, expected = 25, npcID = 2956, name = "Adult Plainstrider" }
 local CLAW = { t = t0 + 1700, mapID = 1412, x = 0.43, y = 0.59, level = 10, questID = 3, title = "Claws",
-    item = "Sharptalon's Claw", need = 1, kills = 1, expected = 9, npcID = 3425, name = "Sharptalon" }
+    item = "Sharptalon's Claw", need = 1, kills = 1, expected = 12, npcID = 3425, name = "Sharptalon" }
 j.closeCalls, j.hunts = { CALL }, { SLOW, BEAKS, CLAW }
 ns.Journey.Touch()
 ns.UI.SetJournalView("people")
@@ -548,7 +548,7 @@ ns.UI.RedrawJourneyPage()
 
 -- A lifted print with no luck that fits: the caption keeps the words.
 e = Road({ mapID = 2665, x = 0.5, y = 0.5, level = 12, questID = 9, title = "Isle Eggs", item = "Isle Egg",
-    need = 1, kills = 1, expected = 9, npcID = 7, name = "Isle Raptor Matriarch of the Northern Shore" })
+    need = 1, kills = 1, expected = 12, npcID = 7, name = "Isle Raptor Matriarch of the Northern Shore" })
 Check(page.plates[2].print == nil, "S drawn where it does not fit")
 Check(page.captionPool[2]:GetText():find("fewer than expected"), "the words left off with S not drawn: "
     .. page.captionPool[2]:GetText())

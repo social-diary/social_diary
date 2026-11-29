@@ -228,6 +228,43 @@ Press("PAD2")
 Eq(At().key, "person:" .. N, "B not back on their row")
 
 --------------------------------------------------------------------------
+Section("an imported stranger's glimpse: the import's note reached and boxed")
+
+-- Someone a Road to Sixty import keeps, with nothing the diary wrote of
+-- them: the import's numbers stand in the hinge's note (Core/Glimpse.lua's
+-- `imported`, UI/Journal/Glimpse.lua). The store is stubbed for them alone.
+local K = "Player-0000-0000C0DE"
+ns.Characters.Observe(K, { first = "Kestrel", surname = "Ambry", level = 20, class = "MAGE", faction = "Horde" })
+local person, keeps = ns.Import.Person, ns.Import.KeepsPerson
+ns.Import.Person = function(guid, source)
+    if guid == K then
+        return { ["Player-0000-0000AAAA:0"] = { groups = 3, seconds = 3600, first = t0, last = t0 + 3600 } }
+    end
+    return person(guid, source)
+end
+ns.Import.KeepsPerson = function(guid) return guid == K or keeps(guid) end
+local gk = ns.Glimpse.Of(K)
+Check(gk and gk.imported and gk.hinge == nil, "setup: Kestrel's glimpse has no imported numbers, or a hinge")
+ns.UI.SelectPerson(K)
+Eq(J.glimpse, K, "setup: Kestrel's glimpse not open")
+for _, fs in ipairs({ glimpse.name, glimpse.seen, glimpse.hinge.line }) do
+    if fs.recorded and fs.recorded.toldShown == nil then fs.shown = true end
+end
+Wake(glimpse.frame)
+Pad.Refresh()
+local imp = Find("g:hinge", "glimpse")
+Check(imp ~= nil, "the import's note is not among the glimpse's items")
+Check(imp and Pad.Top().focus:Focus("g:hinge", "glimpse"), "the pad cannot stand on the import's note")
+Eq(At().key, "g:hinge", "the pad not on the import's note")
+local _, impLine = ns.UI.PersonText.GlimpseImported(gk.imported, mock.now)
+Eq(glimpse.hinge.line:GetText(), impLine, "the hinge's note does not hold the import's line")
+Check(Red(glimpse.hinge.line), "the import's note not red where the pad stands")
+Check(At().subhead ~= nil and Red(At().subhead), "the import's note's heading not red over it")
+Pad.Top().focus:Focus("g:name", "glimpse")
+Check(not Red(glimpse.hinge.line), "the import's note still red with the pad off it")
+ns.Import.Person, ns.Import.KeepsPerson = person, keeps
+
+--------------------------------------------------------------------------
 Section("writing mode: in from the edit tab, its controls found")
 
 SlashCmdList.SOCIALDIARY("testdata")

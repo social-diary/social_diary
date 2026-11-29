@@ -54,7 +54,10 @@
 --     form (CardSheet.Edit, as the mouse's); on a plate or any other mark
 --     a new card, from the picker, at where the player stands
 --     (CardSheet.PadRight, which says what it does where the player is not
---     on this map). The slip has its own scope over this one
+--     on this map); where its mouse menu holds the page's own lines (a
+--     close-up's "Leave this place out"), that menu on the pad's slip
+--     instead, its add line the picker's way in (below, "Choose what's on
+--     this page"). The slip has its own scope over this one
 --     (UI/Journey/CardPad.lua); put away, the pad is back where it was.
 -- No item to chat.
 --
@@ -113,8 +116,46 @@
 --   B: on a match opened from its evening, back to the overview onto its
 --     ticket; otherwise back to the left page's line.
 --
+-- "Choose what's on this page" (UI/Journey/Choose.lua; choose-page.md,
+-- "Later: the gamepad", 18 Nov): its link is a row of the left page like a
+-- sitting's (key "choose"); A opens the ticklist and the pad goes onto its
+-- first row. While it is open the left page is the ticklist (group `choose`,
+-- in place of `left`, one scope with the right page rather than a scope of
+-- its own, so the plates, their marks, X and Y stay exactly as they are):
+-- every zone and every moment's row in the order they stand, keyed by their
+-- moments ("zone:<mapID>", "row:<Chosen.Key>"), so a tick, which fills the
+-- list again and redraws the right page, keeps the pad on its row; then
+-- "Done". On a row the pad does what the mouse's hover does (its own
+-- OnEnter: the tooltip saying why it is off, its mark ringed on its map, its
+-- map's frame lit) and A what its click does (Tick: a blocked tick is taken
+-- too, and shakes); the prompt says which way it goes, from the row's state
+-- as the click decides (Chosen.Tick: on the page or kept leaves it out,
+-- otherwise keeps it). Right goes over to the plates, left from them comes
+-- back; on a plate its map's frame and its rows are lit (Choose.lua's
+-- LightMap). B, and A on Done, leave the ticklist, the pad on its link; B
+-- again closes the book. The ribbons turn the page, which closes it, as with
+-- the mouse.
+--   Y on a plate, where its mouse menu has the page's own lines (leave this
+--     place out, choose), opens that menu on the pad's slip (Pad.Menu, the
+--     same generator: CardSheet.PlaceGenerator); where it would only add a
+--     card, straight to the picker as before. Y on a person's strip opens
+--     theirs (CardSheet.Person, "Leave <name> off this page"): the ticklist
+--     is the pad's way back for both.
+--
 -- The list is virtual, so a row's frame is found as the pad lands on its
 -- item (Find, the group's `reveal`): scrolled into view, then its words.
+--
+-- A sheet among the plates (UI/Journey/Sheet.lua; the city-trips proposal's
+-- hook 7, 24 Nov 2026) is an item of group `page` with a plate's look (its
+-- outline, its heading red). A goes in among its stops (group `stops`,
+-- spatial), which its drawer gave the leaf (leaf:Name, leaf:Stop) as a
+-- plate gives its marks, only where it has one: each takes the pen's box on
+-- its words, its tooltip shows as under the mouse, and A is its click (a
+-- name's: their page) or nothing (a stop with only a tooltip). X is not
+-- offered: a sheet has no whole map. Y opens its menu on the pad's slip
+-- (CardSheet.SheetMenu, the mouse's generator). B: stops, sheet, the left
+-- page's row. With the ticklist open the pad on it lights its row and its
+-- frame, as on a plate. No Blizzard frame, and no click passed on.
 
 local addonName, ns = ...
 
@@ -167,6 +208,22 @@ local PROMPT = {
     line = { "PAD1", L["Look along the line"], main = true },
     backLine = { "PAD2", L["Back to the line"] },
     backStory = { "PAD2", L["Back to the match"] },
+    -- The ticklist (Choose.lua). A's words say which way a tick goes: in
+    -- or out, as its empty state says ("Tick a place to bring its map in").
+    -- Worded by /copywriter (18 Nov); Y's pairs with the slip's "Put the
+    -- menu away".
+    keepRow = { "PAD1", L["Bring it in"], main = true },
+    leaveRow = { "PAD1", L["Leave it out"], main = true },
+    keepPlace = { "PAD1", L["Bring this place in"], main = true },
+    leavePlace = { "PAD1", L["Leave this place out"], main = true },
+    done = { "PAD1", L["Done"], main = true },
+    backList = { "PAD2", L["Back to the list"] },
+    menu = { "PAD4", L["Open the menu"] },
+    -- A sheet's stops (the card sheet's settled words, UI/Journey/CardPad.lua),
+    -- and back out of them.
+    stops = { "PAD1", L["Go to the names"], main = true },
+    -- COPY: placeholder, the copywriter's to replace (copy TBD, copywriter)
+    backSheet = { "PAD2", L["Back to the sheet"] },
 }
 
 -- The whole map with the pad: `speed` card px a second the right stick
@@ -179,6 +236,7 @@ local FULLPAD = { speed = 520, margin = 14 }
 -- "rubric" whichever level, so turning a level keeps the pad on it.
 local function KeyOf(data, zone)
     if data.title then return "rubric" end
+    if data.choose then return "choose" end
     if data.sitting then return "sitting:" .. data.sitting end
     if data.run then return "run:" .. tostring(data.run.id) end
     if data.bg then
@@ -190,7 +248,7 @@ end
 
 local function WordsOf(row, data)
     if data.title then return row.header end
-    if data.sitting or data.run or data.bg or data.zone then return row.zone end
+    if data.sitting or data.run or data.bg or data.zone or data.choose then return row.zone end
     return row.text
 end
 
@@ -220,6 +278,77 @@ local scope = {
     active = function() return ns.UI.JournalShowing("journey") and Road() and true or false end,
 }
 
+-- The left page's group: the ticklist's while it is open, else the level's.
+local function LeftGroup(page)
+    return page and page.choosing and page.chooser and "choose" or "left"
+end
+
+-- A ticklist item's key, made from its moments, never from where the
+-- plates put it: a tick groups the plates again, and the row stays.
+local function ChoiceKey(item)
+    if item.zone then return "zone:" .. tostring(item.zone.mapID) end
+    local row = item.card
+    local key = row.keys and row.keys[1] or ns.Chosen.Key(row.moment)
+    return "row:" .. tostring(key)
+end
+
+-- The pad lands on a ticklist row: scrolled into view, its words, its
+-- zone's name over it as the subheading (a zone's own row has none). The
+-- box holds back from the tick box left of the words (`room`, as a
+-- settings checkbox's).
+local CHOICE_ROOM = 6
+local function FindChoice(item)
+    local page = Page()
+    local ch = page and page.chooser
+    if not (ch and item.index) then return end
+    local list = ch.list
+    list:Reveal(item.index)
+    local row = list:RowOf(item.index)
+    item.frame = row
+    item.words = row and row.name or nil
+    local head = item.zoneIndex and list:RowOf(item.zoneIndex)
+    item.subhead = head and head.name or nil
+end
+
+-- The ticklist as the pad walks it (UI/Journey/Choose.lua; see the header):
+-- every zone and row, then Done.
+local function BuildChoose(f, page)
+    local ch = page.chooser
+    f:Group("choose", { mode = "list", reveal = FindChoice,
+        right = function() return page.mode == "full" and "full" or "page" end })
+    local zoneAt
+    for index, item in ipairs(ch.list.data or {}) do
+        if item.zone then zoneAt = index end
+        local entry = {
+            key = ChoiceKey(item), index = index, zoneIndex = item.card and zoneAt or nil, room = CHOICE_ROOM,
+            available = function() return ch:IsShown() end,
+        }
+        -- A: the row's own click (Choose.lua's Tick), on the row showing it.
+        entry.press = function()
+            ch.list:Reveal(index)
+            local row = ch.list:RowOf(index)
+            if row then row:Click("LeftButton") end
+        end
+        f:Add("choose", entry)
+    end
+    f:Add("choose", {
+        key = "done", frame = ch.done, done = true,
+        available = function() return ch:IsShown() end,
+        press = function() scope.Unchoose() end,
+    })
+end
+
+-- Out of the ticklist (B, or A on Done): as Done, the pad on its link.
+function scope.Unchoose()
+    local f = scope.focus
+    if f then
+        f:Remember("left", "choose")
+        f:Within("left")
+    end
+    YourDiary.Unchoose()
+    Pad.Refresh()
+end
+
 -- The plates shown on the right page now, in their order (none on a full
 -- page or a run's).
 local function Count(page)
@@ -231,6 +360,17 @@ local function Plates(page)
     for i = 1, Count(page) do
         local plate = page.plates[i]
         if plate and plate:IsShown() then out[i] = plate end
+    end
+    return out
+end
+
+-- The sheets shown on the right page now, by their place among the plates
+-- (UI/Journey/Sheet.lua).
+local function Sheets(page)
+    local out = {}
+    for i = 1, Count(page) do
+        local leaf = YourDiary.SheetAt(i)
+        if leaf and leaf:IsShown() then out[i] = leaf end
     end
     return out
 end
@@ -264,6 +404,52 @@ local function BuildRight(f, page)
         scope.inPlate = nil
         if f.group == "marks" then f:Within("page") end
     end
+    local sheets = Sheets(page)
+    if scope.inSheet and not sheets[scope.inSheet] then
+        scope.inSheet = nil
+        if f.group == "stops" then f:Within("page") end
+    end
+    for i = 1, Count(page) do
+        local leaf = sheets[i]
+        if leaf then
+            f:Add("page", {
+                key = "sheet:" .. i .. ":" .. tostring(leaf.kind), sheet = i, heading = leaf.heading,
+                available = function() return leaf:IsShown() end,
+                center = function()
+                    local x, y = Middle(leaf:Corners())
+                    return x, -y
+                end,
+                outline = function()
+                    return { anchor = page.right, corners = leaf:Corners(), level = leaf:GetFrameLevel() }
+                end,
+                enter = function()
+                    if page.choosing and YourDiary.ChooseLightMap then YourDiary.ChooseLightMap(i) end
+                end,
+                leave = function()
+                    if page.choosing and YourDiary.ChooseLightMap then YourDiary.ChooseLightMap(nil) end
+                end,
+                press = function() if leaf:HasMarks() then scope.EnterStops(i) end end,
+                leaf = function() return leaf end,
+            })
+        end
+    end
+    local leaf = scope.inSheet and sheets[scope.inSheet]
+    if leaf then
+        for _, st in ipairs(leaf:Marks()) do
+            local frame = st.frame
+            f:Add("stops", {
+                key = st.key, words = st.words, subhead = leaf.heading,
+                available = function() return frame == nil or frame:IsShown() end,
+                center = function() return st.x, -st.y end,
+                -- (its tooltip as under the mouse)
+                enter = function() Run(frame, "OnEnter") end,
+                leave = function() Run(frame, "OnLeave") end,
+                -- (A: its click, a name's; else nothing: no click is made)
+                press = st.press or function() end, hasClick = st.press ~= nil,
+                leaf = function() return leaf end,
+            })
+        end
+    end
     for i = 1, Count(page) do
         local plate = plates[i]
         if plate then
@@ -277,8 +463,14 @@ local function BuildRight(f, page)
                 outline = function()
                     return { anchor = page.right, corners = plate:Corners(), level = plate:GetFrameLevel() }
                 end,
-                -- (no hover look of its own: the outline is the whole of it)
-                enter = function() end, leave = function() end,
+                -- (no hover look of its own: the outline is the whole of it;
+                -- with the ticklist open its map's frame and rows are lit)
+                enter = function()
+                    if page.choosing and YourDiary.ChooseLightMap then YourDiary.ChooseLightMap(i) end
+                end,
+                leave = function()
+                    if page.choosing and YourDiary.ChooseLightMap then YourDiary.ChooseLightMap(nil) end
+                end,
                 press = function() if plate:HasMarks() then scope.EnterMarks(i) end end,
                 whole = function() return plate end,
             })
@@ -599,8 +791,11 @@ end
 function scope.build(f)
     scope.stick = nil
     f:Group("left", { mode = "list", reveal = Find })
-    f:Group("page", { mode = "spatial" })
+    -- (with the ticklist open, left off the right page comes back to it)
+    local open = Road()
+    f:Group("page", { mode = "spatial", left = open and open.choosing and "choose" or nil })
     f:Group("marks", { mode = "spatial" })
+    f:Group("stops", { mode = "spatial" })
     f:Group("full", { mode = "spatial", reveal = RevealOnMap })
     f:Group("run", { mode = "spatial" })
     f:Group("match", { mode = "spatial" })
@@ -625,6 +820,22 @@ function scope.build(f)
     local page = Road()
     if not page then return end
     BuildRight(f, page)
+    if LeftGroup(page) == "choose" then
+        BuildChoose(f, page)
+        if page.chooseLand and page.choices then
+            -- (just opened, and filled: onto its first row; a refresh
+            -- before Fill, as the right page is drawn, finds its rows not
+            -- there yet)
+            page.chooseLand = nil
+            f:Remember("choose", nil)
+            f:Within("choose")
+        elseif f.group == nil or f.group == "left" or f.group == "title" then
+            f:Within("choose")
+        end
+        return
+    end
+    page.chooseLand = nil
+    if f.group == "choose" then f:Within("left") end
     local rubric = page.rubrics[page.open]
     local zones = 0
     for index, data in ipairs(page.items) do
@@ -642,6 +853,11 @@ function scope.build(f)
                 press = function()
                     if data.later then
                         YourDiary.ToPerson(data.later.guid)
+                    elseif data.choose then
+                        -- (the ticklist: the pad lands on its list, Choose's
+                        -- chooseLand)
+                        YourDiary.OpenItem(data)
+                        Pad.Refresh()
                     else
                         scope.Cross(data)
                     end
@@ -705,6 +921,14 @@ function scope.Cross(data)
     end
 end
 
+-- A on sheet `i`: in among its stops.
+function scope.EnterStops(i)
+    local f = scope.focus
+    scope.inSheet = i
+    Pad.Refresh()
+    if not (f and f:EnterGroup("stops")) then scope.inSheet = nil end
+end
+
 -- A on plate `i`: in among its marks, the highest first.
 function scope.EnterMarks(i)
     local f = scope.focus
@@ -735,10 +959,15 @@ function scope.back()
     local page = Road()
     local f = scope.focus
     if not (page and f) then return false end
+    local left = LeftGroup(page)
     if page.mode == "full" then
         local from = scope.from
         scope.from = nil
         YourDiary.FullBack()
+        -- (from the ticklist the plates are drawn again without the left
+        -- page's Rebuild, which refreshes: the groups found again here)
+        left = LeftGroup(page)
+        if left == "choose" then Pad.Refresh() end
         -- (its plates drawn again: among the marks of the one X was
         -- pressed on, where it was among them)
         if from and from.group == "marks" then
@@ -748,15 +977,29 @@ function scope.back()
         end
         scope.inPlate = nil
         -- (opened from the left page's zone row: back there)
-        if not from then return f:EnterGroup("left") or true end
+        if not from then return f:EnterGroup(left) or true end
         f:Remember("page", from.group == "page" and from.key or nil)
-        if not f:EnterGroup("page") then f:EnterGroup("left") end
+        if not f:EnterGroup("page") then f:EnterGroup(left) end
         return true
     end
     local at = f:Current()
+    if at and at.group == "choose" then
+        -- (the ticklist left, as Done: the pad on its link)
+        scope.Unchoose()
+        return true
+    end
     if at and at.group == "marks" then
         scope.inPlate = nil
         f:EnterGroup("page")
+        return true
+    end
+    if at and at.group == "stops" then
+        -- (out of a sheet's stops, onto the sheet)
+        local i = scope.inSheet
+        local leaf = i and YourDiary.SheetAt(i)
+        scope.inSheet = nil
+        Pad.Refresh()
+        if not (leaf and f:Focus("sheet:" .. i .. ":" .. tostring(leaf.kind), "page")) then f:EnterGroup("page") end
         return true
     end
     if at and at.group == "storymarks" then
@@ -789,7 +1032,7 @@ function scope.back()
         return true
     end
     if at and (at.group == "page" or at.group == "run" or at.group == "match") then
-        f:EnterGroup("left")
+        f:EnterGroup(left)
         return true
     end
     return false
@@ -839,9 +1082,11 @@ local function Direction(key)
     end
 end
 
--- Y on what the pad stands on (`at`): what a right click there does, "edit"
--- or "add", or nil where it does nothing (a person's strip, a card no one may
--- change, a plate where the player is not); `dry` only says which.
+-- Y on what the pad stands on (`at`): what a right click there does, "edit",
+-- "add" or "menu" (the mouse's menu on the pad's slip: a plate's with the
+-- page's own lines, a person's strip's), or nil where it does nothing (a card
+-- no one may change, a plate with nothing to add or leave out); `dry` only
+-- says which.
 local function CardAt(at, dry)
     local page = Road()
     if not (page and at) then return nil end
@@ -852,13 +1097,25 @@ local function CardAt(at, dry)
         return plate and CardSheet.PadRight(plate, at.frame, dry)
     end
     if page.mode ~= "plates" then return nil end
-    if at.group == "page" and at.plate then
+    if (at.group == "page" and at.sheet) or at.group == "stops" then
+        -- (a sheet's menu on the pad's slip, the mouse's generator)
+        local leaf = at.leaf and at.leaf()
+        if not (leaf and CardSheet.SheetGenerator(leaf)) then return nil end
+        if not dry then CardSheet.SheetMenu(leaf, true) end
+        return "menu"
+    elseif at.group == "page" and at.plate then
         local plate = page.plates[at.plate]
         return plate and CardSheet.PadRight(plate, nil, dry)
     elseif at.group == "page" and at.note then
-        -- (a card says what its right click does: strip:SetRight, Margin.lua)
-        local fn = at.note.onRight
+        -- (a card says what its right click does: strip:SetRight, Margin.lua;
+        -- a menu, a person's strip's, is told it is the pad's: Pad.Menu)
+        local note = at.note
+        local fn = note.onRight
         if not fn then return nil end
+        if note.rightMenu then
+            if not dry then fn(true) end
+            return "menu"
+        end
         if not dry then fn() end
         return "edit"
     elseif at.group == "marks" then
@@ -878,8 +1135,9 @@ end
 local function Zoom(delta, other)
     return function()
         local plate = FullPlate(Road())
-        if not plate then return other and other() or false end
         local at = scope.focus and scope.focus:Current()
+        -- (the pad on the ticklist beside the whole map: its own A, the tick)
+        if not plate or (at and at.group == "choose") then return other and other() or false end
         local on = at and at.group == "full" and at.mx and at
         plate:ZoomAt(delta, on and on.mx, on and on.my)
         return true
@@ -894,7 +1152,7 @@ scope.keys = {
 
 local function CardPrompt(out, at)
     local did = CardAt(at, true)
-    if did then out[#out + 1] = did == "edit" and PROMPT.edit or PROMPT.add end
+    if did then out[#out + 1] = (did == "edit" and PROMPT.edit) or (did == "menu" and PROMPT.menu) or PROMPT.add end
 end
 
 function scope.legend()
@@ -914,6 +1172,17 @@ function scope.legend()
         out[#out + 1] = scope.from and PROMPT.backPlates or PROMPT.backLeft
         return out
     end
+    if at.group == "choose" then
+        if at.done then return { PROMPT.done, PROMPT.backLeft } end
+        -- (which way A goes, as the click decides: Chosen.Tick)
+        local item = page and page.chooser and page.chooser.list.data[at.index]
+        local row = item and item.row
+        local leaves = row and (row.on or row.look == "keep")
+        local a
+        if item and item.zone then a = leaves and PROMPT.leavePlace or PROMPT.keepPlace
+        else a = leaves and PROMPT.leaveRow or PROMPT.keepRow end
+        return { a, PROMPT.backLeft }
+    end
     if at.group == "page" then
         local out = {}
         if at.plate then
@@ -921,11 +1190,15 @@ function scope.legend()
             local plate = at.whole and at.whole()
             if plate and plate:HasMarks() then out[#out + 1] = PROMPT.marks end
             out[#out + 1] = PROMPT.whole
+        elseif at.sheet then
+            -- (A only where it has a stop; no X: a sheet has no whole map)
+            local leaf = at.leaf and at.leaf()
+            if leaf and leaf:HasMarks() then out[#out + 1] = PROMPT.stops end
         elseif at.person then
             out[#out + 1] = PROMPT.person
         end
         CardPrompt(out, at)
-        out[#out + 1] = PROMPT.backLeft
+        out[#out + 1] = (page and page.choosing) and PROMPT.backList or PROMPT.backLeft
         return out
     end
     if at.group == "run" then
@@ -970,6 +1243,14 @@ function scope.legend()
     end
     if at.group == "storymarks" then
         return { PROMPT.backLine }
+    end
+    if at.group == "stops" then
+        -- (a name opens their page; a counted line has only its tooltip)
+        local out = {}
+        if at.press and at.words and at.hasClick then out[1] = PROMPT.person end
+        CardPrompt(out, at)
+        out[#out + 1] = PROMPT.backSheet
+        return out
     end
     if at.group == "marks" then
         local out = { PROMPT.whole }

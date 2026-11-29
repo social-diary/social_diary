@@ -63,11 +63,15 @@ local T = {
     luckRatio = 3,      -- ...and this many kills an item, or more...
     luckUsual = 2,      -- ...and this many times the character's usual, once
     luckKnown = 5,      -- this many drops have been counted
-    luckOver = 1.25,    -- with the drop rate known: luckExtra kills more than
-                        -- expected, and this many times it (EXT-2)
-    fortune = 2,        -- good luck: half the kills expected, or fewer (EXT-3; 8 until 13 Nov, which hardly ever fired)
-    rateDoubt = 1e-4,   -- a drop rate under which a hunt this slow had less than this
-                        -- chance is taken for wrong, and the next source tried
+    -- With the drop rate known (EXT-2, EXT-3), luck is how seldom a hunt
+    -- goes this way at that rate, the same at every size (28 Nov: "half
+    -- the kills expected" gave four single drops in ten a star, and a hunt
+    -- of 25 none it could earn; "8 more and a quarter more" no small hunt
+    -- the stamp, however slow).
+    fortune = 0.10,     -- good luck: the user's items this fast at most this often
+    misfortune = 0.10,  -- bad luck: the items this slow at most this often
+    rateDoubt = 1e-4,   -- a drop rate under which a hunt this slow, or this fast, had
+                        -- less than this chance is taken for wrong, and the next source tried
 }
 Hunts.T = T
 
@@ -99,7 +103,8 @@ Hunts.T = T
 -- copy of one takes none from the user and is not counted. A hunt kept
 -- with such copies counted keeps them, marked `each`, which leaves them
 -- out of every reckoning (Hunts.Items); the mark is made when the hunt is
--- next read with QuestieDB here (Hunts.Rated).
+-- next read with QuestieDB here (Hunts.Rated). So is a hunt whose kills
+-- no drop rate believes gave the group's copies too (Reckon, 28 Nov).
 --
 -- Only the items the user looted count as the kills' (20 Nov, in the
 -- client: 2 Turtle Meat looted off 2 Snapjaws, 8 bought at the auction
@@ -123,7 +128,7 @@ Hunts.T = T
 -- (for the item's icon; older records have none). The creature is the kind that dropped it most often killed;
 -- `byKind` each kind's own kills, { [npcID] = { n, name } }, where there
 -- were more kinds than one; `expected` the kills the drop rates said it
--- would take, to a tenth, where every kind killed has a rate. A hunt whose
+-- would take, to a tenth, where some kind killed has a rate. A hunt whose
 -- items never came off a creature (a plant, a chest) or were never seen
 -- looted keeps nothing. Whether one was bad luck or good is decided when
 -- it is read (BadLuck, GoodLuck). The newest 400 are kept a character.
@@ -303,26 +308,49 @@ local function Slow(kills, items, p)
 end
 Hunts.Slow = Slow
 
+-- How likely a hunt is at least this fast: `kills` giving `items` or
+-- more where each kill drops one at `p` (the other tail). None when there
+-- were more items than kills, which one a corpse cannot give.
+local function Fast(kills, items, p)
+    if items < 1 then return 1 end
+    if items > kills then return 0 end
+    p = math.min(math.max(p, 1e-6), 1 - 1e-9)
+    local lp, lq = math.log(p), math.log(1 - p)
+    local lc, sum = 0, 0 -- log C(kills, i)
+    for i = 1, kills do
+        lc = lc + math.log(kills - i + 1) - math.log(i)
+        if i >= items then sum = sum + math.exp(lc + i * lp + (kills - i) * lq) end
+    end
+    return sum
+end
+Hunts.Fast = Fast
+
 -- Whether `expected` kills for `items` can be believed of a hunt that
 -- took `kills`: a rate under which it had less than T.rateDoubt chance is
--- wrong (12 Oct, in the client: 37 kills for 6 Red Linen Bandanas at the
--- 66% QuestieDB's server data gives every Defias that drops one, where
--- Wowhead has 37%).
+-- wrong, whichever way (12 Oct, in the client: 37 kills for 6 Red Linen
+-- Bandanas at the 66% QuestieDB's server data gives every Defias that
+-- drops one, where Wowhead has 37%; 28 Nov, from the saved hunts: 20
+-- Theramore Medals off 21 kills at Wowhead's 43%, a chance in two million,
+-- where for those on the quest nearly every Marine drops one).
 function Hunts.Believable(kills, items, expected)
     if not (expected and expected > 0 and items > 0) then return false end
-    return Slow(kills, items, items / expected) >= T.rateDoubt
+    local p = items / expected
+    return Slow(kills, items, p) >= T.rateDoubt and Fast(kills, items, p) >= T.rateDoubt
 end
 
 -- The kills `need` items should have taken, at each kind's own rate
 -- (percent, `Rate(npcID)`), weighted by the kills of each: nil unless
--- every kind killed has one. To a tenth.
+-- some kind killed has one. A kind without one drops none of it, as far
+-- as the source knows: its kills count, at nothing (28 Nov: the 9
+-- Sunscale Lashtails among /sd testdata's 26 kills for Intact Raptor
+-- Horns, which no table has dropping them, left the hunt without a rate).
+-- To a tenth.
 local function Expected(byKind, kills, need, Rate)
     if not Rate then return nil end
     local items = 0
     for npcID, k in pairs(byKind) do
         local rate = Rate(npcID)
-        if type(rate) ~= "number" or rate <= 0 then return nil end
-        items = items + k.n * rate / 100
+        if type(rate) == "number" and rate > 0 then items = items + k.n * rate / 100 end
     end
     if items <= 0 then return nil end
     return math.floor(need * kills / items * 10 + 0.5) / 10
@@ -337,6 +365,21 @@ local function Rated(byKind, kills, items, rates)
         if expected and Hunts.Believable(kills, items, expected) then return expected end
     end
     return nil
+end
+
+-- What `hunt` should have taken, the group's copies counted: or, where no
+-- source can believe its kills gave them all, without them, the hunt then
+-- marked `each` as where everyone loots their own (28 Nov, from the saved
+-- hunts: 25 Bloody Bone Necklaces of the user's and 25 of a group member's
+-- off 125 kills, 40% at the 17% both sources agree on; the kills counted
+-- are the ones heard, and a group member's out of earshot are not, while
+-- their loot is). nil without a rate to believe either way.
+local function Reckon(hunt, byKind, rates)
+    local expected = Rated(byKind, hunt.kills, Hunts.Items(hunt), rates)
+    if expected or Hunts.Items(hunt) == (hunt.need or 0) then return expected end
+    expected = Rated(byKind, hunt.kills, hunt.need or 0, rates)
+    if expected then hunt.each = true end
+    return expected
 end
 
 -- The hunt for objective `index` of `questID` done, here and now unless
@@ -373,7 +416,7 @@ function Hunts.Done(j, questID, index, rec, where)
     -- Copies counted while QuestieDB was away, and known now for each
     -- their own, are left out of what was expected from the start.
     Each(done)
-    done.expected = Rated(byKind, kills, Hunts.Items(done), rates)
+    done.expected = Reckon(done, byKind, rates)
     -- On the list as Journey.Append keeps one (the newest T.hunts), with
     -- the record's fields in their own order. As there, the oldest goes past
     -- any the player has changed, which do not count against the cap either:
@@ -422,19 +465,26 @@ function Hunts.UsualLuck(j)
     return (ratios[math.floor(mid)] + ratios[math.ceil(mid)]) / 2
 end
 
--- Whether `hunt` was bad luck. With the drop rates known (EXT-2):
--- T.luckExtra kills more than expected, and T.luckOver times it. Without:
--- T.luckExtra kills more than the items its kills gave (the user's and
--- the group's, Hunts.Items), T.luckRatio kills an
--- item or more, and, once the character's usual is known, T.luckUsual
--- times it. `usual` saves working it out again (false: too few hunts to
--- know).
+-- The chance a kill gave the item at, where `hunt` has a rate to believe
+-- (Hunts.Believable): one kept that cannot be, and no QuestieDB here to
+-- read it again (Hunts.Rated), is no rate (28 Nov).
+local function PerKill(hunt)
+    local items = Hunts.Items(hunt)
+    if not (hunt.expected and Hunts.Believable(hunt.kills or 0, items, hunt.expected)) then return nil end
+    return items / hunt.expected
+end
+
+-- Whether `hunt` was bad luck. With the drop rates known (EXT-2): its
+-- items, the user's and the group's (Hunts.Items), this slow at most
+-- T.misfortune of the time (Slow). Without: T.luckExtra kills more than
+-- the items, T.luckRatio kills an item or more, and, once the
+-- character's usual is known, T.luckUsual times it. `usual` saves working
+-- it out again (false: too few hunts to know).
 function Hunts.BadLuck(j, hunt, usual)
     if not hunt then return false end
-    if hunt.expected then
-        return hunt.kills >= hunt.expected + T.luckExtra and hunt.kills >= hunt.expected * T.luckOver
-    end
     local items = Hunts.Items(hunt)
+    local p = PerKill(hunt)
+    if p then return Slow(hunt.kills, items, p) <= T.misfortune end
     if hunt.kills - items < T.luckExtra then return false end
     local ratio = hunt.kills / items
     if ratio < T.luckRatio then return false end
@@ -442,16 +492,20 @@ function Hunts.BadLuck(j, hunt, usual)
     return not usual or ratio >= usual * T.luckUsual
 end
 
--- A hunt kept before the drop rates were read (EXT-2), or while QuestieDB
--- was away, given them where QuestieDB is here now: its item by the quest,
--- and the kills it should have taken, kept in the record as capture would
--- have (12 Oct, in the client: 37 Defias Rogue Wizards for 6 Red Linen
--- Bandanas, from before, had no rate, and its card none to show). The
--- kinds are the ones it kept: one, or its `byKind`. A rate kept that
--- cannot be believed (Hunts.Believable) is read again the same way, and
--- dropped where no source can be. So is one reckoned with the group's
--- copies of an item everyone loots their own of (Each, above; 22 Nov).
--- Whether it has a rate.
+-- The records read again this session (Hunts.Rated), by the record.
+local reread = setmetatable({}, { __mode = "k" })
+
+-- A hunt's rate as QuestieDB has it now, read once a session where it is
+-- here: one kept before the drop rates were read (EXT-2), or while
+-- QuestieDB was away, given them (12 Oct, in the client: 37 Defias Rogue
+-- Wizards for 6 Red Linen Bandanas, from before, had no rate, and its card
+-- none to show); one kept is read again, as QuestieDB's tables change
+-- under it (28 Nov: /sd testdata's Hezrul's Head, at 10 kills expected, where its
+-- correction says 100% now), and kept where no source has one now and it
+-- can still be believed (Hunts.Believable). Its item by the quest, the kinds
+-- the ones it kept, one or its `byKind`, the group's copies as capture
+-- reckons them (Reckon), and those of an item everyone loots their own of
+-- left out (Each, above; 22 Nov). Whether it has a rate.
 --
 -- Only ever a detected record's own values: a copy the player's words are on
 -- (Hunts.Read, an inserted card's too) says what they said. Its typed item
@@ -461,28 +515,34 @@ function Hunts.Rated(hunt)
     if not hunt then return false end
     if hunt.customOf then return hunt.expected ~= nil end
     Each(hunt)
-    if hunt.expected and Hunts.Believable(hunt.kills or 0, Hunts.Items(hunt), hunt.expected) then return true end
     local Q = ns.QuestieBridge
-    if not (Q and Q.On() and hunt.questID and hunt.need and hunt.kills and hunt.kills > 0) then
+    if reread[hunt] or not (Q and Q.On() and hunt.questID and hunt.need and hunt.kills and hunt.kills > 0) then
         return hunt.expected ~= nil
     end
     local itemID = hunt.itemID or Q.ItemFor(hunt.questID, hunt.item)
     local byKind = hunt.byKind or (hunt.npcID and { [hunt.npcID] = { n = hunt.kills } })
     if not (itemID and byKind) then return hunt.expected ~= nil end
+    reread[hunt] = true
     hunt.itemID = itemID
     -- Again, for a hunt whose item is only now known.
     Each(hunt)
-    hunt.expected = Rated(byKind, hunt.kills, Hunts.Items(hunt), {
+    local expected = Reckon(hunt, byKind, {
         function(id) return Q.DropRate(itemID, id) end,
         function(id) return Q.WowheadRate(itemID, id) end,
     })
+    if expected or not PerKill(hunt) then hunt.expected = expected end
     return hunt.expected ~= nil
 end
 
--- Whether `hunt` was good luck (EXT-3): with the drop rates known,
--- half of the kills expected or fewer (T.fortune). Never without them.
+-- Whether `hunt` was good luck (EXT-3): with the drop rates known, the
+-- user's own items this fast at most T.fortune of the time (Fast). The
+-- group's copies are left out: the kills heard are not always all theirs
+-- (Reckon), and what they leave out makes a hunt look quicker (28 Nov,
+-- from the saved hunts: three that were luck only with them). Never
+-- without a rate.
 function Hunts.GoodLuck(hunt)
-    return hunt ~= nil and hunt.expected ~= nil and hunt.kills * T.fortune <= hunt.expected
+    local p = hunt and PerKill(hunt)
+    return p ~= nil and Fast(hunt.kills, hunt.need or 0, p) <= T.fortune
 end
 
 --------------------------------------------------------------------------
@@ -591,6 +651,9 @@ ns.JourneyRecap.RegisterMoment("luck", { order = 30, entry = "hunts", field = "h
             end
         end
     end })
+-- (keyed as luck, Recap.Key's `keyKind`: one hunt may read as either as the
+-- character's usual moves, and a choice on it holds)
 ns.JourneyRecap.RegisterMoment("fortune", { order = 40, entry = "fortunes", field = "hunt", rank = 3, light = true,
+    keyKind = "luck",
     custom = CustomSpec(L["Good Luck"], L["Lucky Quest Drops"], 2, { need = 1, kills = 2, expected = 20 }),
     gather = function() end })

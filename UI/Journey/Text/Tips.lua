@@ -66,7 +66,7 @@ end
 -- When a stretch was, from its first minute to its last: "Today from 12:47
 -- to 13:20", "On 12 Sep from 18:02 to 18:40"; over midnight or days "From
 -- yesterday at 21:40 to today at 12:00" (as the features' marks say it,
--- Features/Met/Text.lua's Foot); only the start ("Today at 12:47") within
+-- Features/Note/Text.lua's Foot); only the start ("Today at 12:47") within
 -- a minute.
 local function Span(from, to, now)
     now = now or ns.Now()
@@ -406,8 +406,9 @@ function Text.Company(a, now)
     local sessions, fights, notes, firsts = a.sessions or {}, a.fights or {}, a.notes or {}, a.firsts or {}
     local with, seen, together = {}, {}, 0
     for _, s in ipairs(sessions) do
+        -- (an imported session names only its diary people: Recap.Companion)
         for guid in pairs(s.session.participants or {}) do
-            if not seen[guid] then
+            if not seen[guid] and ns.JourneyRecap.Companion(s.session, guid) then
                 seen[guid] = true
                 with[#with + 1] = guid
             end
