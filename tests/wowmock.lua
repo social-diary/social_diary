@@ -697,6 +697,14 @@ M.mapRects = {
     [2000] = { 1000, 1000, 200, 150 },
 }
 
+-- The continents the world's continent IDs are drawn on, for a world
+-- position asked of no map (GetMapPosFromWorldPos): continent 1 is
+-- Kalimdor's map, 1414 (a continent, M.mapTypes), its rect in yards as
+-- M.mapRects' (left, top, width, height) holding every zone above. Kept
+-- apart from M.mapRects, so the continent's own map still cannot be placed
+-- on (a level pinned on 1414 stays where the tests put it).
+M.continents = { [1] = { mapID = 1414, rect = { 0, 0, 20000, 15000 } } }
+
 -- The player in the world, as UnitPosition hands it: { x, y, inst }, or nil
 -- for no reading.
 M.world = nil
@@ -715,10 +723,47 @@ _G.C_Map = {
         if not r then return nil end
         return 1, CreateVector2D(-(r[2] + pos.y * r[4]), -(r[1] + pos.x * r[3]))
     end,
-    GetMapPosFromWorldPos = function(_, world, mapID)
+    -- Without a map to place it on, the client answers with the continent
+    -- map holding the spot and the position on it, never the zone (probe
+    -- on Forever, 29 Nov 2026: 1414 Kalimdor, 1415 Eastern Kingdoms). Here
+    -- the continent of M.continents for the world's continent ID, and
+    -- nothing for one it has not (the Road to Sixty import's Zephras Isle,
+    -- 2991) or a spot off its rect. With a map given, that map and the
+    -- position on it, as before.
+    GetMapPosFromWorldPos = function(continent, world, mapID)
+        if mapID == nil then
+            local c = M.continents[continent]
+            if not c then return nil end
+            local r = c.rect
+            local px, py = -world.y, -world.x
+            if px < r[1] or px > r[1] + r[3] or py < r[2] or py > r[2] + r[4] then return nil end
+            return c.mapID, CreateVector2D((px - r[1]) / r[3], (py - r[2]) / r[4])
+        end
         local r = M.mapRects[mapID]
         if not r then return nil end
         return mapID, CreateVector2D((-world.y - r[1]) / r[3], (-world.x - r[2]) / r[4])
+    end,
+    -- The map at (x, y) on `mapID`, as GetMapInfo has it: on a continent
+    -- the zone whose rect holds the spot, on a zone a micro map of its own
+    -- there, else the zone itself; nil off every map.
+    GetMapInfoAtPosition = function(mapID, x, y)
+        local base
+        for _, c in pairs(M.continents) do
+            if c.mapID == mapID then base = c.rect end
+        end
+        local zone = not base and M.mapRects[mapID]
+        local r = base or zone
+        if not r then return nil end
+        local px, py = r[1] + x * r[3], r[2] + y * r[4]
+        local best
+        for id, rect in pairs(M.mapRects) do
+            local kind = M.mapTypes[id] or 3
+            local fits = px >= rect[1] and px <= rect[1] + rect[3] and py >= rect[2] and py <= rect[2] + rect[4]
+            local wanted = base and kind == 3 or (zone and kind > 3 and M.mapParents[id] == mapID)
+            if fits and wanted and (not best or id < best) then best = id end
+        end
+        best = best or (zone and mapID) or nil
+        return best and C_Map.GetMapInfo(best) or nil
     end,
     GetMapWorldSize = function(mapID)
         local r = M.mapRects[mapID]

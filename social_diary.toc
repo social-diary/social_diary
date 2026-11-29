@@ -9,7 +9,7 @@
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## AddonCompartmentFunc: SocialDiary_OnCompartmentClick
 ## X-Category: Social
-## OptionalDeps: QuestieDB, Questie
+## OptionalDeps: QuestieDB, Questie, RoadToSixty
 ## X-License: GPL-3.0-or-later
 
 Core/Addon.lua
@@ -179,6 +179,7 @@ Core/People.lua
 Core/Candidates.lua
 Core/Journey.lua
 Core/Sittings.lua
+Core/Import/Store.lua
 Core/CreatureNames.lua
 Core/Custom.lua
 # The player's notes on a run's map (the free card, kept on the visit).
@@ -194,6 +195,11 @@ Core/Events.lua
 Core/Hints.lua
 Core/ChangelogData.lua
 Core/Slash.lua
+# Road to Sixty import: Read and Convert are plain functions; Run is the
+# only part touching the client (.claude/features/rt60-import.md).
+Core/Bridges/RoadToSixty/Read.lua
+Core/Bridges/RoadToSixty/Convert.lua
+Core/Bridges/RoadToSixty/Run.lua
 
 UI/Kit/Chrome.lua
 # The diary's size (Settings > Interface): the windows register as they are built.
@@ -357,6 +363,7 @@ UI/Settings/Sections/Sounds.lua
 UI/Settings/Sections/Integrations.lua
 UI/Settings/Sections/Battlegrounds.lua
 UI/Settings/Sections/Memory.lua
+UI/Settings/Sections/Import.lua
 UI/Settings/Sections/About.lua
 UI/Settings/Sections/Feedback.lua
 UI/Settings/Sections/Changelog.lua

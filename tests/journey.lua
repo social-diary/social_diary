@@ -820,6 +820,20 @@ do
     late.levels[12] = { at = d0 + 100, mapID = BARRENS, x = 0.5, y = 0.5 }
     Eq(Levels(R.Build(late, { now = d0 + 6000, level = 20, maxLevel = 60 })), "12 20",
         "a level kept later does not appear")
+
+    -- A road imported onto a character whose level now is lower (the Road
+    -- to Sixty import, lead 29 Nov): begun at 16, levels reached up to 20,
+    -- the character itself at 1. The top counts the route's highest level.
+    local imported = Fresh(16, BARRENS, d0)
+    imported.segments[1] = Road(d0 + 100, d0 + 700, 16)
+    for n = 17, 20 do
+        local at = d0 + (n - 16) * 1000
+        imported.levels[n] = { at = at, mapID = BARRENS, x = 0.5, y = 0.5 }
+        imported.segments[#imported.segments + 1] = Road(at + 100, at + 700, n)
+    end
+    r = R.Build(imported, { now = d0 + 6000, level = 1, maxLevel = 60 })
+    Eq(Levels(r), "16 17 18 19 20", "a road imported past the character's level: one entry a level, 16 to 20")
+    Check(r.entries[#r.entries].current, "level 20, the road's highest, is not the current entry")
 end
 
 --------------------------------------------------------------------------

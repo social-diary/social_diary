@@ -299,6 +299,12 @@ PersonText.GLIMPSE = {
     ["until"] = L["Pencilled in until %s"],
     words = L["Strangers are forgotten after %s. Once in your diary, all of this is kept for good."],
     add = L["Add %s to your diary"],
+    -- Someone an import keeps: the foot strip's name in place of
+    -- "Pencilled in until %s", and its words in place of `words` (they are
+    -- not forgotten after the days; adding them is still what lets the
+    -- player write about them).
+    kept = L["Kept from Road to Sixty"],
+    keptWords = L["Imported, so they are not forgotten. Add them to your diary to write about them."],
 }
 local GW = PersonText.GLIMPSE
 
@@ -407,9 +413,15 @@ end
 -- The foot strip: its name ("Pencilled in until 5 December", the year
 -- only across New Year), the same short where that differs (or nil: "4 Jan
 -- 2027"), its words with the buffer's days (`days`, "30 days"), and its
--- link with their short name.
+-- link with their short name. Someone an import keeps: a name and words of
+-- their own, no short form.
 function PersonText.GlimpseFoot(g, short, days, now)
     now = now or ns.Now()
+    -- Someone an import keeps (Core/Glimpse.lua's `kept`) has no date to
+    -- be pencilled in until, and the buffer's days do not apply to them.
+    if g.kept then
+        return GW.kept, nil, GW.keptWords, Fmt(GW.add, short or g.name or "")
+    end
     local t = g["until"] or now
     local long = Fmt(GW["until"], Format.DayMonth(t, now))
     local brief = Fmt(GW["until"], Day(t, now, true))

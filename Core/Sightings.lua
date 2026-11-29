@@ -188,13 +188,39 @@ end
 
 -- characters[guid].sightingSummary: first, last, count, levelMin, levelMax,
 -- hostile (how many rows were), zones = { [mapID or zone name] = rows },
--- days (how many calendar days had a sighting; lastDay is the bookkeeping).
--- Rows must be folded oldest first for `days` to count right.
+-- days (how many calendar days had a sighting; lastDay is the bookkeeping),
+-- rolled = { [tag] = time } (an import's rows folded, Core/Import/Store.lua:
+-- the newest one's time for each run's tag, so importing the journey again
+-- does not write them raw a second time).
+--
+-- Rows must be folded oldest first for `days` to count right. An imported
+-- row can come after newer ones were folded (a roll-up after the import):
+-- its day is counted, but lastDay never goes back, or the next newer row
+-- would count its day a second time. Such a day may be counted twice where
+-- a live row of that same day was folded before; imported rows come from
+-- before the diary began, so it is rare.
+--
+-- The older rows come oldest first among themselves (a person's rows are in
+-- time order), so the day of the last older row folded is kept beside the
+-- summary, in memory only (a weak table, nothing saved): several older rows
+-- of one day count it once (rt60_import, 29 Nov 2026: each imported row of
+-- one day had counted that day again). Still counted twice, besides the
+-- case above: an older day whose rows two roll-ups fold between them.
+local backDay = setmetatable({}, { __mode = "k" })
+
 local function Fold(summary, row)
     local day = DayStart(row.time)
-    if summary.lastDay ~= day then
+    if summary.lastDay == nil or day > summary.lastDay then
         summary.days = (summary.days or 0) + 1
         summary.lastDay = day
+    elseif day < summary.lastDay and backDay[summary] ~= day then
+        summary.days = (summary.days or 0) + 1
+        backDay[summary] = day
+    end
+    if row.imported ~= nil then
+        summary.rolled = summary.rolled or {}
+        local at = summary.rolled[row.imported]
+        if not at or row.time > at then summary.rolled[row.imported] = row.time end
     end
 
     local last = Last(row)
@@ -322,6 +348,12 @@ function Sightings.Summary(guid)
         if stored.zones then
             summary.zones = {}
             for key, n in pairs(stored.zones) do summary.zones[key] = n end
+        end
+        -- Its own copy too: folding the raw rows below must not write
+        -- into the saved summary's.
+        if stored.rolled then
+            summary.rolled = {}
+            for key, t in pairs(stored.rolled) do summary.rolled[key] = t end
         end
     end
 

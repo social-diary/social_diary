@@ -537,13 +537,28 @@ local function Detach()
     end
 end
 
+-- Whether an import keeps `guid` (Core/Import/Store.lua's KeepsPerson),
+-- asked of `d` itself: Pack runs on a diary as saved too (STEPS.diary[6]),
+-- before ns.db or that file is there.
+local function Imported(d, guid)
+    local imports = d.imports
+    if type(imports) ~= "table" then return false end
+    for _, s in pairs(imports) do
+        if type(s) == "table" and type(s.people) == "table" and s.people[guid] ~= nil then return true end
+    end
+    return false
+end
+
 -- Whether `guid` has to stay a table: the diary's people and the user's own
 -- keep their history as it is, and someone in the buffer may come to
--- matter (Core/JourneyRecap.lua walks the records for those).
+-- matter (Core/JourneyRecap.lua walks the records for those). So does
+-- someone an import keeps (.claude/features/rt60-import.md): their record
+-- is never pruned or limited, and they are in imported sessions by GUID.
 local function Stays(d, guid, record, own)
     return record.isSelf or guid == ns.ownGUID or own[guid] ~= nil
         or (type(d.diary) == "table" and d.diary[guid] ~= nil)
         or (type(d.interactions) == "table" and d.interactions[guid] ~= nil)
+        or Imported(d, guid)
 end
 
 -- Every stranger who can be, packed: in the diary in use, or in `d`, a

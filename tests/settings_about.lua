@@ -348,10 +348,14 @@ Eq(At().key, "nav:changelog", "B did not come back to the Changelog's row")
 Press("PADDUP")
 Press("PADDUP")
 Press("PADDUP")
-Eq(At().key, "nav:memory", "up past About: not Memory")
+Eq(At().key, "nav:import", "up past About: not Memory's Import")
+Press("PADDUP")
+Eq(At().key, "nav:memory", "up past Import: not Memory")
 for _, key in ipairs(SUBS) do Check(not Listed(key), key .. " still listed on Memory") end
 Press("PADDDOWN")
-Eq(At().key, "nav:about", "down from Memory: not About")
+Eq(At().key, "nav:import", "down from Memory: not its Import")
+Press("PADDDOWN")
+Eq(At().key, "nav:about", "down from Import: not About")
 
 -- The update's switch, on Interface, ticked with A.
 P:ShowSection("interface")

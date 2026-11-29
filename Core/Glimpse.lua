@@ -78,10 +78,13 @@ end
 -- When the pencil runs out for `guid`: the latest thing the buffer holds
 -- of them plus bufferDays. The record goes at the next login after it at
 -- the latest (pruning runs at login), so it is a day to say "until", not a
--- time. Nil without a record.
+-- time. Nil without a record, and nil for someone an import keeps
+-- (Core/Import/Store.lua's KeepsPerson): their record is never pruned, so
+-- the pencil does not run out (Glimpse.Of says `kept`).
 function Glimpse.Until(guid)
     local record = ns.db.characters[guid]
     if not record then return nil end
+    if ns.Import and ns.Import.KeepsPerson(guid) then return nil end
     return Latest(guid, record) + ns.BufferDays() * ns.DAY
 end
 
@@ -96,7 +99,11 @@ end
 --                 most LOOK.after; `more` how many past those
 --   seen          { days, since, count } from the sightings' summary, or
 --                 nil where they were never sighted
---   ["until"]     Glimpse.Until's time
+--   ["until"]     Glimpse.Until's time; nil when `kept`
+--   kept          true: an import keeps them (Core/Import/Store.lua), so
+--                 they stay until forgotten or removed with the import.
+--                 The foot strip says so instead of a date
+--                 (UI/Words/Person.lua's GlimpseFoot)
 function Glimpse.Of(guid, now)
     guid = ns.SafeGUID(guid)
     if not guid or ns.Diary.Get(guid) then return nil end
@@ -138,6 +145,7 @@ function Glimpse.Of(guid, now)
 
     local summary = ns.Sightings.Summary(guid)
     if summary then g.seen = { days = summary.days or 1, since = summary.first, count = summary.count } end
+    g.kept = ns.Import ~= nil and ns.Import.KeepsPerson(guid) or nil
     g["until"] = Glimpse.Until(guid)
     return g
 end

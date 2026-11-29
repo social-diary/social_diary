@@ -42,6 +42,10 @@
 --                              entry form, the settings page's deletes,
 --                              /sd testdata. UI/Journal/Book.lua refreshes the
 --                              journal and the loose entry sheet.
+--   SD_IMPORT_CHANGED (journeyId)  an import was committed (or failed and
+--                              was taken out) or removed (Core/Import/
+--                              Store.lua). The Import settings page
+--                              refreshes its rows.
 --   SD_PAPER_CHANGED ()        the paper or its grain changed (/sd art, the
 --                              Paper Texture Intensity setting).
 --                              Fired by UI/Style/Art.lua and UI/Style/Book.lua;

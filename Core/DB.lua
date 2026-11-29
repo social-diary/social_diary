@@ -60,6 +60,12 @@ local DIARY = {
     -- (Core/Journey.lua).
     journey = {},
     journeyRaw = {},    -- JRN-18: raw breadcrumbs, a ring buffer, only with debug on
+    -- [source] = what another addon's save brought in ("rt60": Road to
+    -- Sixty), its runs and the people it keeps; Core/Import/Store.lua has
+    -- the shape. New with that import and additive: an older diary gets it empty from
+    -- here, no step. What an import adds elsewhere (sessions, visits, route
+    -- records) carries `imported`, a field no older record has.
+    imports = {},
 
     -- Bookkeeping that is about the addon rather than about other players.
     meta = {
@@ -556,6 +562,9 @@ end
 -- characters. The table is emptied in place rather than replaced, since it
 -- is the object the client writes back at logout.
 function ns.WipeData()
+    -- An import under way is called off first: its rollback would write
+    -- earlier imports back into the fresh diary (ns.ForgetEverywhere says so too).
+    if ns.RT60 and ns.RT60.Running and ns.RT60.Running() then ns.RT60.Cancel() end
     for key in pairs(diary) do diary[key] = nil end
     ApplyDefaults(diary, DIARY)
     ns.Strangers.Attach()

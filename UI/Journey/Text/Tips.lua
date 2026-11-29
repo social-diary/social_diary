@@ -406,8 +406,9 @@ function Text.Company(a, now)
     local sessions, fights, notes, firsts = a.sessions or {}, a.fights or {}, a.notes or {}, a.firsts or {}
     local with, seen, together = {}, {}, 0
     for _, s in ipairs(sessions) do
+        -- (an imported session names only its diary people: Recap.Companion)
         for guid in pairs(s.session.participants or {}) do
-            if not seen[guid] then
+            if not seen[guid] and ns.JourneyRecap.Companion(s.session, guid) then
                 seen[guid] = true
                 with[#with + 1] = guid
             end

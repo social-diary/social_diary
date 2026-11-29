@@ -27,6 +27,18 @@ local Journey = ns.Journey
 local Recap = {}
 ns.JourneyRecap = Recap
 
+-- Whether a session's participant is told of on Your Diary: everyone in a
+-- session the addon recorded itself (only diary entries are ever
+-- participants there), but in one imported from another addon
+-- (`session.imported`, .claude/features/rt60-import.md) only the people in
+-- the diary. An import keeps every group member, so their history is there
+-- once they are added; until then they are not named, counted, marked or
+-- noted (a margin note per stranger, and moment keys curation saves).
+-- The meeting's tooltip asks the same (UI/Journey/Text/Tips.lua).
+function Recap.Companion(session, guid)
+    return not session.imported or ns.Diary.IsDiary(guid)
+end
+
 -- The longest stops an entry names, and how long one has to be.
 local STOPS = { max = 3 }
 
@@ -403,7 +415,8 @@ local function Gather(j, a, b, ctx)
     e.roads = nil
 
     -- Who you were with: each participant's together time, shared out over
-    -- the part of the session inside the stretch.
+    -- the part of the session inside the stretch (an imported session's
+    -- strangers left out, Recap.Companion).
     local people, order = {}, {}
     for _, session in ipairs(ctx.sessions or {}) do
         local s1 = session.startedAt
@@ -412,14 +425,16 @@ local function Gather(j, a, b, ctx)
         if span > 0 or (s1 >= a and s1 < b) then
             local whole = math.max(s2 - s1, 1)
             for guid, p in pairs(session.participants or {}) do
-                local person = people[guid]
-                if not person then
-                    person = { guid = guid, seconds = 0, sessions = 0 }
-                    people[guid] = person
-                    order[#order + 1] = person
+                if Recap.Companion(session, guid) then
+                    local person = people[guid]
+                    if not person then
+                        person = { guid = guid, seconds = 0, sessions = 0 }
+                        people[guid] = person
+                        order[#order + 1] = person
+                    end
+                    person.seconds = person.seconds + (p.seconds or 0) * span / whole
+                    person.sessions = person.sessions + 1
                 end
-                person.seconds = person.seconds + (p.seconds or 0) * span / whole
-                person.sessions = person.sessions + 1
             end
         end
     end
@@ -513,6 +528,11 @@ function Recap.Build(j, ctx)
     local maxLevel = ctx.maxLevel or Journey.MaxLevel()
     local first = j.startLevel or 1
     local top = math.max(first, ctx.level or first)
+    -- A level the route holds counts too: an import can bring a road past
+    -- the character's level now (another character's, filling this one).
+    for n in pairs(j.levels or {}) do
+        if type(n) == "number" and n > top then top = n end
+    end
 
     local recap = { entries = {}, zones = {}, maxLevel = maxLevel, startedAt = j.startedAt }
 
@@ -1220,12 +1240,15 @@ function Recap.Moments(j, e, ctx, all)
             -- session is.
             local map, x, y, t = Recap.Settle(j, a, math.max(a, b))
             local share = Overlap(s1, s2, e.from, e.to) / math.max(s2 - s1, 1)
+            -- (an imported session's strangers: no moment, Recap.Companion)
             for guid, p in pairs(session.participants or {}) do
-                local near = ns.Sessions.NearStretches(session, p)
-                local pm, px, py, pt = map, x, y, t
-                if near then pm, px, py, pt = Recap.SettleNear(j, near, a, math.max(a, b)) end
-                Add({ kind = "session", guid = guid, t = pt or a, since = a, session = session,
-                    seconds = (p.seconds or 0) * share }, pm, px, py)
+                if Recap.Companion(session, guid) then
+                    local near = ns.Sessions.NearStretches(session, p)
+                    local pm, px, py, pt = map, x, y, t
+                    if near then pm, px, py, pt = Recap.SettleNear(j, near, a, math.max(a, b)) end
+                    Add({ kind = "session", guid = guid, t = pt or a, since = a, session = session,
+                        seconds = (p.seconds or 0) * share }, pm, px, py)
+                end
             end
         end
     end
