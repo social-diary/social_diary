@@ -690,11 +690,15 @@ end
 
 -- Rows of the sighting store (one per zone-hour, the count "Seen N times"
 -- says) within its window, not counting hostile ones: a returning face, not
--- an enemy passing through.
+-- an enemy passing through. Nor imported ones (`imported`, Core/Import/
+-- Store.lua): another addon's group memory, not seen near you, and an
+-- import puts nobody in the diary (the user's decision, 29 Nov 2026). This
+-- is what TimesSeen, the Waiting sheet's backfill (through Passes) and a
+-- packed line's count all read; a packed line never holds an imported row.
 local function Friendly(rows)
     local n = 0
     for _, row in ipairs(rows) do
-        if not row.hostile then n = n + 1 end
+        if not row.hostile and row.imported == nil then n = n + 1 end
     end
     return n
 end

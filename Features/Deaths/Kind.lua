@@ -74,7 +74,12 @@ local L, Fmt = ns.L, ns.Fmt
 -- name is read off a unit (Core/Journey.lua's name cache).
 
 local LIST = "deaths"
-ns.Journey.RegisterList(LIST, { cap = 500, named = true })
+-- `import` (the Road to Sixty import, Core/Bridges/RoadToSixty/Run.lua):
+-- once a run is committed, lookUp(rec) is called for each imported death
+-- that has an npcID and no display, so its creature is drawn as a live
+-- one's is (Capture.lua's LookUp, reached at call time).
+ns.Journey.RegisterList(LIST, { cap = 500, named = true,
+    import = { lookUp = function(rec) if Deaths.LookUp then Deaths.LookUp(rec) end end } })
 
 local KILLER = { "npcID", "name", "spell", "display", "environment", "rank", "probable" }
 

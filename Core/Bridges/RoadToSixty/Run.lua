@@ -353,7 +353,149 @@ local function Own(j, journeyId)
     for n, rec in pairs(type(j.levels) == "table" and j.levels or {}) do
         if not (type(rec) == "table" and rec.imported == tag) then view.levels[n] = rec end
     end
+    -- The chains' finales and starts and the upgrades: Convert leaves out
+    -- what the target has of its own.
+    for _, name in ipairs({ "finales", "upgrades" }) do
+        view[name] = {}
+        for _, rec in ipairs(type(j[name]) == "table" and j[name] or {}) do
+            if not (type(rec) == "table" and rec.imported == tag) then view[name][#view[name] + 1] = rec end
+        end
+    end
+    view.chainStarts = {}
+    for q, rec in pairs(type(j.chainStarts) == "table" and j.chainStarts or {}) do
+        if not (type(rec) == "table" and rec.imported == tag) then view.chainStarts[q] = rec end
+    end
     return view
+end
+
+--------------------------------------------------------------------------
+-- What the features hand the import
+--------------------------------------------------------------------------
+
+-- A route list's `import` (Journey.RegisterList's spec): what the feature
+-- that keeps the list gives the import, by the list's name, so nothing
+-- here names a feature. nil where none was given: that part is skipped.
+local function Hook(list)
+    local spec = ns.Journey and ns.Journey.LISTS and ns.Journey.LISTS[list]
+    return type(spec) == "table" and type(spec.import) == "table" and spec.import or nil
+end
+
+--------------------------------------------------------------------------
+-- Items, loaded before Convert asks
+--------------------------------------------------------------------------
+
+-- How long the client gets to load an item asked for: ITEM_WAIT
+-- milliseconds on Run's own clock (debugprofilestop, as the budget), or
+-- ITEM_TRIES looks a frame apart, whichever ends first. One it has not
+-- loaded by then is left out (its gear change is no upgrade). Each item
+-- has its own wait, from when it was asked for; they are asked for all at
+-- once, so the whole wait is about one item's.
+local ITEM_WAIT, ITEM_TRIES = 10000, 300
+
+local function ItemID(str)
+    return type(str) == "string" and tonumber(str:match("item:(%d+)")) or nil
+end
+
+-- What Convert wants of an item string, or nil while the client does not
+-- have it: { link, quality, ilvl, equipLoc, classID, subclassID }, the
+-- calls the upgrades' capture already makes. Without C_Item.GetItemInfo,
+-- the name and quality by the item's ID (GetItemNameByID,
+-- GetItemQualityByID, as Core/Custom.lua asks them), the link made in the
+-- client's own form ("|cnIQ<quality>:|H<item string>|h[<name>]|h|r", as
+-- RT60's loot lines hold it).
+local function ReadItem(str)
+    local C = C_Item
+    if not C then return nil end
+    local link, quality, level, equipLoc, classID, subclassID
+    if C.GetItemInfo then
+        local ok, _, l, q, lv, _, _, _, _, loc, _, _, cls, sub = pcall(C.GetItemInfo, str)
+        if ok then link, quality, level, equipLoc, classID, subclassID = l, q, lv, loc, cls, sub end
+    elseif C.GetItemNameByID and C.GetItemQualityByID then
+        local id = ItemID(str)
+        local okName, name = pcall(C.GetItemNameByID, id)
+        local okQuality, q = pcall(C.GetItemQualityByID, id)
+        name, q = okName and Plain(name) or nil, okQuality and Plain(q) or nil
+        if type(name) == "string" and name ~= "" and type(q) == "number" then
+            link, quality = ("|cnIQ%d:|H%s|h[%s]|h|r"):format(q, str, name), q
+        end
+    end
+    link, quality = Plain(link), Plain(quality)
+    if type(link) ~= "string" or type(quality) ~= "number" then return nil end
+    local ilvl
+    if C.GetDetailedItemLevelInfo then
+        local got, detailed = pcall(C.GetDetailedItemLevelInfo, link)
+        ilvl = got and Plain(detailed) or nil
+    end
+    if not (type(ilvl) == "number" and ilvl > 0) then ilvl = Plain(level) end
+    equipLoc, classID, subclassID = Plain(equipLoc), Plain(classID), Plain(subclassID)
+    if type(equipLoc) ~= "string" and C.GetItemInfoInstant then
+        local got, _, _, _, loc, _, cls, sub = pcall(C.GetItemInfoInstant, ItemID(str))
+        if got then equipLoc, classID, subclassID = Plain(loc), Plain(cls), Plain(sub) end
+    end
+    return { link = link, quality = quality, ilvl = type(ilvl) == "number" and ilvl > 0 and ilvl or nil,
+        equipLoc = type(equipLoc) == "string" and equipLoc or nil,
+        classID = type(classID) == "number" and classID or nil,
+        subclassID = type(subclassID) == "number" and subclassID or nil }
+end
+
+-- Every item string the jobs' gear changes and level snapshots name,
+-- asked of the client and waited for (yielding a frame at a time, up to
+-- ITEM_WAIT), progress going from 0 to `share`. Returns Convert's
+-- item(itemString).
+local function Items(jobs, share)
+    local wanted, list = {}, {}
+    local function Want(str)
+        if type(str) == "string" and not wanted[str] and ItemID(str) then
+            wanted[str] = true
+            list[#list + 1] = str
+        end
+    end
+    for _, job in ipairs(jobs) do
+        local journey = job.entry.journey
+        for i, e in ipairs(type(journey.events) == "table" and journey.events or {}) do
+            if type(e) == "table" and e[2] == "eq" then Want(e[8]) end
+            if i % 500 == 0 then Step() end
+        end
+        for _, snap in pairs(type(journey.levels) == "table" and journey.levels or {}) do
+            if type(snap) == "table" and type(snap.links) == "table" then
+                for _, str in pairs(snap.links) do Want(str) end
+            end
+        end
+    end
+
+    -- Those already in the cache are read at once; the rest are asked for
+    -- and looked at again each frame, each until it loads or its wait is up.
+    local known, pending = {}, {}
+    local C = C_Item
+    for i, str in ipairs(list) do
+        local info = ReadItem(str)
+        if info then
+            known[str] = info
+        else
+            pending[#pending + 1] = { str = str, at = debugprofilestop(), tries = 0 }
+            if C and C.RequestLoadItemDataByID then pcall(C.RequestLoadItemDataByID, ItemID(str)) end
+        end
+        if i % 50 == 0 then Step() end
+    end
+    local total = #list
+    while #pending > 0 do
+        coroutine.yield()
+        local left = {}
+        for i, wait in ipairs(pending) do
+            local info = ReadItem(wait.str)
+            wait.tries = wait.tries + 1
+            if info then
+                known[wait.str] = info
+            elseif wait.tries < ITEM_TRIES and debugprofilestop() - wait.at < ITEM_WAIT then
+                left[#left + 1] = wait
+            end
+            if i % 50 == 0 then Step() end
+        end
+        pending = left
+        Progress(share * (total - #pending) / math.max(total, 1), "read")
+    end
+    Progress(share, "read")
+    return function(str) return known[str] end
 end
 
 -- The user's own characters, never given a sighting: the diary's list of
@@ -373,11 +515,18 @@ local function Work(jobs)
     local lines = SkillLines()
     local isOwn = OwnSet()
     ClearMaps()
+    -- The items first: the upgrades need their quality, slot and level,
+    -- which the client has only once it has loaded them.
+    local upgrades, finales, deaths = Hook("upgrades"), Hook("finales"), Hook("deaths")
+    local ITEMS = 0.05
+    local item = upgrades and Items(jobs, ITEMS) or nil
+    local chains = finales and finales.chains and finales.chains() or nil
     for i, job in ipairs(jobs) do
         local entry, me = job.entry, job.me
         local from = entry.guid
-        local share = 1 / #jobs
-        Progress((i - 1) * share, "read")
+        -- Converting fills ITEMS to 0.98; the commits the rest.
+        local share = (0.98 - ITEMS) / #jobs
+        Progress(ITEMS + (i - 1) * share, "read")
         local opts = {
             from = from, me = me, journeyId = entry.journeyId,
             fromName = entry.name, fromClass = entry.class, fromLevel = entry.level,
@@ -385,7 +534,14 @@ local function Work(jobs)
             toMap = ToMap, mapName = MapName, isPlace = IsPlace, isCity = IsCity, isOwn = isOwn,
             skillLine = from == ns.ownGUID and function(name) return lines[name] end or nil,
             step = Step,
-            progress = function(f, stage) Progress((i - 1 + f) * share * 0.98, stage) end,
+            progress = function(f, stage) Progress(ITEMS + (i - 1 + f) * share, stage) end,
+            dungeons = ns.Dungeons, chains = chains, upgrades = upgrades, item = item,
+            -- The target's own records of a creature, by its exact name.
+            findCreature = ns.CreatureNames and ns.CreatureNames.Find and function(name)
+                local j = ns.db.journey and ns.db.journey[me]
+                if not j then return nil end
+                return ns.CreatureNames.Find(j, name)
+            end or nil,
         }
         if from == me then
             -- The same character: only what came before its diary began.
@@ -423,6 +579,19 @@ local function Work(jobs)
         state.committed[#state.committed + 1] = { journeyId = bundle.journeyId, handle = handle }
         for key, n in pairs(counts) do
             if type(n) == "number" then total[key] = (total[key] or 0) + n end
+        end
+    end
+    -- Everything is in: the imported deaths whose creature is known and not
+    -- yet drawn are looked up, as a live death's is (the deaths' `import`).
+    if deaths and deaths.lookUp then
+        for _, bundle in ipairs(bundles) do
+            local j = ns.db.journey and ns.db.journey[bundle.me]
+            local tag = "rt60:" .. tostring(bundle.journeyId)
+            for _, rec in ipairs(j and type(j.deaths) == "table" and j.deaths or {}) do
+                if type(rec) == "table" and rec.imported == tag and rec.npcID and not rec.display then
+                    deaths.lookUp(rec)
+                end
+            end
         end
     end
     return total

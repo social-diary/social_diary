@@ -1202,6 +1202,11 @@ Journey.Kept = Kept
 --
 -- `spec`:
 --   cap      the newest this many kept (T[name])
+--   import   optional: what an import from another addon needs of the
+--            feature to fill this list (Core/Bridges/RoadToSixty/Run.lua
+--            reads it by list name; a list without it is not filled, or
+--            only as far as the bridge can alone). Its contents are the
+--            feature's to document, in its Kind.lua.
 --   named    true: its records carry a creature's `npcID` and `name` as
 --            the death recap gave them, which may come with a made-up
 --            surname; the creature names read off units put it right,

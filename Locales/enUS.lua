@@ -2297,6 +2297,13 @@ ns.Locale.Add("enUS", {
     ["Add %s to your diary"] = "Add %s to your diary",
     ["Kept from Road to Sixty"] = "Kept from Road to Sixty",
     ["Imported, so they are not forgotten. Add them to your diary to write about them."] = "Imported, so they are not forgotten. Add them to your diary to write about them.",
+    ["From Road to Sixty"] = "From Road to Sixty",
+    ["Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together##import glimpse##plural"] = "Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together",
+    ["Grouped %d time|Grouped %d times##import glimpse##plural"] = "Grouped %d time|Grouped %d times",
+    ["Met before this diary began"] = "Met before this diary began",
+    ["%d dungeon|%d dungeons##import glimpse##plural"] = "%d dungeon|%d dungeons",
+    ["%d raid|%d raids##import glimpse##plural"] = "%d raid|%d raids",
+    ["last grouped %s##import glimpse"] = "last grouped %s",
     -- UI/Words/Timeline.lua
     ["%1$dx %2$s"] = "%1$dx %2$s",
     ["%1$s: \"%2$s\""] = "%1$s: \"%2$s\"",

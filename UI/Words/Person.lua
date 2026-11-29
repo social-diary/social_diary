@@ -379,6 +379,49 @@ function PersonText.GlimpseHinge(row, first, onPrint, now, guid)
     return heading, line, place, levels and Fmt(GW.joinLevels, place, levels) or nil
 end
 
+-- The note in the hinge's place for someone an import keeps and nothing
+-- the addon wrote made matter (`imp`, ns.Glimpse.Of's `imported`): its
+-- heading, its line (how often grouped, how long together) and its sub
+-- line (dungeons and raids, else when last grouped). The other addon's own
+-- tallies first, the imported sessions where it kept none.
+-- Its words: the time as the margin notes say it ("1 h 5 min together",
+-- Format.Duration), dropped where under a minute or none was kept; only
+-- that you met where no count came in; the sub line in lower case, as
+-- the other notes' ("at level %d").
+GW.importHeading = L["From Road to Sixty"]
+GW.importGrouped = L["Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together##import glimpse##plural"]
+GW.importGroupedBrief = L["Grouped %d time|Grouped %d times##import glimpse##plural"]
+GW.importMet = L["Met before this diary began"]
+GW.importDungeons = L["%d dungeon|%d dungeons##import glimpse##plural"]
+GW.importRaids = L["%d raid|%d raids##import glimpse##plural"]
+GW.importLast = L["last grouped %s##import glimpse"]
+
+function PersonText.GlimpseImported(imp, now)
+    now = now or ns.Now()
+    local groups = (imp.groups or 0) > 0 and imp.groups or (imp.sessions or 0)
+    local line
+    if groups > 0 and (imp.seconds or 0) >= 60 then
+        line = ns.Plural(groups, GW.importGrouped, groups, Format.Duration(imp.seconds))
+    elseif groups > 0 then
+        line = ns.Plural(groups, GW.importGroupedBrief)
+    else
+        line = GW.importMet
+    end
+    local dungeons = (imp.dungeons or 0) > 0 and imp.dungeons or (imp.visits or 0)
+    local raids = imp.raidRuns or 0
+    local sub
+    if dungeons > 0 and raids > 0 then
+        sub = Fmt(GW.joinLevels, ns.Plural(dungeons, GW.importDungeons), ns.Plural(raids, GW.importRaids))
+    elseif dungeons > 0 then
+        sub = ns.Plural(dungeons, GW.importDungeons)
+    elseif raids > 0 then
+        sub = ns.Plural(raids, GW.importRaids)
+    elseif imp.last then
+        sub = Fmt(GW.importLast, Format.DayMonth(imp.last, now))
+    end
+    return GW.importHeading, line, sub
+end
+
 -- A ledger line's day, short ("today", "yesterday", "3 Nov"), for its
 -- 76 px column (Format.DayLabel is three times that); the page sets it in
 -- capitals.

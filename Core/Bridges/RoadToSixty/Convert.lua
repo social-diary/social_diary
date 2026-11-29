@@ -34,6 +34,20 @@
 --                 (optional: a duel's opponent not among RT60's people)
 --   isOwn(guid) -> true for the user's own characters (optional): never
 --                 given sightings
+--   dungeons      ns.Dungeons, or a table with its Boss, WingOf, BossTotal
+--                 and IsTrash (optional): the visits' bosses and totals
+--   chains        the chains chosen, as the finales list's `import` hands
+--                 them (optional): the chains' finales and starts on the
+--                 route
+--   findCreature(name) -> npcID, display: the target character's own
+--                 record of a creature by its exact name (optional:
+--                 CreatureNames.Find), for the deaths' killers
+--   item(itemString) -> { link, quality, ilvl, equipLoc, classID,
+--                 subclassID } or nil when the client could not say
+--                 (optional; Run.lua loads them first)
+--   upgrades      the upgrades list's `import` (Journey.RegisterList): a
+--                 table with Key, Kind, Counts and T.worn (optional): the
+--                 route's upgrades
 --   step()        called often; Run.lua yields there (optional)
 --   progress(fraction, stage)  stage "convert" (optional)
 --
@@ -55,8 +69,17 @@
 --   (sessions)       sightings of every member, as live capture would
 --                    have made them while grouped (bundle.sightings)
 --   prof / skill     a profession reaching its training's cap
--- Skipped: kills, loot, gear, quests (beyond the route's counts), crafts,
--- recipes, reputations, guilds, mounts, battleground matches.
+--   kills            the visits' bosses (an XP kill whose name is one of
+--                    the dungeon's bosses, inside the run), and the roads'
+--                    combat time, estimated (KILL_SECONDS)
+--   loot             the player's own items in a visit
+--   qa / qd          the chains' starts and finales (QuestFinales)
+--   eq               upgrades: an item that arrived (RT60's source), green
+--                    or better, worn two minutes of play, measured against
+--                    the last of its kind worn in that slot
+-- Skipped: loot outside a visit, quests (beyond the route's counts and the
+-- chains), crafts, recipes, reputations, guilds, mounts, battleground
+-- matches, what the upgrades' capture keeps beside them (lastWorn, fitting).
 
 local addonName, ns = ...
 
@@ -72,6 +95,24 @@ local MAX_ZONES, MAX_RARES, MAX_DEATHS = 40, 100, 100
 -- Sightings as live capture makes them (Capture/Sightings.lua's
 -- THROTTLE_SECONDS; Core/Sightings.lua's BUCKET_SECONDS and ENCOUNTER_GAP).
 local SIGHT_EVERY, SIGHT_BUCKET, SIGHT_GAP = 60, 60 * 60, 5 * 60
+-- A visit's caps, as Core/Instances.lua's MAX_LOOT and MAX_PULLS.
+local MAX_LOOT, MAX_PULLS = 40, 60
+-- Combat on the imported roads, estimated (the user chose an estimate over
+-- none, 29 Nov 2026). RT60 keeps no fights, only kills that gave XP, so
+-- each kill counts KILL_SECONDS of fighting, never more than the time since
+-- the kill before it (a pack pulled together is one fight, not three). 20
+-- seconds: a solo kill of a mob at the player's level in the classic game
+-- takes about 15 to 25 seconds from pull to death, and the live route
+-- counts combat as InCombatLockdown's stretches (Journey.FightStart/End),
+-- which are that fight and no more. One kill, then, makes a place busy
+-- (Journey.T.busyCombat, 15 s), as one live fight does. Kills that gave no
+-- XP (gray mobs) and fights that ended in a death are not in RT60's list,
+-- so the estimate is low rather than high.
+local KILL_SECONDS = 20
+-- How an RT60 eq source's `how` reads as an upgrade's `from`
+-- (Features/Upgrades/Kind.lua): a roll won is loot, as live counts it.
+local FROM = { drop = "loot", roll = "loot", quest = "quest", vendor = "vendor", trade = "trade",
+    mail = "mail", ah = "auction", craft = "craft" }
 -- A login seconds after an off (a /reload) is one moment, not a new start:
 -- what RT60 wrote as the old session closed can land a second after "off".
 local SLACK = 2
@@ -352,6 +393,12 @@ function RT60.Convert(journey, opts)
     step()
     local segments = Read.Segments(journey, step)
     step()
+    -- The kills that gave XP, in time order (a dt may step back).
+    local kills = Read.Kills(journey.kills)
+    table.sort(kills, function(a, b) return a.t < b.t end)
+    local killTimes = {}
+    for i, k in ipairs(kills) do killTimes[i] = k.t end
+    step()
 
     local lastTime = 0
     for _, e in ipairs(events) do if e[1] > lastTime then lastTime = e[1] end end
@@ -376,6 +423,9 @@ function RT60.Convert(journey, opts)
         elseif e[2] == "zone" and type(e[6]) == "number" then zones.Set(e[1], e[6]) end
     end
 
+    -- Every event's time, for a binary search into them.
+    local eventTimes = {}
+    for i, e in ipairs(events) do eventTimes[i] = e[1] end
     -- The player's deaths, and their times, for the visits.
     local dies, dieTimes = {}, {}
     for _, e in ipairs(events) do
@@ -489,12 +539,30 @@ function RT60.Convert(journey, opts)
     ----------------------------------------------------------------------
     -- Deaths: what killed the player, as the diary keeps a killer
     ----------------------------------------------------------------------
+    -- A creature by its exact name, as the target character's own records
+    -- know it (CreatureNames.Find): its npcID, and a display where one was
+    -- read. Asked once a name.
+    local creatures = {}
+    local function Creature(name)
+        if not opts.findCreature then return nil end
+        local known = creatures[name]
+        if known == nil then
+            local npcID, display = opts.findCreature(name)
+            known = type(npcID) == "number" and { npcID, type(display) == "number" and display or nil } or false
+            creatures[name] = known
+        end
+        if known then return known[1], known[2] end
+        return nil
+    end
+
     local function Killer(e)
         local killer, how, spell = e[6], e[7], e[8]
         if type(killer) ~= "string" or killer == "" then return nil end
         if how == "e" then return { environment = killer, source = "recap" } end
         if how == "p" or how == "pet" then return nil end
-        return { name = killer, spell = type(spell) == "string" and spell or nil, source = "recap" }
+        local rec = { name = killer, spell = type(spell) == "string" and spell or nil, source = "recap" }
+        rec.npcID, rec.display = Creature(killer)
+        return rec
     end
 
     ----------------------------------------------------------------------
@@ -699,6 +767,42 @@ function RT60.Convert(journey, opts)
                     }
                 end
             end
+            -- Its bosses: an XP kill inside it under one of the dungeon's
+            -- boss names (never its trash), as a pull that ended in a kill
+            -- (Instances.PullEnd's shape; started when it ended, as a live
+            -- kill whose pull was missed is: RT60 saw the death only). The name kept is the client's, as live keeps it.
+            local D = opts.dungeons
+            if D and D.Boss then
+                for k = FirstAt(killTimes, s.from), #kills do
+                    local kill = kills[k]
+                    if kill.t > s.to then break end
+                    local b = type(kill.name) == "string" and D.Boss(s.instanceID, kill.name) or nil
+                    if b and not (D.IsTrash and D.IsTrash(b)) and #visit.pulls < MAX_PULLS then
+                        local known = false
+                        for _, n in ipairs(visit.bossesKilled) do
+                            if n == kill.name then known = true end
+                        end
+                        if not known then
+                            visit.pulls[#visit.pulls + 1] = { id = b.id, name = kill.name, start = kill.t, stop = kill.t,
+                                killed = true }
+                            visit.bossesKilled[#visit.bossesKilled + 1] = kill.name
+                            if #visit.bossesKilled == 1 and D.WingOf then
+                                visit.wing = D.WingOf(s.instanceID, b.name or kill.name)
+                            end
+                        end
+                    end
+                end
+            end
+            if D and D.BossTotal then visit.bossTotal = D.BossTotal(s.instanceID, nil, visit.wing) end
+            -- The player's own loot inside it (RT60 kept green and up).
+            for k = FirstAt(eventTimes, s.from), #events do
+                local e = events[k]
+                if e[1] > s.to or #visit.loot >= MAX_LOOT then break end
+                if e[2] == "loot" and type(e[6]) == "string" then
+                    visit.loot[#visit.loot + 1] = { guid = me, item = e[6],
+                        itemID = tonumber(e[6]:match("item:(%d+)")), time = e[1] }
+                end
+            end
             for k = FirstAt(dieTimes, s.from), #dieTimes do
                 local e = dies[k]
                 if e[1] > s.to then break end
@@ -730,7 +834,8 @@ function RT60.Convert(journey, opts)
     for _, s in ipairs(online) do total = total + (s[2] - s[1]) end
     local done = 0
 
-    local ei, si = 1, 1
+    local ei, si, ki = 1, 1, 1
+    local lastKill
     local dungeon, match, dead, deadAt, hold = nil, false, false, nil, nil
     local level = levels.At(online[1] and online[1][1] or 0)
     if not level then
@@ -825,6 +930,19 @@ function RT60.Convert(journey, opts)
             while events[ei] and events[ei][1] <= t do
                 Handle(events[ei])
                 ei = ei + 1
+            end
+            -- The kills since the last tick, as fighting (KILL_SECONDS);
+            -- one made while logged out (a stretch's start passing them)
+            -- is none of the road's.
+            while kills[ki] and kills[ki].t <= t do
+                local kt = kills[ki].t
+                if kt >= stretch[1] and not match then
+                    local seconds = KILL_SECONDS
+                    if lastKill and kt - lastKill < seconds then seconds = kt - lastKill end
+                    if seconds > 0 then Journey.Act(j, "combat", seconds) end
+                end
+                lastKill = kt
+                ki = ki + 1
             end
             Journey.Tick(j, t)
 
@@ -928,7 +1046,10 @@ function RT60.Convert(journey, opts)
                 local where = Where(e)
                 local rec = { t = t, mapID = where.mapID, x = where.x, y = where.y }
                 local killer = Killer(e)
-                if killer then rec.name, rec.spell, rec.environment = killer.name, killer.spell, killer.environment end
+                if killer then
+                    rec.name, rec.spell, rec.environment = killer.name, killer.spell, killer.environment
+                    rec.npcID, rec.display = killer.npcID, killer.display
+                end
                 route.deaths[#route.deaths + 1] = rec
                 Through(t)
             elseif kind == "duel" then
@@ -965,6 +1086,193 @@ function RT60.Convert(journey, opts)
             end
             ranks[name] = rank
         end
+    end
+
+    ----------------------------------------------------------------------
+    -- Quest chains: their starts and finales (Features/QuestFinales)
+    ----------------------------------------------------------------------
+    -- As QuestFinales.Begun and .Add keep them live. A finale's `n` is its
+    -- chain's length: the server hands in no finale whose chain is not
+    -- done, so the turn-in proves the rest (the live fallback, where the
+    -- client cannot say; it is never asked here, the quests done being the
+    -- source character's). Of a chain's routes, the one the journey turned
+    -- in most of. Not where the target has its own (a finale it turned in,
+    -- a start it kept), and only where the route takes items (Free).
+    route.finales, route.chainStarts = {}, {}
+    local chains = opts.chains
+    local target = type(opts.target) == "table" and opts.target or nil
+    if type(chains) == "table" then
+        local firstOf, turnedIn = {}, {}
+        for _, chain in pairs(chains) do
+            for _, r in ipairs(type(chain.routes) == "table" and chain.routes or {}) do
+                if r[1] then firstOf[r[1]] = true end
+            end
+        end
+        for _, e in ipairs(events) do
+            if e[2] == "qd" and type(e[6]) == "number" and Before(e[1]) then turnedIn[e[6]] = true end
+        end
+        local ownStarts = target and type(target.chainStarts) == "table" and target.chainStarts or {}
+        local ownFinales = {}
+        for _, f in ipairs(target and type(target.finales) == "table" and target.finales or {}) do
+            if type(f) == "table" and f.questID then ownFinales[f.questID] = true end
+        end
+        local function StartOf(questID)
+            return route.chainStarts[questID] or ownStarts[questID]
+        end
+        for n, e in ipairs(events) do
+            local t, kind, questID = e[1], e[2], e[6]
+            if (kind == "qa" or kind == "qd") and type(questID) == "number" and Before(t) and Free(t)
+                and not IsMatch(InstanceAt(t)) then
+                if kind == "qa" and firstOf[questID] and not StartOf(questID) then
+                    local where = Where(e)
+                    route.chainStarts[questID] = { t = t, mapID = where.mapID, x = where.x, y = where.y,
+                        level = levels.At(t) }
+                    Through(t)
+                elseif kind == "qd" and chains[questID] and not ownFinales[questID] then
+                    local chain = chains[questID]
+                    local best, most = nil, -1
+                    for _, r in ipairs(type(chain.routes) == "table" and chain.routes or {}) do
+                        local done = 0
+                        for _, q in ipairs(r) do
+                            if turnedIn[q] then done = done + 1 end
+                        end
+                        if done > most then best, most = r, done end
+                    end
+                    if best then
+                        ownFinales[questID] = true
+                        local where = Where(e)
+                        local started = StartOf(best[1])
+                        route.finales[#route.finales + 1] = { t = t, mapID = where.mapID, x = where.x, y = where.y,
+                            level = levels.At(t), questID = questID,
+                            title = type(e[9]) == "string" and e[9] ~= "" and e[9] or chain.title, n = #best,
+                            started = started and { t = started.t, mapID = started.mapID, x = started.x,
+                                y = started.y, level = started.level } or nil }
+                        Through(t)
+                    end
+                end
+            end
+            if n % 500 == 0 then step() end
+        end
+    end
+
+    ----------------------------------------------------------------------
+    -- Upgrades (Features/Upgrades)
+    ----------------------------------------------------------------------
+    -- What live capture keeps, from RT60's gear changes: an item put on
+    -- that RT60 saw arrive (the eq event's source; a change read at login
+    -- has none and is no candidate), green or better and gear
+    -- (Upgrades.Counts), and worn Upgrades.T.worn seconds of online time
+    -- before the next change in that slot (the lead, 29 Nov: offline time
+    -- does not count). It is measured against the last thing of its own
+    -- kind (Upgrades.Kind) worn in that slot: one that stayed on that long,
+    -- one worn that arrived unseen, or one RT60's level snapshot found worn
+    -- there; with none, it is no upgrade (as live, since 16 Nov). Nothing
+    -- counts twice (Upgrades.Known), and nothing the target has as its own.
+    -- The capture's lastWorn and fitting are left as they are.
+    route.upgrades = {}
+    local U, item = opts.upgrades, opts.item
+    if type(U) == "table" and U.Key and U.Kind and U.Counts and item then
+        local WORN = U.T and U.T.worn or 120
+        local seen = {}
+        for _, rec in ipairs(target and type(target.upgrades) == "table" and target.upgrades or {}) do
+            if type(rec) == "table" and rec.key then seen[rec.key] = true end
+        end
+        -- Each slot's changes and RT60's snapshots, in time order.
+        local bySlot = {}
+        local function Add(slot, entry)
+            if type(slot) ~= "number" then return end
+            bySlot[slot] = bySlot[slot] or {}
+            local list = bySlot[slot]
+            entry.n = #list + 1   -- the order it was added in, for ties
+            list[#list + 1] = entry
+        end
+        for _, e in ipairs(events) do
+            if e[2] == "eq" then
+                Add(e[6], { t = e[1], item = type(e[8]) == "string" and e[8] or nil, e = e,
+                    source = not e[9] and type(e[10]) == "table" and e[10] or nil })
+            end
+        end
+        -- The snapshots by level, their slots in order: nothing here may hang
+        -- on the order pairs() walks a table in.
+        local snapLevels = {}
+        for n in pairs(type(journey.levels) == "table" and journey.levels or {}) do
+            if type(n) == "number" then snapLevels[#snapLevels + 1] = n end
+        end
+        table.sort(snapLevels)
+        for _, n in ipairs(snapLevels) do
+            local snap = journey.levels[n]
+            if type(snap) == "table" and type(snap.t) == "number" and type(snap.links) == "table" then
+                local slots = {}
+                for slot in pairs(snap.links) do
+                    if tonumber(slot) then slots[#slots + 1] = slot end
+                end
+                table.sort(slots, function(a, b) return tonumber(a) < tonumber(b) end)
+                for _, slot in ipairs(slots) do
+                    local str = snap.links[slot]
+                    if type(str) == "string" then Add(tonumber(slot), { t = snap.t, item = str, snapshot = true }) end
+                end
+            end
+        end
+        step()
+        local function Info(str)
+            local info = str and item(str)
+            return type(info) == "table" and info or nil
+        end
+        local slotOrder = {}
+        for slot in pairs(bySlot) do slotOrder[#slotOrder + 1] = slot end
+        table.sort(slotOrder)
+        for _, slot in ipairs(slotOrder) do
+            local list = bySlot[slot]
+            table.sort(list, function(a, b)
+                if a.t ~= b.t then return a.t < b.t end
+                if (a.snapshot or false) ~= (b.snapshot or false) then return a.snapshot == true end
+                return a.n < b.n
+            end)
+            local measure = {}   -- [kind] = { link, ilvl }
+            for i, entry in ipairs(list) do
+                local info = Info(entry.item)
+                local kind = info and U.Kind(info, slot)
+                if entry.snapshot then
+                    if kind and not measure[kind] then measure[kind] = { link = info.link or entry.item, ilvl = info.ilvl } end
+                elseif info then
+                    -- Until the next change in this slot, or the journey's end.
+                    local untilT = lastTime
+                    for k = i + 1, #list do
+                        if not list[k].snapshot then untilT = list[k].t break end
+                    end
+                    local worn = Overlap(online, entry.t, untilT)
+                    local key = U.Key(info.link or entry.item)
+                    local stayed = worn >= WORN
+                    -- A candidate, as live: seen arriving, and an item that
+                    -- could be an upgrade at all. Anything else put on is
+                    -- the measure at once (a white cap worn a minute is
+                    -- what the next piece replaces, as Capture.lua's Saw).
+                    local src = entry.source
+                    local candidate = src ~= nil and U.Counts(info)
+                    if stayed and candidate and key and not seen[key] and measure[kind]
+                        and Before(entry.t) and Free(entry.t) then
+                        seen[key] = true
+                        local e = entry.e
+                        local where = Where(e)
+                        local from = FROM[src.how]
+                        local guid
+                        if from == "trade" and type(src.name) == "string" then guid = Resolve(src.name) end
+                        route.upgrades[#route.upgrades + 1] = { t = entry.t, mapID = where.mapID, x = where.x,
+                            y = where.y, level = levels.At(entry.t), link = info.link or entry.item, key = key,
+                            quality = info.quality, slot = slot, ilvl = info.ilvl, from = from, guid = guid,
+                            found = type(src.t) == "number" and src.t or nil,
+                            was = { link = measure[kind].link, ilvl = measure[kind].ilvl } }
+                        Through(entry.t)
+                    end
+                    if stayed or not candidate then measure[kind] = { link = info.link or entry.item, ilvl = info.ilvl } end
+                end
+                if i % 100 == 0 then step() end
+            end
+        end
+        table.sort(route.upgrades, function(a, b)
+            if a.t ~= b.t then return a.t < b.t end
+            return a.slot < b.slot
+        end)
     end
 
     ----------------------------------------------------------------------
@@ -1092,9 +1400,12 @@ function RT60.Convert(journey, opts)
     ----------------------------------------------------------------------
     local counts = { people = 0, sessions = #bundle.sessions, visits = #bundle.visits,
         deaths = #route.deaths, duels = #route.duels, levels = 0, segments = #route.segments,
-        sittings = #route.sittings, skillCaps = #route.skillCaps, sightings = nSightings }
+        sittings = #route.sittings, skillCaps = #route.skillCaps, sightings = nSightings,
+        finales = #route.finales, upgrades = #route.upgrades }
     for _ in pairs(bundle.people) do counts.people = counts.people + 1 end
     for _ in pairs(route.levels) do counts.levels = counts.levels + 1 end
+    counts.chainStarts = 0
+    for _ in pairs(route.chainStarts) do counts.chainStarts = counts.chainStarts + 1 end
     bundle.counts = counts
     bundle.through = through > 0 and through or nil
     progress(1, "convert")

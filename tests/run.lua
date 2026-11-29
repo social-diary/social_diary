@@ -95,6 +95,7 @@ local FILES = {
     "sightings",
     "strangers",
     "rt60_import",
+    "rt60_backfill",
     "timeline",
     "person_plate",
     "person_page",

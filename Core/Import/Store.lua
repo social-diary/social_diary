@@ -451,6 +451,35 @@ local function AddList(j, name, records, tag)
     return added
 end
 
+-- A route table keyed by something of its own rather than a list
+-- (route.chainStarts: { [firstQuestID] = { t, mapID, x, y, level } }): a
+-- table with entries and no [1]. Its records are matched by key.
+local function Keyed(t)
+    return type(t) == "table" and t[1] == nil and next(t) ~= nil
+end
+
+-- Whether `k` is a place in `t`'s list part (the rest is keyed).
+local function Listed(t, k)
+    return type(k) == "number" and k >= 1 and k <= #t and k % 1 == 0
+end
+
+-- A keyed table's records into j[name], fill-only: a key the road already
+-- has (the character's own, or another run's) keeps its record.
+local function AddKeyed(j, name, records, tag)
+    local t = type(j[name]) == "table" and j[name] or {}
+    local added = 0
+    for key, rec in pairs(records) do
+        if type(rec) == "table" and t[key] == nil then
+            rec = Copy(rec)
+            rec.imported = tag
+            t[key] = rec
+            added = added + 1
+        end
+    end
+    if added > 0 then j[name] = t end
+    return added
+end
+
 local function CommitRoute(run, bundle, tag, counts)
     local route = bundle.route
     if type(route) ~= "table" or not ns.SafeGUID(bundle.me) then return end
@@ -503,7 +532,8 @@ local function CommitRoute(run, bundle, tag, counts)
 
     for name, records in pairs(route) do
         if not SPECIAL[name] and type(name) == "string" and type(records) == "table" then
-            counts[name] = (counts[name] or 0) + AddList(j, name, records, tag)
+            local add = Keyed(records) and AddKeyed or AddList
+            counts[name] = (counts[name] or 0) + add(j, name, records, tag)
         end
     end
     Journey.Touch()
@@ -539,6 +569,12 @@ local function RemoveRoute(run, tag)
                 local rec = list[i]
                 if type(rec) == "table" and rec.imported == tag then table.remove(list, i) end
             end
+            -- A keyed table's (chainStarts), by key.
+            local drop = {}
+            for key, rec in pairs(list) do
+                if not Listed(list, key) and type(rec) == "table" and rec.imported == tag then drop[#drop + 1] = key end
+            end
+            for _, key in ipairs(drop) do list[key] = nil end
         end
     end
 
@@ -684,6 +720,85 @@ local function WriteSightings(bundle, tag, run, kept, counts)
     end
 end
 
+--------------------------------------------------------------------------
+-- Gifts worn
+--------------------------------------------------------------------------
+--
+-- An imported upgrade a diary entry traded you (route.upgrades, from =
+-- "trade", its giver resolved to one `guid`) is a `gift_worn` row on their
+-- timeline, as Features/Upgrades writes one live: only for people in the
+-- diary (the lead's default, 29 Nov 2026; a stranger's row would be pruned
+-- with the buffer anyway). Written here, not through Interactions.Add,
+-- which would stamp it now and with the logged-in character; tagged like
+-- the sightings, the run keeping whom it wrote for (`gifted`).
+
+-- The diary entries the bundle's upgrades name as givers.
+local function Givers(bundle)
+    local out = {}
+    local route = type(bundle.route) == "table" and bundle.route or {}
+    for _, rec in ipairs(type(route.upgrades) == "table" and route.upgrades or {}) do
+        local guid = type(rec) == "table" and rec.from == "trade" and ns.SafeGUID(rec.guid)
+        if guid and ns.Diary.IsDiary(guid) then out[guid] = true end
+    end
+    return out
+end
+
+-- `rows` into `guid`'s interaction rows, in time order.
+local function AddInteractions(guid, rows)
+    if #rows == 0 then return end
+    local list = ns.db.interactions[guid]
+    if type(list) ~= "table" then
+        list = {}
+        ns.db.interactions[guid] = list
+    end
+    local order, n = {}, #list
+    for i, row in ipairs(list) do order[row] = i end
+    for i, row in ipairs(rows) do
+        list[n + i] = row
+        order[row] = n + i
+    end
+    table.sort(list, function(a, b)
+        local ta, tb = type(a) == "table" and a.time or 0, type(b) == "table" and b.time or 0
+        if ta ~= tb then return ta < tb end
+        return order[a] < order[b]
+    end)
+end
+
+local function WriteGifts(bundle, tag, run, counts)
+    local route = type(bundle.route) == "table" and bundle.route or {}
+    local byGuid, n = {}, 0
+    for _, rec in ipairs(type(route.upgrades) == "table" and route.upgrades or {}) do
+        local guid = type(rec) == "table" and rec.from == "trade" and ns.SafeGUID(rec.guid)
+        if guid and Number(rec.t) and ns.Diary.IsDiary(guid) then
+            local list = byGuid[guid] or {}
+            byGuid[guid] = list
+            list[#list + 1] = { type = "gift_worn", time = rec.t, me = bundle.me, mapID = rec.mapID,
+                x = rec.x, y = rec.y, context = { link = rec.link }, imported = tag }
+            n = n + 1
+        end
+    end
+    counts.gifts = n
+    if n == 0 then return end
+    local gifted = {}
+    for guid, rows in pairs(byGuid) do
+        AddInteractions(guid, rows)
+        gifted[guid] = true
+    end
+    run.gifted = gifted
+    ns.TouchSeen()
+end
+
+-- The run's gift rows taken out of `guid`'s, by its tag.
+local function DropGifts(guid, tag)
+    local list = ns.db.interactions[guid]
+    if type(list) ~= "table" then return end
+    for i = #list, 1, -1 do
+        local row = list[i]
+        if type(row) == "table" and row.imported == tag then table.remove(list, i) end
+    end
+    if #list == 0 then ns.db.interactions[guid] = nil end
+end
+
 -- The run's raw rows taken out of `guid`'s, by its tag.
 local function DropRows(guid, tag)
     local list = ns.db.sightings[guid]
@@ -730,6 +845,10 @@ local function Take(journeyId, carry)
     for _, id in ipairs(visits) do ns.Instances.Remove(id) end
 
     RemoveRoute(run, tag)
+
+    if type(run.gifted) == "table" then
+        for guid in pairs(run.gifted) do DropGifts(guid, tag) end
+    end
 
     -- Before the records: a made record with raw rows left counts as held.
     if type(run.sighted) == "table" then
@@ -857,6 +976,7 @@ local function Write(bundle, tag, carry)
     end
 
     WriteSightings(bundle, tag, run, kept, counts)
+    WriteGifts(bundle, tag, run, counts)
     CommitRoute(run, bundle, tag, counts)
     return counts
 end
@@ -895,6 +1015,11 @@ local function SaveWriting(journeyId)
                         saved.lists[ListKey(name, rec)] = Copy(rec.custom)
                     end
                 end
+                for key, rec in pairs(list) do
+                    if not Listed(list, key) and type(rec) == "table" and rec.imported == tag and rec.custom ~= nil then
+                        saved.lists[name .. "#" .. tostring(key)] = Copy(rec.custom)
+                    end
+                end
             end
         end
     end
@@ -918,6 +1043,11 @@ local function LayWriting(saved, tag, me)
                 for _, rec in ipairs(list) do
                     if type(rec) == "table" and rec.imported == tag and rec.custom == nil and rec.t ~= nil then
                         rec.custom = saved.lists[ListKey(name, rec)]
+                    end
+                end
+                for key, rec in pairs(list) do
+                    if not Listed(list, key) and type(rec) == "table" and rec.imported == tag and rec.custom == nil then
+                        rec.custom = saved.lists[name .. "#" .. tostring(key)]
                     end
                 end
             end
@@ -1054,6 +1184,13 @@ local function Snapshot(bundle)
         snap.records[guid] = Copy(ns.db.characters[guid]) or false
         snap.sightings[guid] = Copy(ns.db.sightings[guid]) or false
     end
+    -- The interaction rows of whom either run gives a gift row.
+    snap.interactions = {}
+    local givers = Givers(bundle)
+    if old and type(old.gifted) == "table" then
+        for guid in pairs(old.gifted) do givers[guid] = true end
+    end
+    for guid in pairs(givers) do snap.interactions[guid] = Copy(ns.db.interactions[guid]) or false end
     return snap
 end
 
@@ -1095,6 +1232,9 @@ local function Restore(snap)
         else
             ns.db.sightings[guid] = rows
         end
+    end
+    for guid, rows in pairs(snap.interactions or {}) do
+        if rows == false then ns.db.interactions[guid] = nil else ns.db.interactions[guid] = rows end
     end
     ns.TouchSeen()
     ns.Journey.Touch()
@@ -1206,6 +1346,18 @@ function Import.Undo(handle)
             end
         end
 
+        -- Its gift rows, likewise.
+        if type(old.gifted) == "table" then
+            for guid in pairs(old.gifted) do
+                local back = {}
+                local was = snap.interactions and snap.interactions[guid]
+                for _, row in ipairs(type(was) == "table" and was or {}) do
+                    if type(row) == "table" and row.imported == tag then back[#back + 1] = Copy(row) end
+                end
+                AddInteractions(guid, back)
+            end
+        end
+
         -- Its raw sighting rows, from the rows as they were: those of its
         -- tag, beside whatever each person has now.
         if type(old.sighted) == "table" then
@@ -1265,6 +1417,13 @@ function Import.Undo(handle)
                     end
                     -- AddList copies each whole, the player's writing with it.
                     if #back > 0 then AddList(j, name, back, tag) end
+                    local keyed = {}
+                    for key, rec in pairs(list) do
+                        if not Listed(list, key) and type(rec) == "table" and rec.imported == tag then
+                            keyed[key] = rec
+                        end
+                    end
+                    if next(keyed) ~= nil then AddKeyed(j, name, keyed, tag) end
                 end
             end
             ns.Journey.Touch()

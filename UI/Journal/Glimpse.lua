@@ -288,6 +288,14 @@ function Glimpse.New(parent)
             local whole = line
             pieces[#pieces + 1] = { note = page.hinge, which = "hinge", heading = heading, line = line, sub = sub,
                 long = long, tip = function() return Style.TipList(whole) end }
+        elseif g.imported then
+            -- Someone an import keeps, with nothing the addon wrote to make
+            -- them matter: what the import knows, in the hinge's place, on
+            -- the same note. No leader: it is a tally, not a spot.
+            local heading, line, sub = PersonText.GlimpseImported(g.imported, now)
+            local whole = line
+            pieces[#pieces + 1] = { note = page.hinge, which = "import", heading = heading, line = line, sub = sub,
+                tip = function() return Style.TipList(whole) end }
         else
             page.hinge:Hide()
         end
@@ -311,7 +319,7 @@ function Glimpse.New(parent)
             local h = piece.note:Lay(x, y, w, piece.heading, piece.line, sub, piece.tip)
             bottom = math.max(bottom, y + h)
             if plated then
-                page.print:Lead(piece.which, piece.note)
+                if piece.which ~= "import" then page.print:Lead(piece.which, piece.note) end
                 y = y + h + C.gap
             end
         end

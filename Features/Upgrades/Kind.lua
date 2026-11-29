@@ -170,8 +170,14 @@ end
 -- the buffer has let them go. PRV-3 (`forget`): a forgotten giver leaves
 -- every record and every candidate, and a gift stays a gift (`from` is
 -- kept).
+--
+-- `import` (the Road to Sixty import, Core/Bridges/RoadToSixty/Run.lua):
+-- this feature's own table, of which the import calls Key, Kind and
+-- Counts and reads T.worn while it rebuilds j.upgrades from the other
+-- addon's gear changes. It never writes lastWorn or fitting.
 Journey.RegisterList("upgrades", {
     cap = T.cap,
+    import = Upgrades,
     prune = function(j, now)
         local cutoff = ns.Cutoff(now)
         for _, list in ipairs({ j.upgrades or {}, j.fitting or {} }) do
