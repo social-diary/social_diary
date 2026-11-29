@@ -7,6 +7,18 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.0.1",
+        summary = "This Update lets you import your Road to Sixty data into the diary, and Chinese, Japanese, Korean and Thai first letters no longer show as boxes.",
+        groups = {
+            { heading = "Shiny new Things", entries = {
+                { text = "You can now import your Road to Sixty data into the Diary" },
+            } },
+            { heading = "Fixes", entries = {
+                { text = "Chinese, Japanese, Korean and Thai first letters no longer show as boxes (#71, #79)" },
+            } },
+        },
+    },
+    {
         version = "5.0.0",
         summary = "v5 is Social Diary's biggest update yet! This is the _customization_ update. It allows you to finally choose what each page of _Your Diary_ shows! Just right-click the map and select `Choose what's on this page...` and you can select or deselect to your heart's content.\n\nAlso new is the option to design _your own Cards_. Again, right-click the map in _Your Diary_ and select `Add custom Event` and then choose `Other`. Now you can design the card exactly how you want to, to have it fit the memorable event you want to jot down.\n\nLastly, you can now design _Auto-Add Rules_ to automatically add players that fit certain criteria (trading, grouping, ...).\n\nUnrelated, but still really cool: The Diary now finds players that wear your crafted items and notifies you about that!\n\nComing in a later `5.x` Update: Note Pages for diary entries – a page where you can freely write about the player without it having to fit into some timeline or map.\n\nI hope you enjoy these new features! Thanks for all your warm words, and thanks to all contributors on GitHub!",
         groups = {
@@ -58,15 +70,6 @@ ns.Changelog = {
         groups = {
             { heading = "Shiny new Things", entries = {
                 { text = "Added Traditional Chinese support" },
-            } },
-        },
-    },
-    {
-        version = "4.2.3",
-        summary = "A small Update: new gear and more of the diary's wording now read in your language.",
-        groups = {
-            { heading = "Fixes", entries = {
-                { text = "Missing translations added to all languages", thanks = "CarnVanBeck" },
             } },
         },
     },

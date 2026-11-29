@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [5.0.1]
+
+This Update lets you import your Road to Sixty data into the diary, and Chinese, Japanese, Korean and Thai first letters no longer show as boxes.
+
+### Shiny new Things
+
+- You can now import your Road to Sixty data into the Diary
+
 ### Fixes
 
 - Chinese, Japanese, Korean and Thai first letters no longer show as boxes (#71, #79)
