@@ -192,6 +192,30 @@ local function Guard()
     os.exit(1)
 end
 
+-- `--tz <zone>`: the time zone the whole run reads its clock in (UTC
+-- unless named, as CI runs). The made-up diaries sit close to midnight
+-- and to a week's turn, and the diary rightly pages by the player's own
+-- time, so on a machine set elsewhere (America/Los_Angeles) a few rows
+-- landed a day or a page over and the checks' dates disagreed. Set here,
+-- before the mock or the addon reads the clock, through the C library,
+-- since Lua itself cannot. "UTC0" is a name POSIX and Windows both read;
+-- an Olson name ("America/Los_Angeles") works off Windows only.
+local function PinTimeZone(zone)
+    local ok, ffi = pcall(require, "ffi")
+    if not ok then return false end
+    return (pcall(function()
+        if ffi.os == "Windows" then
+            ffi.cdef("int _putenv_s(const char *name, const char *value); void _tzset(void);")
+            assert(ffi.C._putenv_s("TZ", zone) == 0)
+            ffi.C._tzset()
+        else
+            ffi.cdef("int setenv(const char *name, const char *value, int overwrite); void tzset(void);")
+            assert(ffi.C.setenv("TZ", zone, 1) == 0)
+            ffi.C.tzset()
+        end
+    end))
+end
+
 local function Wanted(name, only)
     if #only == 0 then return true end
     for i = 1, #only do
@@ -205,14 +229,23 @@ end
 function H.Run(dir, files, args)
     here, root = dir, dir .. "/.."
 
-    local only = {}
+    local only, zone = {}, "UTC0"
     for i = 1, #(args or {}) do
         if args[i] == "-v" then verbose = true
         elseif args[i] == "--locale" then locale = args[i + 1]
+        elseif args[i] == "--tz" then zone = assert(args[i + 1], "--tz takes a time zone")
         elseif args[i] == "--max-mb" then maxMB = assert(tonumber(args[i + 1]), "--max-mb takes a number")
         elseif args[i] == "--max-sec" then maxSec = assert(tonumber(args[i + 1]), "--max-sec takes a number")
-        elseif not (args[i - 1] == "--locale" or args[i - 1] == "--max-mb" or args[i - 1] == "--max-sec") then
+        elseif not (args[i - 1] == "--locale" or args[i - 1] == "--tz" or args[i - 1] == "--max-mb" or args[i - 1] == "--max-sec") then
             only[#only + 1] = args[i]
+        end
+    end
+
+    if not PinTimeZone(zone) then
+        local t = 1789680679
+        if os.time(os.date("!*t", t)) ~= t then
+            print("  NOTE  the time zone could not be set to " .. zone
+                .. " (no LuaJIT FFI); checks with dates may fail off UTC")
         end
     end
 

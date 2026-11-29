@@ -3,6 +3,8 @@
 --   tests/run.lua -v              sections and everything the addon printed
 --   tests/run.lua trade diary     just those files
 --   tests/run.lua --locale deDE   the whole run in another client language
+--   --tz America/Los_Angeles      the whole run in another time zone (UTC
+--                                 unless named, whatever the machine's)
 --   --max-mb 1024 --max-sec 120   the guard's limits per file (the defaults);
 --                                 a file over either stops the run
 --

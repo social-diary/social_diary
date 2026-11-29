@@ -24,6 +24,10 @@ luajit tests/run.lua -v         # verbose
 luajit tests/run.lua people.lua # only the files you name
 ```
 
+The suite reads its clock in UTC, whatever your machine's time zone, so
+dates come out the same everywhere; `--tz America/Los_Angeles` runs it in
+another zone.
+
 A new test file only runs once it is listed in `FILES` in `tests/run.lua`.
 CI runs the suite on every push to `main` and on every pull request
 (`.github/workflows/tests.yml`).

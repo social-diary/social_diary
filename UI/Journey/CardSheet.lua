@@ -154,9 +154,9 @@ local padCall
 -- or put away (UI/Journey/CardPad.lua; with the pad down this does nothing).
 local function PadRefresh() ns.UI.Pad.Refresh() end
 
-local function Capital(text)
-    return (text:gsub("^%l", string.upper))
-end
+-- The first letter up, by the reader's language (Text.Capital): never a
+-- byte of a Chinese or Korean letter on its own.
+local function Capital(text) return ns.UI.JourneyText.Capital(text) end
 
 local function Described(spec, rec)
     return spec.describe and spec.describe(ns.Custom.Values(rec)) or Capital(spec.label)
@@ -571,7 +571,7 @@ local function NewRow(field)
                     local B = FACES.blank
                     o.icon:SetColorTexture(B[1], B[2], B[3], 1)
                     o.icon:SetTexCoord(0, 1, 0, 1)
-                    o.initial:SetText(ns.UI.JourneyText.Upper((p.name:match("^[%z\1-\127\194-\244][\128-\191]*") or "?")))
+                    o.initial:SetText(ns.Locale.Initial(p.name ~= "" and p.name or "?"))
                     o.initial:Show()
                 end
                 o.name:SetText(p.guid and ns.UI.JourneyText.Short(p.guid) or p.name)

@@ -208,5 +208,5 @@ G.FirstsHeading = function(list, short)
     if #words > 1 then
         text = table.concat(words, ", ", 1, #words - 1) .. " et " .. words[#words]
     end
-    return text:sub(1, 1):upper() .. text:sub(2) .. "\194\160!"
+    return G.Capital(text) .. "\194\160!"
 end

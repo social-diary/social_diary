@@ -227,9 +227,9 @@ local function CanChoose(piece)
     return #plates > 0 or #(plates.spare or {}) > 0 or #(plates.loose or {}) > 0
 end
 
-local function Capital(text)
-    return (text:gsub("^%l", string.upper))
-end
+-- The first letter up, by the reader's language (Text.Capital): never a
+-- byte of a Chinese or Korean letter on its own.
+local function Capital(text) return Text.Capital(text) end
 
 local function ZoneName(mapID)
     return Text.MapName(mapID) or L["A stop"]
