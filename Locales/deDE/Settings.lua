@@ -290,7 +290,7 @@ ns.Locale.Add("deDE", {
     ["days"] = "Tagen",
     -- UI/Settings/Sections/Memory.lua
     ["Keep at most this many strangers"] = "Höchstens so viele Fremde behalten",
-    ["People outside the diary stay pencilled in for a while, so their history is there if you add them later. Strangers you only ever saw also go once there are more than this many, whichever comes first. A lower number forgets those seen longest ago at once. People in your diary are kept for good."] = "Leute außerhalb des Tagebuchs bleiben eine Weile mit Bleistift notiert, damit ihre Geschichte noch da ist, falls du sie später einträgst. Fremde, die du nur gesehen hast, gehen außerdem, sobald es mehr als so viele sind, je nachdem, was zuerst eintritt. Eine niedrigere Zahl vergisst die am längsten nicht mehr Gesehenen sofort. Wer in deinem Tagebuch steht, bleibt für immer.",
+    ["People outside the diary stay pencilled in for a while, so their history is there if you add them later. Strangers you only ever saw also go once there are more than this many, whichever comes first. A lower number forgets those seen longest ago at once. People in your diary are kept for good."] = "Leute außerhalb des Tagebuchs bleiben eine Weile mit Bleistift notiert, damit ihre Geschichte noch da ist, wenn du sie später einträgst. Fremde, die du nur gesehen hast, verschwinden außerdem, sobald es mehr als so viele sind, je nachdem, was zuerst eintritt. Eine niedrigere Zahl vergisst die am längsten nicht mehr Gesehenen sofort. Wer in deinem Tagebuch steht, bleibt für immer.",
     ["Your data"] = "Deine Daten",
     ["Share one diary between all my characters"] = "Ein Tagebuch für alle meine Charaktere",
     ["Switching requires a reload."] = "Der Wechsel lädt die Oberfläche neu.",
