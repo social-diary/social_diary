@@ -93,7 +93,10 @@ local function Entries(fresh)
     if not fresh and cache and cache.db == db and cache.char == char and cache.count == count and cache.me == ns.ownGUID then
         return cache.list
     end
-    local list = Read.Roster(db, char, ns.ownGUID)
+    -- Another addon's saved tables: a copy odd past what Roster checks
+    -- lists nothing rather than break the page asking (the hint, Settings).
+    local ok, list = pcall(Read.Roster, db, char, ns.ownGUID)
+    if not ok or type(list) ~= "table" then list = {} end
     for _, entry in ipairs(list) do
         if not entry.name then entry.name = OwnName(entry.guid) end
     end
@@ -553,6 +556,10 @@ local function Work(jobs)
             opts.target = Own(ns.db.journey and ns.db.journey[me], entry.journeyId)
             opts.meName = OwnName(me)
             if me == ns.ownGUID and UnitClass then opts.meClass = ns.Plain(select(2, UnitClass("player"))) end
+            -- Its groups and runs only before its own diary began: what is
+            -- later the diary recorded as that character's already.
+            local begun = ns.db.meta.begun and ns.db.meta.begun[from]
+            opts.groupsBefore = type(begun) == "table" and type(begun.time) == "number" and begun.time or nil
         end
         bundles[#bundles + 1] = RT60.Convert(entry.journey, opts)
     end

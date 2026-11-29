@@ -19,6 +19,10 @@
 --   cutoff        nil, or a time: nothing at or after it comes in (the
 --                 same character, whose diary began then: what is later the
 --                 diary recorded itself)
+--   groupsBefore  nil, or a time: groups (sessions, their sightings) and
+--                 visits only before it (another character's journey,
+--                 whose own diary began then: what is later the diary
+--                 already holds as that character's)
 --   target        the target's own route (db.journey[me]) or nil: route
 --                 items (segments, levels, sittings, deaths, duels, skill
 --                 caps) come in only where it has nothing of its own at
@@ -408,6 +412,8 @@ function RT60.Convert(journey, opts)
     end
 
     local online = Clip(Online(events, segments, step), cutoff)
+    local groupsBefore = opts.groupsBefore
+    local groupOnline = Clip(online, groupsBefore)
     local covered = Coverage(opts.target, step)
     local function Free(a, b)
         return not covered or not Overlaps(covered, a, b or a)
@@ -593,7 +599,7 @@ function RT60.Convert(journey, opts)
     for _, g in ipairs(groups) do
         -- The group's online parts, cut where the player was away longer
         -- than the session gap.
-        local parts = OnlineParts(online, g.from, g.to)
+        local parts = OnlineParts(groupOnline, g.from, g.to)
         local pieces, piece = {}, nil
         for _, p in ipairs(parts) do
             if piece and p[1] - piece.to <= SESSION_GAP then
@@ -732,7 +738,8 @@ function RT60.Convert(journey, opts)
     end
 
     for _, s in ipairs(spans) do
-        if not IsMatch(s) and type(s.instanceID) == "number" and Before(s.to) then
+        if not IsMatch(s) and type(s.instanceID) == "number" and Before(s.to)
+            and not (groupsBefore and s.to >= groupsBefore) then
             local present, g = GroupAt(s.from)
             local visit = {
                 me = me, instanceID = s.instanceID, name = s.name, instanceType = s.instanceType,
@@ -1286,8 +1293,8 @@ function RT60.Convert(journey, opts)
     -- crossed together stays on its row). No pulse inside an instance or a
     -- city, where live capture is off (SIG-5, SIG-6). The place is the
     -- player's own, as on a live row: the route's position at that moment.
-    -- Only inside the imported sessions, so the cutoff is theirs; filling
-    -- another character, group history comes in whole, and so do these.
+    -- Only inside the imported sessions, so the cutoff (and, filling
+    -- another character, groupsBefore) is theirs.
     progress(0.96, "convert")
     bundle.sightings = {}
 

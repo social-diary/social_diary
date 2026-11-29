@@ -167,7 +167,7 @@ function Read.Roster(db, charDB, currentGUID)
 
     for key, entry in pairs(roster) do
         local guid = type(entry) == "table" and (entry.guid or key)
-        if type(guid) == "string" and guid:match("^Player%-") and (entry.seen or 0) >= Read.FOREVER_LAUNCH then
+        if type(guid) == "string" and guid:match("^Player%-") and (tonumber(entry.seen) or 0) >= Read.FOREVER_LAUNCH then
             local journey = entry.journey
             local current = guid == currentGUID
             if current and Importable(charDB) then
@@ -178,11 +178,13 @@ function Read.Roster(db, charDB, currentGUID)
             end
             if Importable(journey) and (StampGUID(journey) == nil or StampGUID(journey) == guid) then
                 list[#list + 1] = {
-                    guid = guid, name = entry.name, class = entry.class or journey.class,
-                    level = math.max(entry.level or 0, TopLevel(journey) or 0),
+                    guid = guid, name = type(entry.name) == "string" and entry.name or nil,
+                    class = type(entry.class) == "string" and entry.class
+                        or type(journey.class) == "string" and journey.class or nil,
+                    level = math.max(tonumber(entry.level) or 0, tonumber(TopLevel(journey)) or 0),
                     events = #journey.events, people = Count(journey.people),
                     journeyId = type(journey.journeyId) == "string" and journey.journeyId or (guid .. ":0"),
-                    current = current, journey = journey, seen = entry.seen,
+                    current = current, journey = journey, seen = tonumber(entry.seen),
                     newer = Read.Newer(journey) or nil,
                 }
                 if list[#list].level == 0 then list[#list].level = nil end
@@ -201,7 +203,7 @@ function Read.Roster(db, charDB, currentGUID)
         end
         if not present then
             list[#list + 1] = {
-                guid = currentGUID, class = charDB.class, level = TopLevel(charDB),
+                guid = currentGUID, class = type(charDB.class) == "string" and charDB.class or nil, level = TopLevel(charDB),
                 events = #charDB.events, people = Count(charDB.people),
                 journeyId = type(charDB.journeyId) == "string" and charDB.journeyId or (currentGUID .. ":0"),
                 current = true, journey = charDB, newer = Read.Newer(charDB) or nil,

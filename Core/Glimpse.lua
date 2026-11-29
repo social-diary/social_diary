@@ -111,8 +111,8 @@ local function Imported(guid)
     for _, summary in pairs(kept) do
         if type(summary) == "table" then
             for _, key in ipairs(SUMMED) do out[key] = out[key] + (tonumber(summary[key]) or 0) end
-            if summary.first and (not out.first or summary.first < out.first) then out.first = summary.first end
-            if summary.last and (not out.last or summary.last > out.last) then out.last = summary.last end
+            if type(summary.first) == "number" and (not out.first or summary.first < out.first) then out.first = summary.first end
+            if type(summary.last) == "number" and (not out.last or summary.last > out.last) then out.last = summary.last end
         end
     end
     -- (Sessions.For is newest first: the oldest imported one is the last)
