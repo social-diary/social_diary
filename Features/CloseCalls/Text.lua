@@ -130,6 +130,14 @@ function CloseCalls.Tip(call, now)
     return CloseCalls.Tips({ call }, now)
 end
 
+-- A row of the ticklist ("Choose what's on this page", the mark's `label`):
+-- "Close call: Dun Garok Soldier", what it is first (25 characters at most,
+-- UI/Journey/Choose.lua); how low it left you is the row's tooltip (the
+-- user's, 28 Nov 2026; was "Dun Garok Soldier, 1%").
+function CloseCalls.Label(call)
+    return call.name and Fmt(L["Close call: %s"], call.name) or L["A close call"]
+end
+
 -- The card of the creature that nearly got you (Card.lua's SetFoe):
 -- under its chart, how many it was against, "fought against three"; ""
 -- against one ("fought" alone says nothing). And its tooltip.

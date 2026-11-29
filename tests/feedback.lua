@@ -17,14 +17,17 @@ Section("settings: Feedback, the way to report a bug")
 mock.RunTimers()
 local P = ns.UI.SettingsPage()
 
--- Registered as About's first subpage, About right after Memory.
+-- Registered as About's first subpage, About right after Memory and its
+-- Import subpage (UI/Settings/Sections/Import.lua).
 local list = ns.UI.Settings.Sections()
 local at = {}
 for i, s in ipairs(list) do at[s.key] = i end
 Check(at.feedback ~= nil, "no Feedback section")
 Eq(list[at.feedback].parent, "about", "Feedback is not About's subpage")
 Eq(at.feedback, (at.about or 0) + 1, "Feedback is not About's first subpage")
-Eq(at.about, (at.memory or 0) + 1, "About is not directly under Memory")
+Eq(at.import, (at.memory or 0) + 1, "Import is not directly under Memory")
+Eq(list[at.import].parent, "memory", "Import is not Memory's subpage")
+Eq(at.about, (at.import or 0) + 1, "About is not directly under Memory and its Import")
 Eq(P.nav.feedback.label:GetText(), "Feedback", "the Feedback row's name")
 Eq(P.nav.feedback.about, nil, "a subpage's row carries small print")
 

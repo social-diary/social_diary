@@ -6,7 +6,8 @@ __pycache__/
 *.png
 
 # The design trail (PRD, plans, research, mockups) stays local. Only the
-# agent tooling is public: skills and project rules.
+# agent tooling is public: skills, project rules and team roles.
 .claude/*
 !.claude/skills/
 !.claude/rules/
+!.claude/agents/

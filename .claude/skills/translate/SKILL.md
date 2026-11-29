@@ -101,8 +101,11 @@ diary there would say it, not word for word.
 
 ## 3. The keys, a batch at a time
 
-Work by area, one subagent per area on a large run (give it this skill,
-the voice file, `/copywriter`, and its path), never two on one file.
+Work by area. On a large run, use a team of `localization-engineer`s
+(`.claude/agents/`): one task per area or locale, each naming its files,
+never two on one file. The role loads this skill, the voice file and
+`/copywriter` itself; the task gives it the locale and the path. The lead
+runs `status.lua` over the whole locale at the end.
 
 ```sh
 luajit Dev/Locale/extract.lua --context <id> <path>   # keys still to write, with their code

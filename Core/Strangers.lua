@@ -537,13 +537,28 @@ local function Detach()
     end
 end
 
+-- Whether an import keeps `guid` (Core/Import/Store.lua's KeepsPerson),
+-- asked of `d` itself: Pack runs on a diary as saved too (STEPS.diary[6]),
+-- before ns.db or that file is there.
+local function Imported(d, guid)
+    local imports = d.imports
+    if type(imports) ~= "table" then return false end
+    for _, s in pairs(imports) do
+        if type(s) == "table" and type(s.people) == "table" and s.people[guid] ~= nil then return true end
+    end
+    return false
+end
+
 -- Whether `guid` has to stay a table: the diary's people and the user's own
 -- keep their history as it is, and someone in the buffer may come to
--- matter (Core/JourneyRecap.lua walks the records for those).
+-- matter (Core/JourneyRecap.lua walks the records for those). So does
+-- someone an import keeps (.claude/features/rt60-import.md): their record
+-- is never pruned or limited, and they are in imported sessions by GUID.
 local function Stays(d, guid, record, own)
     return record.isSelf or guid == ns.ownGUID or own[guid] ~= nil
         or (type(d.diary) == "table" and d.diary[guid] ~= nil)
         or (type(d.interactions) == "table" and d.interactions[guid] ~= nil)
+        or Imported(d, guid)
 end
 
 -- Every stranger who can be, packed: in the diary in use, or in `d`, a
@@ -691,8 +706,14 @@ function Strangers.UnpackSeen(from, to)
     swept[span], sweptCount = true, sweptCount + 1
 end
 
--- Those with at least `n` rows.
-function Strangers.UnpackSeenOften(n)
+-- Those with at least `n` rows. With `test`, only those of them that
+-- `test(guid, record, rows)` says yes to, asked of the line read into a
+-- record and rows of its own (nothing written; a line that does not open
+-- is passed over): Auto-Add's backfill weighs a rule's count and filters
+-- on the line, and only who passes is unpacked (code review 28 Nov 2026,
+-- #7: a rule of two once unpacked most of the lines and kept them so).
+function Strangers.UnpackSeenOften(n, test)
+    local hands = ns.db and Hands(ns.db)
     for guid, line in Each() do
         local first, at, stop = Parts(line)
         if first and at <= stop then
@@ -702,7 +723,14 @@ function Strangers.UnpackSeenOften(n)
                 if not at or at > stop then break end
                 rows, at = rows + 1, at + 1
             end
-            if rows >= n then Strangers.Unpack(guid) end
+            if rows >= n then
+                local yes = true
+                if test then
+                    local ok, record, list = pcall(FromLine, guid, line, hands)
+                    yes = ok and test(guid, record, list or {}) and true or false
+                end
+                if yes then Strangers.Unpack(guid) end
+            end
         end
     end
 end

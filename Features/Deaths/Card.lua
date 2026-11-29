@@ -634,10 +634,13 @@ function KillerCard.New(parent)
             note.tapeAt = KILLER.tapeAt
             note.least = pic and Least(pic.w, KILLER.tapeAt) or nil
         end
+        -- (a face may keep room before the name on its line, `lead`: the
+        -- free card's item's icon, Features/Note/Card.lua)
+        local nameRoom = inside - (note.lead or 0)
         self.name:SetFontObject(Style.FONT.noteWritten)
         self.name:SetText(note.name or "")
-        if (self.name:GetUnboundedStringWidth() or 0) > inside then self.name:SetFont(HAND, KILLER.small, "") end
-        self.overfull = (self.name:GetUnboundedStringWidth() or 0) > inside
+        if (self.name:GetUnboundedStringWidth() or 0) > nameRoom then self.name:SetFont(HAND, KILLER.small, "") end
+        self.overfull = (self.name:GetUnboundedStringWidth() or 0) > nameRoom
             or (note.least or 0) > width or (note.under ~= nil and note.under.w > inside)
             or (note.picture ~= nil and note.picture.w > inside)
         return plan
@@ -701,7 +704,9 @@ ns.UI.JourneyPlate.RegisterPass("killer", {
         local At = c.At
         local deaths = {}
         for _, rec in ipairs(ns.Deaths.List(j)) do
-            local d = ns.Deaths.Read(rec)
+            -- (a death the player left off the page has no card, as it has
+            -- no cross: Core/Chosen.lua, the user's, 18 Nov)
+            local d = not ns.Chosen.DeathOut(j, rec.t) and ns.Deaths.Read(rec) or nil
             if d then deaths[#deaths + 1] = d end
         end
         KillerCard.Match(c.crosses, deaths, c.mapID, function(d) return At(d.x, d.y) end, c.entry,
@@ -740,6 +745,28 @@ ns.UI.JourneyPlate.RegisterPass("killer", {
     end,
 })
 
+-- The plate's death moments a killer's card stands for (JourneyMargin's
+-- `moments`, for the ticklist's "no room in the margin"): those at the
+-- segments its cross marks, or holding the time of its death (a card of its
+-- own: an edited one has no cross of its own), and an inserted death's.
+local function DeathMoments(it, plan)
+    local k, list = it.killer, {}
+    for _, m in ipairs(plan.moments or {}) do
+        local seg = m.kind == "death" and m.seg
+        local of = false
+        if seg then
+            for _, s in ipairs(k.cross and k.cross.segs or {}) do of = of or Marks({ segs = { s } }, seg) end
+            local t = k.last
+            of = of or (not k.cross and type(t) == "number" and t >= seg.from - MATCH.slack
+                and t <= (seg.to or seg.from) + MATCH.slack)
+        elseif m.kind == "killedBy" and k.death then
+            of = (m.killedBy.customOf or m.killedBy) == (k.death.customOf or k.death)
+        end
+        if of then list[#list + 1] = m end
+    end
+    return list
+end
+
 -- What killed you, in the margin (ns.UI.JourneyMargin.Register): order
 -- 40, after someone who was there (a witness, 30) and before what nearly
 -- got you (the close call's card, 50, which shares its pool). Left off, its
@@ -757,6 +784,7 @@ ns.UI.JourneyMargin.Register("killer", {
     end,
     mark = function(it) return it.killer.mark end,
     custom = function(it) return "killedBy", it.killer.death end,
+    moments = DeathMoments,
     say = function(said, shown, plate)
         if plate.killer and not shown[1] then said.death = ns.UI.JourneyText.KillerName(plate.killer) end
     end,
@@ -783,6 +811,7 @@ ns.UI.JourneyMargin.Register("killerCustom", {
     end,
     mark = function(it) return it.killer.mark end,
     custom = function(it) return "killedBy", it.killer.death end,
+    moments = DeathMoments,
     say = function(said, shown, plate)
         local on = {}
         for _, it in ipairs(shown) do on[it.killer] = true end
@@ -810,6 +839,8 @@ local function Inserted(list)
 end
 
 ns.UI.JourneyPlate.RegisterMark("killedBy", {
+    -- Its row in "Choose what's on this page" (UI/Journey/Choose.lua).
+    label = function(d, m) return ns.Deaths.Row(d or m.killedBy) end,
     order = 32, cap = 20, count = "insertedDeaths",
     radius = 5, halo = false, hover = 14,
     tip = function(m, now) return ns.Deaths.DeathCross(1, { m.killedBy }, now) end,
@@ -817,3 +848,20 @@ ns.UI.JourneyPlate.RegisterMark("killedBy", {
     keep = "killedMarks",
     draw = function(kit, x, y) ns.UI.JourneyPlate.SHAPE.death(kit, x, y) end,
 })
+
+-- A death on the route, as a row of "Choose what's on this page": "Killed by
+-- Hogger", the first of its deaths whose killer is known (as the player left
+-- it, Deaths.Read), else "Died" (UI/Journey/Choose.lua's RegisterRowWords).
+ns.UI.YourDiary.RegisterRowWords("death", function(m)
+    local seg = m.seg
+    local j = ns.Journey.Mine()
+    if not (seg and seg.from and j) then return nil end
+    local to = seg.to or seg.from
+    for _, rec in ipairs(ns.Deaths.List(j)) do
+        if rec.t >= seg.from and rec.t <= to then
+            local d = ns.Deaths.Read(rec)
+            if d and d.name then return ns.Deaths.Row(d) end
+        end
+    end
+    return nil
+end)

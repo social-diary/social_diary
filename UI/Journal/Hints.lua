@@ -188,6 +188,53 @@ Hints.Register("board-rollup", {
     end,
 })
 
+-- f) Road to Sixty's pages can fill in the time before the diary began
+-- (.claude/features/rt60-import.md, "The flow"): on Your Diary, whose road
+-- they fill, once account-wide, while Road to Sixty is loaded with a
+-- character to import and nothing has come in from it yet. Its link turns
+-- to Settings, Memory's Import page (UI/Settings/Sections/Import.lua); with
+-- the pad in hand the pad lands on the page's first control, the choice of
+-- character, as the language notice's lands on its section.
+local function CanImport()
+    local RT60 = ns.RT60
+    if not (RT60 and RT60.Available()) then return false end
+    local characters = RT60.Characters()
+    return characters ~= nil and characters[1] ~= nil
+end
+
+local function Imported()
+    local Import = ns.Import
+    local runs = Import and Import.Runs("rt60")
+    return runs ~= nil and runs[1] ~= nil
+end
+
+local function ToImport()
+    ns.UI.ShowSettings("import")
+    local Pad = ns.UI.Pad
+    local scope = Pad.Scope and Pad.Scope("settings")
+    if scope and scope.focus and Pad.Top() == scope then
+        scope.focus:Remember("nav", "nav:import")
+        scope.focus:Remember("pane", "import:1")
+        scope.focus:EnterGroup("pane")
+    end
+    Pad.Refresh()
+end
+
+Hints.Register("rt60Import", {
+    order = 30,
+    page = "journey",
+    eligible = function() return CanImport() and not Imported() end,
+    fits = CanImport,
+    done = Imported,
+    words = function()
+        -- Title Case, as the other hints' titles; the link names the page
+        -- it turns to.
+        return { title = L["Earlier Pages"],
+            body = L["Road to Sixty remembers the people you grouped with and the road you took before this diary began. Import its pages to fill in that time."],
+            link = L["Go to Import"], onLink = ToImport }
+    end,
+})
+
 --------------------------------------------------------------------------
 -- The watcher
 --------------------------------------------------------------------------

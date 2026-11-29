@@ -109,6 +109,13 @@ local function ByGuid()
     return byGuid
 end
 
+-- The index dropped, to be built again on next use: after something puts
+-- sessions back into the table under ids it never saw join (an import's
+-- Undo, or a failed Commit's restore, Core/Import/Store.lua).
+function Sessions.Reindex()
+    byGuid, byGuidSource = nil, nil
+end
+
 local function Indexed(guid, id)
     if not byGuid or byGuidSource ~= ns.db.sessions then return end
     local list = ns.ListFor(byGuid, guid)

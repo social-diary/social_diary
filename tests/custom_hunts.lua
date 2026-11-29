@@ -191,6 +191,9 @@ do
     Custom.Remove(inserted)
 
     for key, fn in pairs(saved) do Q[key] = fn end
+    -- The detected hunts were read again at the stub's 50% (Hunts.Rated,
+    -- once a session): back as they were, for the sections below.
+    slow.expected, quick.expected, usual.expected = 12, 20, 6
 end
 
 --------------------------------------------------------------------------

@@ -35,7 +35,9 @@
 --                       action bar. Its name beside it boxed, its tooltip
 --                       shown; faded in a fight, it is passed over
 --   a box (Style.Checkbox: tick, label)  A ticks or unticks it
---   a link (Style.Link: line, label)  A follows it, as a click
+--   a link (Style.Link: line, label)  A follows it, as a click; one marked
+--                       `unavailable` (faded, the note sheet's choices) is
+--                       stood on for its tooltip, and offers no A
 --   a line or a box to write in (an EditBox)  A gives it the keyboard's
 --                       cursor (there is no on-screen keyboard to rely on);
 --                       A again, or the pad moving off, takes it back. Its
@@ -244,6 +246,7 @@ function Controls.Prompt(item)
     end
     if kind == "crossed" then return PROMPT.unlink end
     if kind == "setter" then return w.listening and PROMPT.listening or PROMPT.key end
-    if kind == "link" then return PROMPT.choose end
+    -- (a link that cannot be followed now, faded: its tooltip says why)
+    if kind == "link" then return not w.unavailable and PROMPT.choose or nil end
     if kind == "book" then return PROMPT.book end
 end

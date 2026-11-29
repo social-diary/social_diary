@@ -56,6 +56,8 @@
 -- A on the note tab, or on a note's line (its click), lays the note's sheet
 -- on the book, and its link card over it, each a scope of its own
 -- (UI/Journal/NotePad.lua). Put away, this scope has the pad where it was.
+-- Y on a note's line is its right click: its menu (change it, or make it a
+-- card) on the pad's slip (Pad.Menu, J.NoteMenu's generator).
 -- Your note's slip has no click under the mouse, so A on it does nothing
 -- (it is written in writing mode).
 --
@@ -108,6 +110,7 @@ local PROMPT = {
     backPlate = { "PAD2", L["Back to the plate"] },
     away = { "PAD2", L["Put the map away"] },
     note = { "PAD1", L["Change the note"], main = true },
+    noteMenu = { "PAD4", L["Open the menu"] },
     addNote = { "PAD1", L["Add a note"], main = true },
     edit = { "PAD1", L["Write about them"], main = true },
     add = { "PAD1", L["Add to the diary"], main = true },
@@ -237,7 +240,17 @@ local function Stable(item)
     return tostring(item.kind) .. ":" .. tostring(item.time)
 end
 local function LineKey(line)
-    return "tl:" .. Stable(line.item) .. (line.note and (":note:" .. tostring(line.note)) or "")
+    -- (an aside in a run: the run's, and the saved thing it reads)
+    local aside = line.aside and line.aside ~= line.item and (":aside:" .. Stable(line.aside.of)) or ""
+    return "tl:" .. Stable(line.item) .. (line.note and (":note:" .. tostring(line.note)) or "") .. aside
+end
+
+-- An aside's spec (Core/Timeline.lua's asides: a free card naming them),
+-- where a press on its line does something.
+local function AsideOpens(line)
+    local aside = line.aside
+    local spec = aside and ns.Timeline.Aside(aside.aside)
+    if spec and spec.press and spec.opens and spec.opens(aside.of) then return spec end
 end
 
 -- The episode a line answers for (its own, or the one it hangs under), if a
@@ -349,6 +362,12 @@ local function BuildTimeline(f, p)
             elseif line.note then
                 -- (its click: the note's sheet, NotePad.lua's scope)
                 item.press = function() Run(item.frame, "OnMouseUp", "LeftButton") end
+            elseif line.aside then
+                -- (its click where it has one: a free card's, Your Diary at
+                -- its page; else only its tooltip, and never a fold)
+                item.press = function()
+                    if AsideOpens(line) then Run(item.frame, "OnMouseUp", "LeftButton") end
+                end
             elseif Folds(line) then
                 local head = "tl:" .. Stable(Folds(line))
                 item.press = function()
@@ -671,6 +690,17 @@ local function Whole()
     return true
 end
 
+-- Y on a note's line: its menu on the pad's slip (Pad.Menu), the generator
+-- its right click gives the mouse (Profile.lua's J.NoteMenu).
+local function NoteMenu()
+    local f = scope.focus
+    local at = f and f:Current()
+    local note = at and at.kind == "line" and at.line and at.line.note
+    if not (note and Reading() and at.frame and J.NoteMenu) then return false end
+    Pad.Menu.Open(at.frame, J.NoteMenu(note))
+    return true
+end
+
 -- B, one step out.
 function scope.back()
     local f = scope.focus
@@ -732,6 +762,7 @@ scope.keys = {
     PADDUP = Direction("PADDUP"), PADDDOWN = Direction("PADDDOWN"),
     PADDLEFT = Direction("PADDLEFT"), PADDRIGHT = Direction("PADDRIGHT"),
     PAD3 = Whole,
+    PAD4 = NoteMenu,
 }
 
 function scope.legend()
@@ -769,6 +800,10 @@ function scope.legend()
             if J.CanOpenMatch(line.match) then out[1] = PROMPT.match end
         elseif line.note then
             out[1] = PROMPT.note
+            out[2] = PROMPT.noteMenu
+        elseif line.aside then
+            local spec = AsideOpens(line)
+            if spec and spec.prompt then out[1] = { "PAD1", spec.prompt, main = true } end
         elseif Folds(line) then
             out[1] = Open(Folds(line)) and PROMPT.fold or PROMPT.unfold
         end

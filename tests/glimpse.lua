@@ -212,6 +212,20 @@ Check(fname:find("^Pencilled in until %d+ %a+"), "the foot strip's name: " .. fn
 Eq(fwords, "Strangers are forgotten after 30 days. Once in your diary, all of this is kept for good.",
     "the foot strip's words")
 Eq(flink, "Add Numa to your diary", "the foot strip's link")
+-- Someone an import keeps (Glimpse.Of's `kept`, no `until`): kept, not
+-- pencilled in until a day; no short form; the kept words; the same link.
+local kg = {}
+for k, v in pairs(g) do kg[k] = v end
+kg.kept, kg["until"] = true, nil
+local kname, kshort, kwords, klink = PT.GlimpseFoot(kg, "Numa", "30 days", now)
+Eq(kname, GW.kept, "a kept person's foot strip name")
+Eq(kshort, nil, "a kept person's foot strip has a short form")
+Eq(kwords, GW.keptWords, "a kept person's foot strip words")
+Eq(klink, flink, "a kept person's foot strip link")
+-- Without `kept`, as before.
+local again = { PT.GlimpseFoot(g, "Numa", "30 days", now) }
+Eq(again[1], fname, "the foot strip's name changed without kept")
+Eq(again[3], fwords, "the foot strip's words changed without kept")
 Eq(Joined(PT.GlimpseTip("Numa Pompilius")), "Numa Pompilius|" .. GW.notYet .. "|" .. GW.click, "the strip's tooltip")
 
 --------------------------------------------------------------------------
@@ -320,6 +334,22 @@ Check(glimpse.hinge.hover:IsShown() and Joined(glimpse.hinge.hover.tip()) == "Gr
 -- Nothing on it is a link but the strip's: the print and the notes open
 -- nothing.
 Check(not glimpse.print.clip:IsMouseClickEnabled(), "the print takes the mouse")
+
+--------------------------------------------------------------------------
+Section("the page, for someone an import keeps")
+
+-- Core/Glimpse.lua asks the import store (ns.Import.KeepsPerson) as it
+-- reads; stubbed here for Numa alone, then put back.
+Check(ns.Import and ns.Import.KeepsPerson, "setup: the import store")
+local keeps = ns.Import.KeepsPerson
+ns.Import.KeepsPerson = function(guid) return guid == N or keeps(guid) end
+Eq(G.Until(N), nil, "Glimpse.Until for someone an import keeps")
+Check(G.Of(N, now).kept, "Glimpse.Of does not say kept")
+ns.UI.RefreshJournal()
+Eq(glimpse.strip.note.name, GW.kept, "the foot strip of someone kept does not say kept")
+ns.Import.KeepsPerson = keeps
+ns.UI.RefreshJournal()
+Check(glimpse.strip.note.name:find("^Pencilled in until "), "the foot strip not pencilled again once not kept")
 
 --------------------------------------------------------------------------
 Section("the leaf and its life")

@@ -24,9 +24,9 @@ local addonName, ns = ...
 -- the per-character file. They move apart: a file can be converted at one
 -- login while a diary that is not loaded waits for its next. Bump one with a
 -- step in its list below.
-local SCHEMA_VERSION = 6     -- a diary
+local SCHEMA_VERSION = 9     -- a diary
 local ACCOUNT_SCHEMA = 2     -- SocialDiaryDB, apart from the shared diary
-local CHARACTER_SCHEMA = 2   -- SocialDiaryCharDB, apart from its own diary
+local CHARACTER_SCHEMA = 3   -- SocialDiaryCharDB, apart from its own diary
 
 -- One diary: everything recorded about other players, and the roads of the
 -- characters who write into it. Each record notes which of the user's
@@ -60,6 +60,12 @@ local DIARY = {
     -- (Core/Journey.lua).
     journey = {},
     journeyRaw = {},    -- JRN-18: raw breadcrumbs, a ring buffer, only with debug on
+    -- [source] = what another addon's save brought in ("rt60": Road to
+    -- Sixty), its runs and the people it keeps; Core/Import/Store.lua has
+    -- the shape. New with that import and additive: an older diary gets it empty from
+    -- here, no step. What an import adds elsewhere (sessions, visits, route
+    -- records) carries `imported`, a field no older record has.
+    imports = {},
 
     -- Bookkeeping that is about the addon rather than about other players.
     meta = {
@@ -182,6 +188,11 @@ local CHARACTER_SETTINGS = {
     -- for this many of the newest matches; older ones roll up to their
     -- header and the diary's people (Core/Matches.lua, Jan 9 Nov 2026).
     battlegroundBoards = 100,
+    -- Every toast at once, the reunions' and the features' kinds of card
+    -- (Core/Reunions.lua, UI/Windows/Reunion/Queue.lua): off, none shows,
+    -- whatever the switches under it say. New: an older file has no value
+    -- and is given this one, so it reads as on (no step needed).
+    showToasts = true,
     toasts = true,      -- REU-1
     nearbyToasts = true,  -- REU-5
     toastCooldownMinutes = 10,  -- at most one toast per person this often
@@ -205,6 +216,10 @@ local CHARACTER_SETTINGS = {
     parcelOpened = false,
     detectSightings = true,  -- SIG-1: passive detection in the open world
     autoAdd = false,    -- "Auto-Add Players": the one exception to DIA-1, off until the user asks (Core/AutoAdd.lua)
+    -- autoAddRules (the master switch's rules) and autoAddNextId (the next
+    -- rule's id) are deliberately not here: the defaults would bring a
+    -- deleted preset back. AutoAdd.Seed fills both once, when the list is
+    -- nil; an older character gets them from STEPS.character[3].
     keepRoute = true,   -- JRN-17: Your Diary keeps the character's own route
     peopleSort = "lastMet",  -- the People list's sort, a preference (People.SORTS)
 
@@ -271,6 +286,74 @@ STEPS.diary[6] = function(t)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
+-- 7 (19 Nov 2026): "Someone you met" folds into the free card
+-- (.claude/features/note-card.md): each inserted `met` card on a route
+-- becomes a `noteCard` with the meeting's icon, its line the card's text and
+-- its one person (name as written, the diary entry it was picked from) the
+-- card's people. A choice on the page made of one (j.chosen, Recap.Key's
+-- "met:<t>:") follows it under the new kind.
+STEPS.diary[7] = function(t)
+    if type(t.journey) ~= "table" then return end
+    for _, j in pairs(t.journey) do
+        if type(j) == "table" then
+            for _, rec in ipairs(type(j.custom) == "table" and j.custom or {}) do
+                if type(rec) == "table" and rec.kind == "met" then
+                    -- caption: a met card always told the caption; a new card
+                    -- starts with it off, an old one keeps what it did.
+                    rec.kind, rec.icon, rec.caption = "noteCard", "meeting", true
+                    if type(rec.what) == "string" and rec.what ~= "" then rec.text = rec.what end
+                    if type(rec.who) == "string" and rec.who ~= "" then
+                        rec.people = { { name = rec.who, guid = type(rec.whoGuid) == "string" and rec.whoGuid or nil } }
+                    end
+                    rec.who, rec.whoGuid, rec.what = nil, nil, nil
+                end
+            end
+            if type(j.chosen) == "table" then
+                local moved = {}
+                for key, value in pairs(j.chosen) do
+                    if type(key) == "string" and key:find("^met:") then moved[key] = value end
+                end
+                for key, value in pairs(moved) do
+                    j.chosen[key] = nil
+                    j.chosen["noteCard:" .. key:sub(5)] = value
+                end
+            end
+        end
+    end
+end
+
+-- 8 (19 Nov 2026): Auto-Add's rules give the people they add a tag
+-- (.claude/features/auto-add-rules-plan.md). The people the two fixed rules
+-- added before get theirs: "group" for auto_group, "seen" for auto_seen, in
+-- the login language, cleaned as any tag is (Diary.Edit.AddTag: never past
+-- the most tags an entry has, never twice). No rule id: they predate rules.
+STEPS.diary[8] = function(t)
+    if type(t.diary) ~= "table" then return end
+    local TAGS = { auto_group = ns.L["group##autotag"], auto_seen = ns.L["seen##autotag"] }
+    for _, entry in pairs(t.diary) do
+        local c = type(entry) == "table" and entry.addedContext
+        local tag = type(c) == "table" and TAGS[c.source]
+        if tag then
+            if type(entry.tags) ~= "table" then entry.tags = {} end
+            ns.Diary.Edit.AddTag(entry, tag)
+        end
+    end
+end
+
+-- 9 (28 Nov 2026): a run keeps the player's own notes on its map,
+-- `visit.custom`, a list (Core/RunNotes.lua, .claude/features/dungeon-notes.md).
+-- New and additive: no saved field moves. The step makes the shape one the
+-- readers can rely on: a visit's `custom` is a list or absent, anything else
+-- under that key (nothing ever wrote one) is dropped, and an empty list goes.
+STEPS.diary[9] = function(t)
+    if type(t.instances) ~= "table" then return end
+    for _, visit in pairs(t.instances) do
+        if type(visit) == "table" and visit.custom ~= nil then
+            if type(visit.custom) ~= "table" or next(visit.custom) == nil then visit.custom = nil end
+        end
+    end
+end
+
 -- Account 2 (2 Nov 2026): the tour replaces the front matter's introduction. A
 -- reader who has read the front matter has seen what the tour shows, so it
 -- is not offered to them again. frontRead and introDone stay as stored.
@@ -286,6 +369,16 @@ STEPS.character[2] = function(t)
     if type(t.settings) == "table" then t.settings.sessionGapMinutes = nil end
 end
 
+-- 3 (19 Nov 2026): Auto-Add's two fixed rules become a list the player
+-- edits (Core/AutoAdd.lua), seeded once from the old switch: with it on,
+-- "Group mates" and "Familiar faces" go on as before (now with their tags),
+-- "Dungeon & raid companions" stays off; with it off, all three are off.
+STEPS.character[3] = function(t)
+    if type(t.settings) ~= "table" then t.settings = {} end
+    local on = t.settings.autoAdd == true
+    ns.AutoAdd.SeedInto(t.settings, on and { group = true, seen = true } or nil)
+end
+
 -- Oldest first, bumping `schema` after each step, so a table that skipped
 -- versions still walks every one. A table with no number is new, and so
 -- current already.
@@ -298,6 +391,7 @@ local function Migrate(t, current, steps)
 end
 
 ns._test.Migrate = Migrate
+ns._test.SchemaVersion = SCHEMA_VERSION
 ns._test.DiarySteps = STEPS.diary
 ns._test.CharacterSteps = STEPS.character
 ns._test.AccountSteps = STEPS.account
@@ -370,6 +464,9 @@ function ns.InitDB()
     ns.db = View()
     -- A packed stranger is unpacked when their GUID is asked for (Core/Strangers.lua).
     ns.Strangers.Attach()
+    -- A new character's Auto-Add rules, after the defaults (never one of
+    -- them: Core/AutoAdd.lua).
+    ns.AutoAdd.Seed()
     ns.dbRestored = restored
     ns.Touch()
     return ns.db
@@ -421,6 +518,23 @@ function ns.IsAccountSetting(key)
     return ACCOUNT_SETTINGS[key] ~= nil
 end
 
+-- A per-character default a registry brings for a key of its own: a
+-- feature's kind of toast card has its switch (Toast.RegisterKind,
+-- UI/Windows/Reunion/Queue.lua), and core must not name the feature in
+-- CHARACTER_SETTINGS to give it one. It goes into that table all the
+-- same, so the table stays the one list of which file a key lives in
+-- (.claude/rules/settings.md) and SettingDefault knows it. Registered as
+-- the files load, before InitDB, it is filled in with the rest; registered
+-- later (a test), it is filled in now where the character has no value.
+-- A key the diary already has a default for keeps it.
+function ns.RegisterSettingDefault(key, value)
+    if type(key) ~= "string" or value == nil then return end
+    if ACCOUNT_SETTINGS[key] ~= nil or CHARACTER_SETTINGS[key] ~= nil then return end
+    CHARACTER_SETTINGS[key] = value
+    local settings = character and character.settings
+    if type(settings) == "table" and settings[key] == nil then settings[key] = value end
+end
+
 -- A setting that must be a positive number to mean anything (a window, a
 -- gap), read with its default standing in for anything else: a hand-edited
 -- SavedVariables file or an old build's value must not turn into "keep
@@ -448,6 +562,9 @@ end
 -- characters. The table is emptied in place rather than replaced, since it
 -- is the object the client writes back at logout.
 function ns.WipeData()
+    -- An import under way is called off first: its rollback would write
+    -- earlier imports back into the fresh diary (ns.ForgetEverywhere says so too).
+    if ns.RT60 and ns.RT60.Running and ns.RT60.Running() then ns.RT60.Cancel() end
     for key in pairs(diary) do diary[key] = nil end
     ApplyDefaults(diary, DIARY)
     ns.Strangers.Attach()

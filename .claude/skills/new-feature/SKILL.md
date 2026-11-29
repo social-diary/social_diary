@@ -30,16 +30,19 @@ goes back into this file and `folder.md`, edited in place.
 ## Standing rules
 
 - Read `AGENTS.md` and `.impeccable.md` first.
-- **Who does what.**
-  - The main session does feasibility, the probe, `Kind.lua`, `Data.lua`,
-    `Capture.lua`, `Dev.lua`, the capture tests, verification, the
-    changelog and the in-client rounds.
-  - UI design and the UI build go to a subagent that loads `plates` and
-    `frontend-design` (AGENTS.md).
-  - Words a player reads go to a subagent that loads `copywriter`. The only
-    exception is words the user locked: these go in exactly as given.
-  - The changelog is written by the main session, per
-    `.claude/rules/changelog.md`.
+- **Who does what.** The roles are in `.claude/agents/`, their shared
+  rules in `.claude/rules/team.md` (AGENTS.md, "Teams").
+  - The lead (main session) does feasibility, the scope, the probe and the
+    **design**: the Record, the interfaces, the ownership map. Then
+    integration (TOC, `tests/run.lua`, the locale extract), verification,
+    the changelog (`.claude/rules/changelog.md`) and the in-client rounds.
+  - From phase 5 on, the work runs as a team: `capture-engineer` (the
+    feature's bones), `data-engineer` (only if saved shapes change),
+    `test-engineer`, `ui-engineer`, `content-engineer`, then a `reviewer`.
+    On a small feature the lead may do the capture side itself; the UI and
+    the words still go to their roles, and the tests still come from
+    someone who didn't write the code.
+  - Words the user locked go in exactly as given, whoever places them.
 - **Ask in player terms.** "Should it show on the person's timeline?", not
   "register a row kind?". The user decides what a player sees. You decide
   the code, and report it.
@@ -59,7 +62,7 @@ goes back into this file and `folder.md`, edited in place.
 
 Each feature has one working file, `.claude/features/<name>.md` (local,
 untracked: `.claude/*` is gitignored). Every phase appends its output to it.
-It is the hand-off to every subagent, and the way back in after a context
+It is the hand-off to every teammate, and the way back in after a context
 reset. Start it in phase 1:
 
 ```markdown
@@ -70,6 +73,8 @@ Started <date>. Status: <phase>.
 ## Scope            the surface sheet, weight, locked words
 ## Probe            what the client really sends (facts, dated)
 ## Record           the data contract: what Kind.lua stores, field by field
+## Design           registries, SD_* messages, core hooks, migration (yes/no)
+## Ownership        task → role → files; the lead's shared files stay the lead's
 ## UI proposal      link to .claude/ui-proposal/<name>.md, decisions
 ## Build            files made, TOC lines and why, tests
 ## In the client    rounds: date, what was asked, what came back
@@ -81,17 +86,25 @@ Started <date>. Status: <phase>.
 | # | Phase | Who | Gate |
 |---|---|---|---|
 | 1 | Describe | user | the moment in a sentence |
-| 2 | Feasibility | main (+ Explore) | signal table, neighbours, nearest example |
+| 2 | Feasibility | lead (+ Explore) | signal table, neighbours, nearest example |
 | 3 | Scope | **user** | surface sheet signed |
-| 4 | Probe | main + user | every signal relied on is confirmed; loop to 3 if the scope moves |
-| 4b | Core hook (only if needed) | main | hook in, its break-it test fails and passes |
-| 5 | Scaffold ∥ UI proposal | main ∥ subagent | capture side green ∥ proposal written |
+| 4 | Probe and design | lead + user | every signal relied on is confirmed; Record, Design and Ownership written; loop to 3 if the scope moves |
+| 4b | Core hook (only if needed) | lead, or `capture-engineer` + `test-engineer` | hook in, its break-it test fails and passes |
+| 5 | Scaffold ∥ tests ∥ UI proposal | `capture-engineer` (+ `data-engineer`) ∥ `test-engineer` ∥ `ui-engineer` | capture side green ∥ tests written from the design ∥ proposal written |
 | 6 | Sign-off | **user** | proposal signed |
-| 7 | Copy | subagent | words in place |
-| 8 | UI build | subagent | UI tests green, render checked |
-| 9 | Verification | main | every check below passes |
-| 10 | Wrap-up and in-client rounds | main + user | checklist answered |
-| 11 | Fold back | main, **user** approves | skill updated |
+| 7–8 | Copy ∥ UI build | `content-engineer` ∥ `ui-engineer`, talking to each other | words in place; UI tests green, render checked |
+| 9 | Integration, review, verification | lead, `reviewer` | every check below passes; reviewer's must-fixes fixed by the files' owners |
+| 10 | Wrap-up and in-client rounds | lead + user | checklist answered |
+| 11 | Fold back | lead, **user** approves | skill updated |
+
+**Only the lead runs tests**, one combined pass at a time: teammates send
+test requests and keep working, the lead batches them and sends each its
+results. The suite is too expensive for parallel runs.
+
+**The team's task list** mirrors this table from phase 5. Each task names
+its role and files; dependencies: the UI build is blocked by the sign-off,
+the review by every build task. The test engineer's tasks start with the
+scaffold and may fail until the code they test lands.
 
 ### 1. Describe
 
@@ -211,15 +224,34 @@ client.
   only code already on disk, so finish every edit before asking.
 - **Give the user numbered steps:** where to stand, what to do, what to
   type, when to reload.
+- **Doubt the probe before the client.** A "0" can be the probe's own bug:
+  global strings come colour-wrapped (`ITEM_CREATED_BY` is
+  `|cff00ff00<Made by %s>|r`), and a pattern built from one has to be
+  stripped and escaped. Check a probe's pattern offline against the
+  global's real value before writing "0" down as a fact.
 
 Write the facts into the dossier, dated: ids, durations, payloads, what is
 secret when. Then ask: **does this change the scope?** If a signal is
 weaker or richer than assumed, go back to 3 with the difference stated in
 player terms.
 
-Close the phase by writing the **Record** section. This is the data
-contract the UI and the copy work from: each stored field, its type, and
-an example with invented names.
+**A client bug can split the feature into stages.** Add a "Plan" section
+to the dossier with Stage 1 (what ships now) and Stage 2 (what waits for
+the fix). Write the Stage 2 code now if the user wants it kept, behind one
+named gate in `Kind.lua` (Crafter detection's `INSPECT_EVERYONE`), with a
+test that the gate holds. Then the feature only needs the gate opened
+later; nothing is rebuilt.
+
+Close the phase by writing the design, which every teammate builds from:
+- **Record**: the data contract. Each stored field, its type, and an
+  example with invented names.
+- **Design**: which registries it plugs into, which `SD_*` messages it
+  fires or hears, any core hook (4b), and whether a saved shape changes (a
+  migration, and so the `data-engineer`).
+- **Ownership**: the tasks, each with its role and its files.
+
+Show the user the Design in player terms where it changes what they see;
+the rest is yours to decide and report.
 
 ### 4b. Core hook (only when the sheet needs one)
 
@@ -228,7 +260,11 @@ A core hook is needed when:
   `SD_*` message, a new spec field);
 - core would have to name the feature.
 
-Then, in the main session, before the folder:
+Before telling the user that something exists (a master switch, a
+registry, a message), find it in the code. Crafter detection's run said
+there was a master toast switch; there wasn't, and it became a hook.
+
+Then, before the folder (the lead, or a `capture-engineer` with the `test-engineer` writing the break-it test):
 - Prefer a **flag on the row kind** (`fight`, `witness`, `climb`) that core
   reads, or an **`SD_*` message** fired where the moment happens (the
   shared file fires, the feature listens). A registry field is the last
@@ -241,10 +277,13 @@ Then, in the main session, before the folder:
 
 Stop for the user to commit this before the feature itself.
 
-### 5. Scaffold ∥ UI proposal (in parallel)
+### 5. Scaffold ∥ tests ∥ UI proposal (in parallel)
 
-**5a. Main session: the feature's bones.** [folder.md](folder.md) has the
-details.
+**5a. `capture-engineer`: the feature's bones** (the lead on a small
+feature; the `data-engineer` alongside if a saved shape changes).
+[folder.md](folder.md) has the details. The test engineer writes
+`tests/<name>.lua` (5c) instead of the capture engineer; the lead adds the
+TOC lines and `run.lua` entries the others report.
 - `Kind.lua`, with the header listing the folder's files and what stays
   core. It registers the row kind, the list, the moment and the art.
 - `Data.lua`, if there are static tables.
@@ -258,28 +297,40 @@ details.
 - Words not yet written are placeholders marked `-- COPY:`, so phase 7
   finds them.
 
-The suite must be green, `tests/kinds.lua` included. A moment registered
+The lead's run must come back green, `tests/kinds.lua` included (teammates
+never run tests: they ask the lead and keep working; `.claude/rules/team.md`). A moment registered
 with no mark yet fails kinds.lua. If so, leave the moment's registration
 for phase 8 and say so.
 
-**5b. Subagent: the UI proposal.** Use the "UI proposal" brief below. It
+**5b. `ui-engineer`: the UI proposal.** Use the "UI proposal" brief below. It
 writes `.claude/ui-proposal/<name>.md` and `<name>-mockup.html`, the mockup
 copied from the plates skill's template: three variants, each at the sizes
 decided in scope, nothing more; the .md short (decisions and open
 questions). It writes no Lua.
+
+**5c. `test-engineer`: the tests, from the design.** Use the "Tests" brief
+below. It writes `tests/<name>.lua` (and later `tests/<name>_ui.lua`) from
+the Scope, Probe and Record, not from the code, while 5a is being built.
 
 ### 6. Sign-off
 
 Relay the proposal and the mockup's path. The user picks one of the three
 variants and its sizes and comments in the mockup itself, then pastes its **"Copy
 handover"** text back. Pass that text on unchanged to **the same
-subagent** (SendMessage to its id, so it keeps its context). Each
+`ui-engineer`** (SendMessage to its name, so it keeps its context). Each
 round's handover and decisions go into the dossier, then the user's
 sign-off.
 
+### 7–8. Copy ∥ UI build
+
+Both start at sign-off and run side by side. The content engineer and the
+UI engineer agree the string slots between themselves (what each string
+is, how long it can get), so the build lays out real words without
+waiting for the copy to finish.
+
 ### 7. Copy
 
-Subagent, "Copy" brief. It writes every string a player reads:
+`content-engineer`, "Copy" brief. It writes every string a player reads:
 - the row's line and the picker's reason;
 - tooltips;
 - caption words;
@@ -287,13 +338,14 @@ Subagent, "Copy" brief. It writes every string a player reads:
 - the margin note's words.
 
 They go into `Kind.lua` and `Text.lua`, replacing each `-- COPY:`
-placeholder. Locked words go in exactly as given. Copy comes before the UI
-build, so the build lays out real words.
+placeholder. Locked words go in exactly as given. The lead then runs the
+locale extract.
 
 ### 8. UI build
 
-Subagent, "UI build" brief. It writes `Text.lua`'s registrations,
-`Mark.lua`, `Slip.lua` / `Card.lua` and `tests/<name>_ui.lua`. It checks the
+`ui-engineer`, "UI build" brief. It writes `Text.lua`'s registrations,
+`Mark.lua`, `Slip.lua` / `Card.lua`; the test engineer writes
+`tests/<name>_ui.lua` from the signed proposal. The UI engineer checks the
 geometry with the plates' render (`.claude/skills/plates/tools/plates.sh`)
 and reports which pages it looked at.
 
@@ -323,7 +375,12 @@ The UI build's tests open the feature's testdata level with the pad on
 (see `tests/pad_plates.lua`). They check that its marks and cards are
 reached, and that the look is given back when the mouse takes over.
 
-### 9. Verification (main session, independently of the subagents)
+### 9. Integration, review, verification
+
+The lead adds the reported TOC lines and `run.lua` entries, runs
+`luajit Dev/Locale/extract.lua`, and the full suite. Then a `reviewer`
+(the "Review" brief) reads the whole diff; each must-fix goes back to the
+owner of its file. Then the lead checks, independently of everyone:
 
 - `luajit tests/run.lua` is green. `tests/kinds.lua` passes, which means:
   - every kind reads;
@@ -346,7 +403,8 @@ reached, and that the look is given back when the mouse takes over.
   Tester).
 - PRV-3: a feature that keeps a GUID on the route registers `forget` (and
   `prune` if the GUID should go once the buffer forgets them).
-- Read the subagents' diffs yourself. Don't take their reports on trust.
+- Read the teammates' diffs yourself. Don't take their reports (or the
+  reviewer's) on trust.
 
 ### 10. Wrap-up and in-client rounds
 
@@ -359,6 +417,10 @@ reached, and that the look is given back when the mouse takes over.
   Then the commands (`/sd testdata`, `/sd`, the page and level to open),
   then exactly which screenshots to take. Data is read from SavedVariables,
   not screenshots.
+- **Live steps come after `/sd testdata remove`.** While test data is
+  shown, `Journey.Kept()` is nil, so capture writes nothing. A trade or a
+  craft done then is simply lost; it looks like a bug but isn't. Put the
+  remove step in the checklist before the first live step.
 - **Each round:** fix what came back, leave dated notes in the code where a
   value changed because of a screenshot, and log the round in the dossier.
   Remove the probe module once it has done its job.
@@ -368,7 +430,8 @@ reached, and that the look is given back when the mouse takes over.
 Compare what happened with what this skill said:
 - a surface or signal kind phase 3 didn't list;
 - a hook, a pattern or a capture-order surprise;
-- a brief that left a subagent guessing;
+- a brief or role file that left a teammate guessing (fix the role file in
+  `.claude/agents/` if it holds for every feature);
 - a check that would have caught something earlier;
 - a step that turned out useless.
 
@@ -378,21 +441,39 @@ section. Show them to the user, and apply the approved ones to `SKILL.md` /
 If the feature became the best example of a pattern, update the example in
 [folder.md](folder.md).
 
-## Subagent briefs
+## Task briefs
 
-Each brief points the subagent at the dossier. The dossier is its context.
-It doesn't get the conversation. All briefs share these rules:
-- never commit;
-- don't touch `CHANGELOG.md`;
-- re-read before editing;
-- invented names only;
-- report the files changed, the tests run, and anything left open.
+Each task goes to a role in `.claude/agents/`. The role file already holds
+what every feature shares: the skills to load, the files it may touch, how
+it works, when it is done, and the hand-off (`.claude/rules/team.md`:
+never commit, the lead's shared files, re-read before editing, invented
+names, the report's shape). A brief adds only this feature's part, and
+points at the dossier, which is the teammate's context: it doesn't get the
+conversation.
 
-### UI proposal (phase 5b)
+### Scaffold (phase 5a, `capture-engineer`)
 
-> Load the skills `plates`, `frontend-design` and `controller-support`.
-> Read `AGENTS.md`, `.impeccable.md`, `.claude/rules/ui.md` and the dossier
-> `.claude/features/<name>.md` (scope, probe, record).
+> The dossier is `.claude/features/<name>.md` (Probe, Record, Design,
+> Ownership). Build `Features/<Name>/`: `Kind.lua`, `Data.lua` (if the
+> dossier has static tables), `Capture.lua`, `Dev.lua`. The nearest
+> example is `Features/<Example>/`. Capture loads <where, as decided>.
+> Core hooks: <none | the ones in Design>. Leave `-- COPY:` for every word
+> a player reads. Report the TOC lines (both blocks) and their comment.
+
+### Tests (phase 5c and 8, `test-engineer`)
+
+> The dossier is `.claude/features/<name>.md`. Write `tests/<name>.lua`
+> from Scope, Probe and Record: the moment end to end, then the edges
+> listed under Feasibility. <If a hook: its break-it test.> <If a
+> migration: the old-shaped table.> After sign-off, `tests/<name>_ui.lua`
+> from the signed proposal: the testdata level opens, the marks and cards
+> are there, and with the pad on (as `tests/pad_plates.lua`) they are
+> reached and nothing stays red when the mouse takes over.
+
+### UI proposal (phase 5b, `ui-engineer`)
+
+> Load `plates` too. The dossier is `.claude/features/<name>.md` (scope,
+> probe, record).
 >
 > Propose how <Name> shows on: <the sheet's surfaces>. The plate label
 > comes in <S/M/L/XL, as decided> and says <wording>. Locked words,
@@ -418,41 +499,36 @@ It doesn't get the conversation. All briefs share these rules:
 > Set the new mark against the existing ones (render them). Place the note
 > in the margin's order, and say what is dropped on a crowded plate.
 >
-> Write `.claude/ui-proposal/<name>.md` and `<name>-mockup.html`. Write no
-> Lua. If the template lacks something every proposal would need, say so;
+> If the template lacks something every proposal would need, say so;
 > don't fork it silently.
 
-### Copy (phase 7)
+### Copy (phase 7, `content-engineer`)
 
-> Load the skill `copywriter`. Read the dossier, `Features/<Name>/Kind.lua`
-> and `Text.lua`. Replace every `-- COPY:` placeholder with player-facing
-> words in the house voice, matching the register of the strings round the
-> same surface in other features. Words marked locked in the dossier go in
-> exactly as given. Edit only those strings and their comments. List every
-> string you wrote.
+> The dossier is `.claude/features/<name>.md`. Your files:
+> `Features/<Name>/Kind.lua` and `Text.lua`, their `-- COPY:` strings
+> only. Locked words, verbatim: <…>. The UI engineer is building the cards
+> alongside you: agree the slots with them.
 
-### UI build (phase 8)
+### UI build (phase 8, `ui-engineer`)
 
-> Load the skills `plates`, `frontend-design` and `controller-support`.
-> Read `.claude/rules/ui.md`,
-> the dossier (the signed proposal and its decisions) and
-> `.claude/skills/new-feature/folder.md`.
+> Load `plates` too. Read the dossier (the signed proposal and its
+> decisions) and `.claude/skills/new-feature/folder.md`.
 >
-> Build in `Features/<Name>/` only: `Text.lua`'s registrations, `Mark.lua`,
-> `Slip.lua` / `Card.lua`, and `tests/<name>_ui.lua` (add it to
-> `tests/run.lua`). Copy the structure of `Features/Hunts/` (cards on
-> `ns.UI.PaperStrip`; never override its `Layout`, `Smaller` or
-> `Nearest`; tooltips through `Style.TipList`).
+> Build in `Features/<Name>/` only: `Text.lua`'s registrations,
+> `Mark.lua`, `Slip.lua` / `Card.lua`. Copy the structure of
+> `Features/Hunts/`. The content engineer is writing the words alongside
+> you: agree the slots with them. The test engineer writes
+> `tests/<name>_ui.lua`; tell them what to check.
 >
-> Don't edit `Core/`, `UI/`, `Capture/`, `Kind.lua`'s data or
-> `Capture.lua`. If you need a hook, stop and say what and why.
+> The pad finds marks, prints and cards by itself (phase 8's note): add
+> the strip's `focus` hook only if the card's heading isn't `name`.
 >
-> The pad (Gamepad UI) finds marks, prints and cards by itself (phase 8's
-> note): add the strip's `focus` hook only if the card's heading isn't
-> `name`. Test with the pad on, as `tests/pad_plates.lua` does: the
-> feature's marks and cards are reached, and nothing stays red when the
-> mouse takes over.
->
-> Run `luajit tests/run.lua` and `.claude/skills/plates/tools/plates.sh`,
-> and look at the render of the testdata levels where the feature shows.
-> Report what you saw, and the in-client screenshots you'd want.
+> Look at the render of the testdata levels where the feature shows, and
+> report the pages you looked at and the in-client screenshots you'd want.
+
+### Review (phase 9, `reviewer`)
+
+> The dossier is `.claude/features/<name>.md`. Review the whole diff
+> against it and against phase 9's list above. The places a feature may
+> touch are listed at the top of this skill; anything else is a finding
+> unless the dossier's Design names it as a core hook.
