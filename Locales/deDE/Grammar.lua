@@ -153,6 +153,7 @@ local ENDINGS = {
     -- Each gender: the places one is in, then "an", then "auf".
     -- neuter: das
     ["gebirge"] = "n", ["land"] = "n", ["tal"] = "n", ["moor"] = "n", ["kloster"] = "n", ["verlies"] = "n",
+    ["becken"] = "n",   -- "im Arathibecken" (the battleground's name, 1 Dec 2026)
     ["kreuz"] = "n an", ["ufer"] = "n an", ["tor"] = "n an",
     ["plateau"] = "n auf", ["feld"] = "n auf",
     -- masculine: der

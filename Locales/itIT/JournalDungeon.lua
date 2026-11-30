@@ -286,4 +286,18 @@ ns.Locale.Add("itIT", {
     ["Click to fold it up again."] = "Clicca per ripiegarlo di nuovo.",
     ["Click to show all %d."] = "Clicca per mostrare tutti e %d.",
     ["%1$s +%2$d"] = "%1$s +%2$d",
+    -- Core/AutoAdd.lua (battlegrounds)
+    ["Battlegrounds##autoplace"] = "Battleground",
+    ["in the open world, dungeons and raids##autoplace"] = "nel mondo aperto, nei dungeon e nei raid",
+    ["in battlegrounds##autoplace"] = "nei battleground",
+    ["in the open world and battlegrounds##autoplace"] = "nel mondo aperto e nei battleground",
+    ["in dungeons and battlegrounds##autoplace"] = "nei dungeon e nei battleground",
+    ["in raids and battlegrounds##autoplace"] = "nei raid e nei battleground",
+    ["in the open world, dungeons and battlegrounds##autoplace"] = "nel mondo aperto, nei dungeon e nei battleground",
+    ["in the open world, raids and battlegrounds##autoplace"] = "nel mondo aperto, nei raid e nei battleground",
+    ["in dungeons, raids and battlegrounds##autoplace"] = "nei dungeon, nei raid e nei battleground",
+    -- UI/Journal/Hints.lua (Road to Sixty)
+    ["Earlier Pages"] = "Pagine precedenti",
+    ["Road to Sixty remembers the people you grouped with and the road you took before this diary began. Import its pages to fill in that time."] = "Road to Sixty ricorda le persone con cui hai fatto gruppo e la strada che hai percorso prima che iniziasse questo diario. Importa le sue pagine per riempire quel periodo.",
+    ["Go to Import"] = "Vai a Importa",
 })

@@ -130,6 +130,8 @@ ns.Locale.Add("plPL", {
     ["Turn the roll over"] = "Przełącz listę uczestników",
     ["Look along the line"] = "Przejrzyj trasę",
     ["Back to the line"] = "Wróć do trasy",
+    ["Look at the marks"] = "Obejrzyj znaki",
+    ["Back to the map"] = "Wróć do mapy",
     ["Bring it in"] = "Dodaj",
     ["Bring this place in"] = "Dodaj to miejsce",
     ["Back to the sheet"] = "Wróć do arkusza",

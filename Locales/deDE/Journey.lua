@@ -129,6 +129,8 @@ ns.Locale.Add("deDE", {
     ["Turn the roll over"] = "Liste umdrehen",
     ["Look along the line"] = "Die Linie entlang",
     ["Back to the line"] = "Zurück zur Zeile",
+    ["Look at the marks"] = "Markierungen ansehen",
+    ["Back to the map"] = "Zurück zur Karte",
     -- UI/Journey/Pad.lua
     ["Bring it in"] = "Aufnehmen",
     ["Bring this place in"] = "Diesen Ort aufnehmen",

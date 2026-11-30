@@ -134,7 +134,20 @@ G.PLACE = {
     through = "par %s", near = Near, at = "à %s",
     around = Around, round = Around,
 }
--- ZONES, DUNGEONS, SUBZONES stay empty: names come from the game client.
+-- ZONES, DUNGEONS stay empty: names come from the game client.
+-- SUBZONES holds only the battlegrounds' names as this translation writes
+-- them (Words.lua, "Arathi Basin" and its kin, which UI/Words/Timeline.lua
+-- passes through ns.ZoneIn with no map id): "Combattu ensemble dans le
+-- Bassin d’Arathi", not "à Bassin d’Arathi". A name the client supplies
+-- instead (m.mapName) misses this table and takes the plain "à".
+local function BG(article, name)
+    return { ["in"] = "dans " .. article .. name, at = "dans " .. article .. name }
+end
+G.SUBZONES = {
+    ["Bassin d’Arathi"] = BG("le ", "Bassin d’Arathi"),
+    ["Goulet des Chanteguerres"] = BG("le ", "Goulet des Chanteguerres"),
+    ["Vallée d’Alterac"] = BG("la ", "vallée d’Alterac"),
+}
 
 -- A creature's or item's name for more than one, and a killer's name in a
 -- sentence: the client's names carry their own article and gender, which

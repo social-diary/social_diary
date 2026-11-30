@@ -109,7 +109,25 @@ G.PLACE = {
     through = "por %s", near = "perto de %s", at = "em %s",
     around = "ao redor de %s", round = "ao redor de %s",
 }
--- ZONES, DUNGEONS, SUBZONES stay empty: names come from the game client.
+-- ZONES and DUNGEONS stay empty: names come from the game client.
+-- SUBZONES holds only the battlegrounds, by the names the voice file has
+-- from the ptBR client (checked with the user, 17 Nov 2026; the diary's own
+-- L["Arathi Basin"] and kin say the same): "Lutaram juntos na Bacia Arathi"
+-- (UI/Words/Timeline.lua's "Fought together %s##zone").
+local function Place(name, art)
+    local de = art == "a" and "da" or "do"
+    local em = art == "a" and "na" or "no"
+    return {
+        ["in"] = em .. " " .. name, at = em .. " " .. name, into = em .. " " .. name,
+        to = "para " .. art .. " " .. name, from = de .. " " .. name,
+        through = "pel" .. art .. " " .. name, near = "perto " .. de .. " " .. name,
+        around = "ao redor " .. de .. " " .. name, round = "ao redor " .. de .. " " .. name,
+    }
+end
+G.SUBZONES = G.SUBZONES or {}
+G.SUBZONES["Bacia Arathi"] = Place("Bacia Arathi", "a")
+G.SUBZONES["Ravina Brado Guerreiro"] = Place("Ravina Brado Guerreiro", "a")
+G.SUBZONES["Vale Alterac"] = Place("Vale Alterac", "o")
 
 -- A creature's or item's name for more than one, and a killer's name in a
 -- sentence: the client's names carry their own article and gender, which

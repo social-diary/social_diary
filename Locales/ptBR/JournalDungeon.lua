@@ -153,6 +153,9 @@ ns.Locale.Add("ptBR", {
     ["Old Scoreboards"] = "Placares antigos",
     ["In %d match, your oldest battleground scoreboards begin to lose their strangers. The people in your diary stay on them.|In %d matches, your oldest battleground scoreboards begin to lose their strangers. The people in your diary stay on them.##plural"] = "Faltando %d partida, seus placares de batalha mais antigos começam a perder os desconhecidos. As pessoas no seu diário continuam neles.|Faltando %d partidas, seus placares de batalha mais antigos começam a perder os desconhecidos. As pessoas no seu diário continuam neles.",
     ["Keep more"] = "Manter mais",
+    ["Earlier Pages"] = "Páginas anteriores",
+    ["Road to Sixty remembers the people you grouped with and the road you took before this diary began. Import its pages to fill in that time."] = "O Road to Sixty se lembra das pessoas com quem você fez grupo e da estrada que percorreu antes de este diário começar. Importe as páginas dele para preencher esse tempo.",
+    ["Go to Import"] = "Ir para Importar",
     -- UI/Journal/Nearby.lua
     ["Dealt with"] = "Interações",
     ["Seen before"] = "Visto antes",

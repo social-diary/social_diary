@@ -198,6 +198,60 @@ ns.Locale.Add("deDE", {
     ["Reporting a bug"] = "Einen Fehler melden",
     ["Feedback"] = "Rückmeldung",
 
+    -- UI/Settings/Sections/Import.lua (Road to Sixty keeps its English name)
+    ["%d line|%d lines##rt60 events##plural"] = "%d Zeile|%d Zeilen",
+    -- "Testa, Magierin, Stufe 12 (1204 Zeilen)": the class as the client gives it
+    ["%1$s, level %3$d %2$s (%4$s)##rt60 character"] = "%1$s, %2$s, Stufe %3$d (%4$s)",
+    ["%1$s (%2$s)##rt60 character"] = "%1$s (%2$s)",
+    ["All characters"] = "Alle Charaktere",
+    ["%1$s, %2$s, %3$s, %4$s and %5$s.##import counts"] = "%1$s, %2$s, %3$s, %4$s und %5$s.",
+    ["%d group|%d groups##plural"] = "%d Gruppe|%d Gruppen",
+    ["%d level|%d levels##plural"] = "%d Stufe|%d Stufen",
+    ["Road to Sixty"] = "Road to Sixty",
+    ["Imported from %1$s into %2$s on %3$s"] = "Am %3$s von %1$s in %2$s importiert",
+    ["Imported from %1$s on %2$s"] = "Am %2$s von %1$s importiert",
+    ["Reading Road to Sixty’s pages…"] = "Die Seiten von Road to Sixty werden gelesen …",
+    ["Turning them into the diary’s pages…"] = "Sie werden zu Seiten des Tagebuchs …",
+    ["Writing them in…"] = "Sie werden eingetragen …",
+    ["Every character at once needs the shared diary. Choose one character instead."] =
+        "Alle Charaktere auf einmal geht nur mit dem gemeinsamen Tagebuch. Wähle stattdessen einen Charakter.",
+    ["Another import is under way. Try again when it is done."] =
+        "Ein anderer Import läuft gerade. Versuch es noch einmal, wenn er fertig ist.",
+    ["Stopped. Nothing was imported."] = "Angehalten. Es wurde nichts importiert.",
+    ["Road to Sixty is not loaded, so nothing was imported."] = "Road to Sixty ist nicht geladen, darum wurde nichts importiert.",
+    ["Road to Sixty’s pages are too new to read, so nothing was imported. Try updating Social Diary."] =
+        "Die Seiten von Road to Sixty sind zu neu zum Lesen, darum wurde nichts importiert. Versuch, Social Diary zu aktualisieren.",
+    ["Something went wrong, and nothing was imported."] = "Etwas ist schiefgegangen, und es wurde nichts importiert.",
+    -- the counts end on their own full stop
+    ["Imported %s##import done"] = "Importiert: %s",
+    ["%d moment of your road did not fit and was left out.|%d moments of your road did not fit and were left out.##import capped##plural"] =
+        "Ein Moment deines Weges passte nicht mehr hinein und wurde weggelassen.|%d Momente deines Weges passten nicht mehr hinein und wurden weggelassen.",
+    ["Import every character Road to Sixty kept?\n\nEach one gets its own pages back: the people you grouped with, your groups and dungeons, deaths, duels, levels and the road you took. Only what Social Diary did not write itself comes in. Nobody is added to your diary."] =
+        "Jeden Charakter importieren, den Road to Sixty bewahrt hat?\n\nJeder bekommt seine eigenen Seiten zurück: die Leute, mit denen du in der Gruppe warst, deine Gruppen und Dungeons, Tode, Duelle, Stufen und den Weg, den du gegangen bist. Es kommt nur, was Social Diary nicht selbst geschrieben hat. Niemand wird ins Tagebuch eingetragen.",
+    ["Import %s again?\n\nWhat came in last time is taken out and read afresh from Road to Sixty, so nothing is counted twice."] =
+        "%s erneut importieren?\n\nWas beim letzten Mal kam, wird herausgenommen und neu aus Road to Sixty gelesen, so wird nichts doppelt gezählt.",
+    ["Import %s from Road to Sixty?\n\nThe people you grouped with, your groups and dungeons, deaths, duels, levels and the road you took come in. Only what Social Diary did not write itself is filled. Nobody is added to your diary."] =
+        "%s aus Road to Sixty importieren?\n\nDie Leute, mit denen du in der Gruppe warst, deine Gruppen und Dungeons, Tode, Duelle, Stufen und der Weg, den du gegangen bist, kommen herein. Nur was Social Diary nicht selbst geschrieben hat, wird gefüllt. Niemand wird ins Tagebuch eingetragen.",
+    ["Import"] = "Importieren",
+    ["Remove what was imported from %s?\n\nEverything it brought goes: the people it kept, the groups, dungeons, deaths, levels and road, with every card you changed or wrote on them. What Social Diary wrote itself stays, and so does your diary."] =
+        "Entfernen, was aus %s importiert wurde?\n\nAlles, was dabei kam, geht: die bewahrten Leute, die Gruppen, Dungeons, Tode, Stufen und der Weg, mit jeder Karte, die du daran geändert oder darauf geschrieben hast. Was Social Diary selbst geschrieben hat, bleibt, und dein Tagebuch auch.",
+    ["If you played with Road to Sixty before Social Diary, its pages can fill in that time: the people you grouped with, your groups and dungeons, deaths, duels, levels and the road you took. Nobody is added to your diary."] =
+        "Wenn du vor Social Diary mit Road to Sixty gespielt hast, können seine Seiten diese Zeit füllen: die Leute, mit denen du in der Gruppe warst, deine Gruppen und Dungeons, Tode, Duelle, Stufen und den Weg, den du gegangen bist. Niemand wird ins Tagebuch eingetragen.",
+    ["Road to Sixty is not loaded. Enable it in the AddOns list and reload to import from it."] =
+        "Road to Sixty ist nicht geladen. Aktiviere es in der AddOn-Liste und lade neu, um daraus zu importieren.",
+    -- the sentence left of the character chosen
+    ["Fill this character from"] = "Quelle für diesen Charakter",
+    ["Road to Sixty’s characters"] = "Charaktere in Road to Sixty",
+    ["Stop"] = "Anhalten",
+    ["Imported"] = "Importiert",
+    ["Remove..."] = "Entfernen …",
+    ["Waiting for the fight to end…"] = "Warten, bis der Kampf vorbei ist …",
+    ["%1$s %2$d%%##import progress"] = "%1$s %2$d %%",
+    ["An import is under way…"] = "Ein Import läuft …",
+    ["Road to Sixty has no characters to import yet."] = "Road to Sixty hat noch keine Charaktere zum Importieren.",
+    ["Import again..."] = "Erneut importieren …",
+    ["Import..."] = "Importieren …",
+
     -- UI/Settings/Sections/Integrations.lua
     ["Questie installed"] = "Questie installiert",
     ["Mobs get their real names and quest drops are checked against real drop rates. Social Diary only reads from it."] =

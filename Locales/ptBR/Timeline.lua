@@ -132,6 +132,8 @@ ns.Locale.Add("ptBR", {
     ["Arathi Basin"] = "Bacia Arathi",
     ["Alterac Valley"] = "Vale Alterac",
     ["A battleground"] = "Um campo de batalha",
+    ["Fought together %s##zone"] = "Lutaram juntos %s",
+    ["Fought together in a battleground"] = "Lutaram juntos em um campo de batalha",
     ["%s, on {your} side"] = "%s, ao lado de {você}",
     ["%s, against {you}"] = "%s, contra {você}",
     ["{your} %s match together"] = "%s partida {com você}",

@@ -286,4 +286,17 @@ ns.Locale.Add("itIT", {
     ["First seen"] = "Primo avvistamento",
     ["Added to the diary %s##zone"] = "Aggiunta al diario %s",
     ["Added to the diary"] = "Aggiunta al diario",
+    -- UI/Words/Person.lua (Road to Sixty import)
+    ["Kept from Road to Sixty"] = "Un ricordo da Road to Sixty",
+    ["Imported, so they are not forgotten. Add them to your diary to write about them."] = "Questa persona è stata importata, quindi non verrà dimenticata. Aggiungila al tuo diario per scriverne.",
+    ["From Road to Sixty"] = "Da Road to Sixty",
+    ["Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together##import glimpse##plural"] = "In gruppo una volta, %2$s insieme|In gruppo %1$d volte, %2$s insieme",
+    ["Grouped %d time|Grouped %d times##import glimpse##plural"] = "In gruppo una volta|In gruppo %d volte",
+    ["Met before this diary began"] = "Un incontro di prima che il diario iniziasse",
+    ["%d dungeon|%d dungeons##import glimpse##plural"] = "%d dungeon|%d dungeon",
+    ["%d raid|%d raids##import glimpse##plural"] = "%d raid|%d raid",
+    ["last grouped %s##import glimpse"] = "ultima volta in gruppo: %s",
+    -- UI/Words/Timeline.lua (battlegrounds)
+    ["Fought together %s##zone"] = "Hanno combattuto insieme %s",
+    ["Fought together in a battleground"] = "Hanno combattuto insieme in un battleground",
 })

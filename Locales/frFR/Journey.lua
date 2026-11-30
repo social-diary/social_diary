@@ -89,6 +89,8 @@ ns.Locale.Add("frFR", {
     -- UI/Journey/Match.lua
     ["%1$s  %2$s##roll"] = "%1$s  %2$s",
     -- UI/Journey/Pad.lua
+    ["Look at the marks"] = "Regarder les marques",
+    ["Back to the map"] = "Retour à la carte",
     ["Open"] = "Ouvrir",
     ["See the map"] = "Voir la carte",
     ["Go to their page"] = "Aller à sa page",

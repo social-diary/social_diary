@@ -150,6 +150,9 @@ ns.Locale.Add("zhCN", {
     ["Old Scoreboards"] = "旧的积分榜",
     ["In %d match, your oldest battleground scoreboards begin to lose their strangers. The people in your diary stay on them.|In %d matches, your oldest battleground scoreboards begin to lose their strangers. The people in your diary stay on them.##plural"] = "经过%d场对局后，你最早的战场计分板将开始逐渐遗忘那些陌生玩家，而日记中的人仍会保留在计分板上。",
     ["Keep more"] = "保留更多",
+    ["Earlier Pages"] = "更早的页面",
+    ["Road to Sixty remembers the people you grouped with and the road you took before this diary began. Import its pages to fill in that time."] = "Road to Sixty记得这本日记开始之前与你组过队的人，以及你走过的路线。导入它的页面，补上那段时光。",
+    ["Go to Import"] = "前往导入",
     -- UI/Journal/Nearby.lua
     ["Dealt with"] = "已处理",
     ["Seen before"] = "之前见过",

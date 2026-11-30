@@ -135,4 +135,14 @@ ns.Locale.Add("ptBR", {
     ["Pencilled in until %s"] = "Anotado a lápis até %s",
     ["Strangers are forgotten after %s. Once in your diary, all of this is kept for good."] = "Desconhecidos são esquecidos depois de %s. Uma vez no seu diário, tudo isso fica guardado para sempre.",
     ["Add %s to your diary"] = "Adicionar %s ao diário",
+    -- UI/Words/Person.lua
+    ["Kept from Road to Sixty"] = "Lembrança do Road to Sixty",
+    ["Imported, so they are not forgotten. Add them to your diary to write about them."] = "Veio de uma importação, então essa pessoa não será esquecida. Adicione-a ao diário para escrever sobre ela.",
+    ["From Road to Sixty"] = "Do Road to Sixty",
+    ["Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together##import glimpse##plural"] = "Fizeram grupo %1$d vez, %2$s juntos|Fizeram grupo %1$d vezes, %2$s juntos",
+    ["Grouped %d time|Grouped %d times##import glimpse##plural"] = "Fizeram grupo %d vez|Fizeram grupo %d vezes",
+    ["Met before this diary began"] = "Se conheceram antes de o diário começar",
+    ["%d dungeon|%d dungeons##import glimpse##plural"] = "%d masmorra|%d masmorras",
+    ["%d raid|%d raids##import glimpse##plural"] = "%d raide|%d raides",
+    ["last grouped %s##import glimpse"] = "último grupo em %s",
 })

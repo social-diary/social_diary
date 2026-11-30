@@ -61,6 +61,9 @@ ns.Locale.Add("plPL", {
     ["Old Scoreboards"] = "Stare tablice wyników",
     ["In %d match, your oldest battleground scoreboards begin to lose their strangers. The people in your diary stay on them.|In %d matches, your oldest battleground scoreboards begin to lose their strangers. The people in your diary stay on them.##plural"] = "Po %d bitwie najstarsze tablice wyników zaczną pomijać nieznajomych. Postacie z dziennika pozostaną na listach.|Po %d bitwach najstarsze tablice wyników zaczną pomijać nieznajomych. Postacie z dziennika pozostaną na listach.|Po %d bitwach najstarsze tablice wyników zaczną pomijać nieznajomych. Postacie z dziennika pozostaną na listach.",
     ["Keep more"] = "Zachowaj więcej",
+    ["Earlier Pages"] = "Wcześniejsze strony",
+    ["Road to Sixty remembers the people you grouped with and the road you took before this diary began. Import its pages to fill in that time."] = "Road to Sixty pamięta twoich towarzyszy z grup i twoją drogę sprzed założenia tego dziennika. Zaimportuj jego strony, aby uzupełnić ten czas.",
+    ["Go to Import"] = "Przejdź do importu",
     -- UI/Journal/Nearby.lua
     ["Dealt with"] = "Wspólne wydarzenia",
     ["Seen before"] = "Widziano wcześniej",

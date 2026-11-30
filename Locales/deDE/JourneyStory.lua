@@ -1,4 +1,5 @@
--- German (deDE): Your Diary, a match's story (UI/Journey/MatchStory.lua, UI/Journey/Text/MatchStory.lua).
+-- German (deDE): Your Diary, a match's story (UI/Journey/MatchStory.lua, UI/Journey/Text/MatchStory.lua),
+-- and an Arathi Basin told by place (UI/Journey/Text/Arathi.lua).
 -- Voice: .claude/skills/translate/voices/deDE.md
 local addonName, ns = ...
 if not ns.Locale.Is("deDE") then return end
@@ -104,4 +105,161 @@ ns.Locale.Add("deDE", {
     ["you fell %1$s, every time to %2$s"] = "du bist %1$s gefallen, jedes Mal durch %2$s",
     ["you fell %1$s, %2$s of them to %3$s|you fell %1$s, %2$s of them to %3$s##plural"] =
         "du bist %1$s gefallen, %2$smal davon durch %3$s|du bist %1$s gefallen, %2$smal davon durch %3$s",
+    -- UI/Journey/Text/Arathi.lua
+    -- The bases as the deDE client names them in the match (Ställe, Schmiede,
+    -- Sägewerk, Goldmine, Hof; verify in the client), each with its phrase:
+    -- "at" (an/bei/in + dative), the object (accusative), "to" (zu),
+    -- "from" (von), "near" (nahe + dative), and after "zwischen" (dative).
+    -- "it" (the base) would take the base's gender in German, so the lines
+    -- about "it" are said without a pronoun ("Um 11:47 von Kessa beansprucht").
+    ["Trollbane Hall"] = "Trollbanns Halle",
+    ["Defiler’s Den"] = "Unterschlupf der Entweihten",
+    ["Stables##arathi"] = "Ställe",
+    ["at the Stables"] = "bei den Ställen",
+    ["the Stables"] = "die Ställe",
+    ["to the Stables"] = "zu den Ställen",
+    ["from the Stables"] = "von den Ställen",
+    ["near the Stables"] = "nahe den Ställen",
+    ["the Stables##between"] = "den Ställen",
+    ["Blacksmith##arathi"] = "Schmiede",
+    ["at the Blacksmith"] = "an der Schmiede",
+    ["the Blacksmith"] = "die Schmiede",
+    ["to the Blacksmith"] = "zur Schmiede",
+    ["from the Blacksmith"] = "von der Schmiede",
+    ["near the Blacksmith"] = "nahe der Schmiede",
+    ["the Blacksmith##between"] = "der Schmiede",
+    ["Lumber Mill##arathi"] = "Sägewerk",
+    ["at the Lumber Mill"] = "am Sägewerk",
+    ["the Lumber Mill"] = "das Sägewerk",
+    ["to the Lumber Mill"] = "zum Sägewerk",
+    ["from the Lumber Mill"] = "vom Sägewerk",
+    ["near the Lumber Mill"] = "nahe dem Sägewerk",
+    ["the Lumber Mill##between"] = "dem Sägewerk",
+    ["Gold Mine##arathi"] = "Goldmine",
+    ["at the Gold Mine"] = "an der Goldmine",
+    ["the Gold Mine"] = "die Goldmine",
+    ["to the Gold Mine"] = "zur Goldmine",
+    ["from the Gold Mine"] = "von der Goldmine",
+    ["near the Gold Mine"] = "nahe der Goldmine",
+    ["the Gold Mine##between"] = "der Goldmine",
+    ["Farm##arathi"] = "Hof",
+    ["at the Farm"] = "am Hof",
+    ["the Farm"] = "den Hof",
+    ["to the Farm"] = "zum Hof",
+    ["from the Farm"] = "vom Hof",
+    ["near the Farm"] = "nahe dem Hof",
+    ["the Farm##between"] = "dem Hof",
+    ["at Trollbane Hall"] = "in Trollbanns Halle",
+    ["Trollbane Hall##object"] = "Trollbanns Halle",
+    ["to Trollbane Hall"] = "zu Trollbanns Halle",
+    ["from Trollbane Hall"] = "von Trollbanns Halle",
+    ["near Trollbane Hall"] = "nahe Trollbanns Halle",
+    ["Trollbane Hall##between"] = "Trollbanns Halle",
+    ["at the Defiler’s Den"] = "im Unterschlupf der Entweihten",
+    ["the Defiler’s Den"] = "den Unterschlupf der Entweihten",
+    ["to the Defiler’s Den"] = "zum Unterschlupf der Entweihten",
+    ["from the Defiler’s Den"] = "vom Unterschlupf der Entweihten",
+    ["near the Defiler’s Den"] = "nahe dem Unterschlupf der Entweihten",
+    ["the Defiler’s Den##between"] = "dem Unterschlupf der Entweihten",
+    -- the road ("der Weg", the diary's word): "auf dem Weg zum Hof"
+    ["on the road##arathi"] = "auf dem Weg",
+    ["on the road %s##arathi road"] = "auf dem Weg %s",
+    ["on the road between %1$s and %2$s##arathi road"] = "auf dem Weg zwischen %1$s und %2$s",
+    -- the head, after the map's name
+    ["%1$s, won in a minute|%1$s, won in %2$s minutes##plural"] = "%1$s, in einer Minute gewonnen|%1$s, in %2$s Minuten gewonnen",
+    ["%1$s, lost in a minute|%1$s, lost in %2$s minutes##plural"] = "%1$s, in einer Minute verloren|%1$s, in %2$s Minuten verloren",
+    ["%1$s, over in a minute|%1$s, over in %2$s minutes##plural"] = "%1$s, nach einer Minute vorbei|%1$s, nach %2$s Minuten vorbei",
+    -- the enemy's dead ("ein Toter": the generic masculine, the dead unknown)
+    ["%d Alliance dead|%d Alliance dead##plural"] = "%d Toter der Allianz|%d Tote der Allianz",
+    ["%d Alliance dead here|%d Alliance dead here##plural"] = "%d Toter der Allianz hier|%d Tote der Allianz hier",
+    ["%1$d Alliance dead here, %2$d by your blow|%1$d Alliance dead here, %2$d by your blow##plural"] =
+        "%1$d Toter der Allianz hier, %2$d durch deine Hand|%1$d Tote der Allianz hier, %2$d durch deine Hand",
+    ["%d Horde dead|%d Horde dead##plural"] = "%d Toter der Horde|%d Tote der Horde",
+    ["%d Horde dead here|%d Horde dead here##plural"] = "%d Toter der Horde hier|%d Tote der Horde hier",
+    ["%1$d Horde dead here, %2$d by your blow|%1$d Horde dead here, %2$d by your blow##plural"] =
+        "%1$d Toter der Horde hier, %2$d durch deine Hand|%1$d Tote der Horde hier, %2$d durch deine Hand",
+    ["the game names no one"] = "das Spiel nennt niemanden",
+    ["while you were there"] = "während du dort warst",
+    ["There when we won"] = "Beim Sieg dabei",
+    ["You never killed them"] = "Nie von dir getötet",
+    ["Killed by one of theirs"] = "Von einem von ihnen getötet",
+    ["You killed one of theirs"] = "Du hast einen von ihnen getötet",
+    ["%1$s to %2$s##clocks"] = "%1$s bis %2$s",
+    ["%1$s %2$s##clock and zone"] = "%1$s %2$s",
+    -- the count arrives as a word ("vier"): "bei vier deiner Tode dabei"
+    ["there for one of your deaths|there for %s of your deaths##plural"] = "bei einem deiner Tode dabei|bei %s deiner Tode dabei",
+    ["all %1$s %2$s##zone"] = "alle %1$s %2$s",
+    ["%1$s %2$s##times at zone"] = "%1$s %2$s",
+    ["first seen %s##zone"] = "zuerst %s gesehen",
+    -- how a claim or an assault ended: no pronoun for the base
+    ["and we held it to the end##arathi did"] = "und bis zum Ende gehalten",
+    ["We held it to the end##arathi did"] = "Bis zum Ende gehalten",
+    ["and we held it for %s##arathi did"] = "und %s gehalten",
+    ["We held it for %d minute|We held it for %d minutes##arathi did##plural"] = "Eine Minute gehalten|%d Minuten gehalten",
+    ["and we held it briefly##arathi did"] = "und kurz gehalten",
+    ["We held it briefly##arathi did"] = "Kurz gehalten",
+    ["but they took it back##arathi did"] = "doch von ihnen zurückerobert",
+    ["They took it back##arathi did"] = "Von ihnen zurückerobert",
+    ["but they took it##arathi did"] = "doch an sie verloren",
+    ["They took it##arathi did"] = "An sie verloren",
+    ["but the match ended first##arathi did"] = "doch die Partie endete zuvor",
+    ["The match ended first##arathi did"] = "Die Partie endete zuvor",
+    -- the strips' hand: "Kessa hat dich am Hof getötet"
+    ["%1$s killed you %2$s##zone"] = "%1$s hat dich %2$s getötet",
+    ["and you killed them at %s"] = "und um %s von dir getötet",
+    -- the seconds, glued ("26 Sek."), after they killed you
+    ["%s after they killed you"] = "%s nach deinem Tod",
+    ["You died %1$s %2$s##zone"] = "Du bist %1$s %2$s gestorben",
+    -- your deaths in the whole match, as a word: "von insgesamt neunzehn"
+    ["out of %s in all|out of %s in all##fell##plural"] = "von insgesamt %s|von insgesamt %s",
+    ["and nowhere else##fell"] = "und nirgendwo sonst",
+    -- on foot from the graveyard back into the fight: "vorstoßen"
+    ["You pushed %1$s %2$s##arathi road"] = "Du bist %2$s %1$s vorgestoßen",
+    ["You pushed %1$s %2$s %3$s##arathi road"] = "Du bist %3$s %1$s %2$s vorgestoßen",
+    ["%s fight on the way|%s fights on the way##arathi road##plural"] = "%s Kampf unterwegs|%s Kämpfe unterwegs",
+    ["You fought hardest %s##zone"] = "Du hast %s am härtesten gekämpft",
+    ["and you were there when we won"] = "und du warst beim Sieg dabei",
+    -- the client's own verbs for a base: angreifen, verteidigen, beanspruchen
+    ["%1$s assaulted %2$s##base"] = "%1$s hat %2$s angegriffen",
+    ["%1$s defended %2$s##base"] = "%1$s hat %2$s verteidigt",
+    ["%1$s claimed %2$s##base"] = "%1$s hat %2$s beansprucht",
+    ["You assaulted %s##base"] = "Du hast %s angegriffen",
+    ["You defended %s##base"] = "Du hast %s verteidigt",
+    ["You claimed %s##base"] = "Du hast %s beansprucht",
+    -- the tooltips: the ledger
+    ["Died here once|Died here %d times##plural"] = "Hier einmal gestorben|Hier %d-mal gestorben",
+    ["%1$s, %2$s in all##fights and time"] = "%1$s, insgesamt %2$s",
+    ["%d fight|%d fights##plural"] = "%d Kampf|%d Kämpfe",
+    ["Your fights %s##zone"] = "Deine Kämpfe %s",
+    ["%d against you|%d against you##plural"] = "%d gegen dich|%d gegen dich",
+    ["You killed them at %1$s %2$s##zone"] = "Um %1$s %2$s von dir getötet",
+    -- the title is their name; the clocks a list ("um 2:07 und 7:10")
+    ["They had killed you at %s"] = "Hatte dich um %s getötet",
+    ["On the road between %1$s and %2$s##arathi road tip"] = "Auf dem Weg zwischen %1$s und %2$s",
+    ["You pushed out and back once|You pushed out and back %d times##arathi road##plural"] =
+        "Einmal hin und zurück vorgestoßen|%d-mal hin und zurück vorgestoßen",
+    ["You pushed this way once|You pushed this way %d times##arathi road##plural"] =
+        "Einmal hier entlang vorgestoßen|%d-mal hier entlang vorgestoßen",
+    ["Died on the way once|Died on the way %d times##arathi road##plural"] = "Unterwegs einmal gestorben|Unterwegs %d-mal gestorben",
+    ["from your hall, as near as the diary can tell##arathi road"] = "von deiner Halle aus, soweit das Tagebuch es sagen kann",
+    -- what a pennant saw: the base is the title, so no pronoun
+    ["%1$s claimed it at %2$s##arathi"] = "Um %2$s von %1$s beansprucht",
+    ["We claimed it at %s"] = "Um %s von uns beansprucht",
+    ["They claimed it at %s"] = "Um %s von ihnen beansprucht",
+    ["%1$s assaulted it at %2$s##arathi"] = "Um %2$s von %1$s angegriffen",
+    ["We assaulted it at %s"] = "Um %s von uns angegriffen",
+    ["They assaulted it at %s"] = "Um %s von ihnen angegriffen",
+    ["%1$s defended it at %2$s##arathi"] = "Um %2$s von %1$s verteidigt",
+    ["We defended it at %s"] = "Um %s von uns verteidigt",
+    ["They defended it at %s"] = "Um %s von ihnen verteidigt",
+    ["It became ours at %s"] = "Um %s an uns gefallen",
+    ["It fell to them at %s"] = "Um %s an sie gefallen",
+    ["You claimed it at %s"] = "Um %s von dir beansprucht",
+    ["You assaulted it at %s"] = "Um %s von dir angegriffen",
+    ["You defended it at %s"] = "Um %s von dir verteidigt",
+    -- "zweimal", "3-mal" (Format.Times)
+    ["Killed you %s"] = "Hat dich %s getötet",
+    ["There for %1$d of your %2$d deaths|There for %1$d of your %2$d deaths##plural"] =
+        "Bei einem deiner %2$d Tode dabei|Bei %1$d deiner %2$d Tode dabei",
+    ["They killed you again at %s"] = "Hat dich um %s erneut getötet",
 })

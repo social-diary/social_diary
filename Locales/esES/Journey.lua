@@ -114,6 +114,8 @@ ns.Locale.Add("esES", {
     ["Bring it in"] = "Incluirlo",
     ["Bring this place in"] = "Incluir este lugar",
     ["Back to the sheet"] = "Volver a la hoja",
+    ["Look at the marks"] = "Mirar las marcas",
+    ["Back to the map"] = "Volver al mapa",
     -- UI/Journey/Page.lua
     ["Your road is not being kept just now."] = "Ahora mismo no se guarda tu camino.",
     ["Keep it again"] = "Volver a guardarlo",
