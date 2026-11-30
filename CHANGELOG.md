@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+This Update brings Arathi Basin into _Your Diary_: every match gets its own hand-drawn map, placing the fights where you likely fought them. The people you meet in battlegrounds now show up in _Recently Nearby_, so you'll spot the same opponents coming back more easily.
+
+### Shiny new Things
+
+- Each Arathi Basin match gets its own hand-drawn map page
+  - It shows where you fought, fell, and took or held bases
+  - Margin strips pick out the moments you'd remember, like a nemesis
+- Opening the diary during a battleground shows that match's page directly
+- Names on a battleground's scoreboard can be clicked to open their page
+- Everyone on a battleground's scoreboard now shows up in _Recently nearby_
+- _Recently nearby_ now also works in dungeons and battlegrounds
+- _Auto-Add Rules_ can now count battleground groups
+  - Tick the new _Battlegrounds_ place in your existing rules
+
+### Changes
+
+- Battleground teammates now show as fought with, in the battleground itself
+  - This also updates people already in your diary
+
+### Fixes
+
+- The diary no longer names you as your own killer if you added yourself to your Diary (why though?)
+
 ## [5.0.1]
 
 This Update lets you import your Road to Sixty data into the diary, and Chinese, Japanese, Korean and Thai first letters no longer show as boxes.
