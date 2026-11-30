@@ -64,6 +64,7 @@ Story.KINDS = {
     { kind = "revenge", est = 0.3 },   -- you killed someone who had killed you
     { kind = "fell", est = 0.35 },     -- you died `fell` times or more at one base
     { kind = "person", est = 0.4 },    -- a diary person did something at a base
+    { kind = "road", est = 0.5 },      -- the road you kept riding, fighting on it
     { kind = "did", est = 0.6 },       -- your own claim, assault or defence
     { kind = "hardest", est = 0.8 },   -- where most of your kills were
 }
@@ -122,6 +123,69 @@ local function Place()
     return { fights = {}, deaths = {}, blows = {}, dead = 0, seen = {}, did = {} }
 end
 
+-- The roads between places (Jan, 30 Nov 2026: rezzing at the Den and
+-- riding to the Farm, over and over, went unplaced). A span on no place
+-- (`where` 0) lies on the road from the place before it to the place after
+-- it. Your own hall is a place since capture learns it (Matches.HALLS);
+-- before that, and where it went unread, the hall is worked out: a road
+-- span that begins within `after` s of one of your deaths, or that a death
+-- of yours cuts, and runs on `ride` s or more after it, is the ride from
+-- your hall (you came back to life there). `inferred` says so.
+Story.ROAD = { after = 45, ride = 25, rides = 3, busy = 2 }
+
+-- The road stretches of a match: a function from a time (the record's,
+-- after startedAt) to its stretch or nil, and the list of stretches, one
+-- an unordered pair of places { key, a, b, from, to (the first ride's
+-- direction), rides { { t, dur, from, to } }, inferred }; places are
+-- `where` codes, 0 unknown (before the first place, after the last).
+local function Stretches(match, deathsRaw)
+    local list = Matches.Wheres(match)
+    local hall = match.faction and Matches.HallCode(match.faction) or nil
+    local R = Story.ROAD
+    local spans = {}
+    for i, w in ipairs(list) do
+        if w.b == 0 then
+            local from = list[i - 1] and list[i - 1].b or 0
+            local to = list[i + 1] and list[i + 1].b or 0
+            local ts, te = w.t, list[i + 1] and list[i + 1].t or math.huge
+            -- (a death of yours just before it, or inside it: the rest of
+            -- it is the ride from your hall)
+            local cut
+            for _, dt in ipairs(deathsRaw) do
+                if (dt <= ts and ts - dt <= R.after) or (dt > ts and dt < te) then
+                    if not cut or dt > cut then cut = dt end
+                end
+            end
+            if hall and from ~= hall and cut and te - math.max(cut, ts) >= R.ride then
+                if cut > ts then spans[#spans + 1] = { ts = ts, te = cut + 1, from = from, to = to } end
+                spans[#spans + 1] = { ts = math.max(cut + 1, ts), te = te, from = hall, to = to, inferred = true }
+            else
+                spans[#spans + 1] = { ts = ts, te = te, from = from, to = to }
+            end
+        end
+    end
+    local byKey, out = {}, {}
+    for _, sp in ipairs(spans) do
+        local a, b = math.min(sp.from, sp.to), math.max(sp.from, sp.to)
+        local key = "road:" .. a .. ":" .. b
+        local st = byKey[key]
+        if not st then
+            st = Place()
+            st.key, st.a, st.b, st.from, st.to, st.rides, st.road = key, a, b, sp.from, sp.to, {}, true
+            byKey[key] = st
+            out[#out + 1] = st
+        end
+        st.rides[#st.rides + 1] = { t = sp.ts, dur = sp.te == math.huge and nil or sp.te - sp.ts, from = sp.from, to = sp.to }
+        st.inferred = st.inferred or sp.inferred
+        sp.stretch = st
+    end
+    return function(t)
+        for _, sp in ipairs(spans) do
+            if t >= sp.ts and t < sp.te then return sp.stretch end
+        end
+    end, out
+end
+
 -- The story of a match, or nil (Story.Has). opts.own is the user's name.
 function Story.Build(match, opts)
     Matches = Matches or ns.Matches
@@ -149,7 +213,25 @@ function Story.Build(match, opts)
         story.bases[b] = Place()
         story.bases[b].key = base.key
     end
-    local function Where(t) local b = At(t) return b > 0 and story.bases[b] or story.roads, b end
+    -- (the halls after the bases: their codes, Matches.HallCode)
+    for i, h in ipairs(Matches.HALLS) do
+        local b = #Matches.BASES + i
+        story.bases[b] = Place()
+        story.bases[b].key, story.bases[b].hall = h.key, true
+    end
+    local deathsRaw = {}
+    for _, at in ipairs(match.deaths or {}) do deathsRaw[#deathsRaw + 1] = Matches.Rel(match, at) end
+    local StretchAt
+    StretchAt, story.stretches = Stretches(match, deathsRaw)
+    -- A place's marks: a base or hall, else the road stretch you were on
+    -- (its `key` as the third return), else `roads` (nowhere known).
+    local function Where(t)
+        local b = At(t)
+        if b > 0 and story.bases[b] then return story.bases[b], b end
+        local st = StretchAt(t)
+        if st then return st, 0, st.key end
+        return story.roads, 0
+    end
 
     for _, c in ipairs(Matches.Combats(match)) do
         local p = Where(c.t)
@@ -166,17 +248,17 @@ function Story.Build(match, opts)
             local n = Name(ref)
             if n then against[#against + 1] = n end
         end
-        local p, b = Where(t)
+        local p, b, road = Where(t)
         local d = { t = t - t0, killer = killer, against = against,
-            n = math.max(#against, killer and 1 or 0), b = b }
+            n = math.max(#against, killer and 1 or 0), b = b, road = road }
         p.deaths[#p.deaths + 1] = d
         mine[#mine + 1] = d
     end
 
     local blows = {}
     for _, x in ipairs(Matches.Blows(match)) do
-        local p, b = Where(x.t)
-        local blow = { t = x.t - t0, who = Name(x.who), b = b }
+        local p, b, road = Where(x.t)
+        local blow = { t = x.t - t0, who = Name(x.who), b = b, road = road }
         p.blows[#p.blows + 1] = blow
         blows[#blows + 1] = blow
     end
@@ -357,7 +439,7 @@ function Story.Strips(story, match, mine, blows, did, acts, Name)
                 if d.t < x.t then lastKill, times = d, times + 1 end
             end
             if lastKill then
-                Add({ kind = "revenge", person = Who(x.who) or k, guid = Who(x.who), name = x.who, t = x.t, b = x.b,
+                Add({ kind = "revenge", person = Who(x.who) or k, guid = Who(x.who), name = x.who, t = x.t, b = x.b, road = x.road,
                     after = x.t - lastKill.t, soon = x.t - lastKill.t <= S.soon, times = times, death = lastKill })
             end
         end
@@ -373,6 +455,22 @@ function Story.Strips(story, match, mine, blows, did, acts, Name)
     end
     if fellB > 0 then
         Add({ kind = "fell", b = fellB, count = fellN, t = fellT, deaths = story.bases[fellB].deaths })
+    end
+
+    -- The road you kept riding (`rides` times or more) and fought or died
+    -- on (`busy` or more): the busiest such stretch.
+    local R = Story.ROAD
+    local road, roadN = nil, 0
+    for _, st in ipairs(story.stretches) do
+        local busy = #st.fights + #st.deaths
+        if st.a > 0 and st.b > 0 and st.a ~= st.b and #st.rides >= R.rides and busy >= R.busy and busy > roadN then
+            road, roadN = st, busy
+        end
+    end
+    if road then
+        Add({ kind = "road", b = 0, road = road.key, from = road.from, to = road.to, rides = #road.rides,
+            fights = #road.fights, deaths = road.deaths, inferred = road.inferred,
+            t = road.rides[#road.rides].t - story.t0 })
     end
 
     -- A diary person seen at a base in the lines (either side).

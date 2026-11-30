@@ -27,22 +27,92 @@ local Format = ns.UI.Format
 local Said, Times, Secs = Text.StorySaid, Text.StoryTimes, Text.StorySecs
 local Clock = Text.StoryClock
 
--- The bases, in Matches.BASES' order: the name (a label, a tooltip's
--- title), the place after "at" (a ##zone template's value), the object.
-local BASES = {
-    { name = L["Stables##arathi"], at = L["at the Stables"], the = L["the Stables"] },
-    { name = L["Blacksmith##arathi"], at = L["at the Blacksmith"], the = L["the Blacksmith"] },
-    { name = L["Lumber Mill##arathi"], at = L["at the Lumber Mill"], the = L["the Lumber Mill"] },
-    { name = L["Gold Mine##arathi"], at = L["at the Gold Mine"], the = L["the Gold Mine"] },
-    { name = L["Farm##arathi"], at = L["at the Farm"], the = L["the Farm"] },
-}
-local ROAD = L["on the road##arathi"]
 local HALLS = { L["Trollbane Hall"], L["Defiler’s Den"] }
 
+-- The places, in the story's order (ArathiStory: Matches.BASES, then the
+-- halls, Matches.HALLS, where a side comes back to life; the names as the
+-- map's labels have them): the name (a label, a tooltip's title), the
+-- place after "at" (a ##zone template's value), the object ("claimed the
+-- Farm"), and for the roads the place after "to", "from" and "near", and after
+-- "between … and" (`pair`: the same English as the object, its own key
+-- because many languages put a place in another case there). A phrase is
+-- a whole key, as `at` is, so a translation writes its own preposition
+-- and case ("zur Farm", "nahe der Farm", "к Ферме").
+local BASES = {
+    { name = L["Stables##arathi"], at = L["at the Stables"], the = L["the Stables"],
+      to = L["to the Stables"], from = L["from the Stables"],
+      near = L["near the Stables"], pair = L["the Stables##between"] },
+    { name = L["Blacksmith##arathi"], at = L["at the Blacksmith"], the = L["the Blacksmith"],
+      to = L["to the Blacksmith"], from = L["from the Blacksmith"],
+      near = L["near the Blacksmith"], pair = L["the Blacksmith##between"] },
+    { name = L["Lumber Mill##arathi"], at = L["at the Lumber Mill"], the = L["the Lumber Mill"],
+      to = L["to the Lumber Mill"], from = L["from the Lumber Mill"],
+      near = L["near the Lumber Mill"], pair = L["the Lumber Mill##between"] },
+    { name = L["Gold Mine##arathi"], at = L["at the Gold Mine"], the = L["the Gold Mine"],
+      to = L["to the Gold Mine"], from = L["from the Gold Mine"],
+      near = L["near the Gold Mine"], pair = L["the Gold Mine##between"] },
+    { name = L["Farm##arathi"], at = L["at the Farm"], the = L["the Farm"],
+      to = L["to the Farm"], from = L["from the Farm"],
+      near = L["near the Farm"], pair = L["the Farm##between"] },
+    -- The Alliance hall ("Trollbane Hall" has no article in English).
+    { name = HALLS[1], at = L["at Trollbane Hall"], the = L["Trollbane Hall##object"], hall = true,
+      to = L["to Trollbane Hall"], from = L["from Trollbane Hall"],
+      near = L["near Trollbane Hall"], pair = L["Trollbane Hall##between"] },
+    -- The Horde hall.
+    { name = HALLS[2], at = L["at the Defiler’s Den"], the = L["the Defiler’s Den"], hall = true,
+      to = L["to the Defiler’s Den"], from = L["from the Defiler’s Den"],
+      near = L["near the Defiler’s Den"], pair = L["the Defiler’s Den##between"] },
+}
+local ROAD = L["on the road##arathi"]
+
 function Text.ArathiBase(b) return BASES[b] and BASES[b].name end
--- "at the Blacksmith"; a road, "on the road".
+-- "at the Blacksmith", "at the Defiler’s Den"; a road, "on the road".
 function Text.ArathiAt(b) return BASES[b] and BASES[b].at or ROAD end
 function Text.ArathiHall(i) return HALLS[i] end
+
+-- The road stretches (ArathiStory's `stretches`, Jan 30 Nov 2026): where
+-- a moment on one was, in words.
+local function StretchOf(story, road)
+    if type(road) == "table" then return road end
+    for _, st in ipairs(story and story.stretches or {}) do if st.key == road then return st end end
+end
+
+local function The(code) return BASES[code] and BASES[code].the end
+-- A place's road phrase (`form` "to", "from", "near" or "pair"), or nil.
+local function Form(code, form) return BASES[code] and BASES[code][form] end
+
+-- "on the road to the Farm" (the ride holding story time `t`, where it
+-- went somewhere known), "near the Farm" (round it: left and came back),
+-- "on the road between the Defiler’s Den and the Farm" (no ride known),
+-- else "on the road".
+function Text.ArathiRoadAt(story, st, t)
+    if not st then return ROAD end
+    -- "10:21 near the Farm": out of a base and back to it
+    if st.a == st.b and Form(st.a, "near") then return Form(st.a, "near") end
+    local to
+    if t then
+        for _, r in ipairs(st.rides or {}) do
+            if r.t - (story.t0 or 0) <= t then to = r.to end
+        end
+    end
+    -- "on the road to the Farm": the way you were going ("to the Farm" a
+    -- place's own phrase)
+    if to and Form(to, "to") then return Fmt(L["on the road %s##arathi road"], Form(to, "to")) end
+    if Form(st.a, "pair") and Form(st.b, "pair") then
+        -- "on the road between the Defiler’s Den and the Farm": no ride known
+        return Fmt(L["on the road between %1$s and %2$s##arathi road"], Form(st.a, "pair"), Form(st.b, "pair"))
+    end
+    return ROAD
+end
+
+-- The place of a moment at base or hall `b`, else on road stretch `road`
+-- (a key or the stretch), at story time `t`.
+function Text.ArathiPlace(story, b, road, t)
+    if b and b > 0 then return Text.ArathiAt(b) end
+    local st = road and StretchOf(story, road)
+    if st then return Text.ArathiRoadAt(story, st, t) end
+    return ROAD
+end
 
 -- The head, one small line (Jan, 16 Nov: the heading is not important):
 -- "Arathi Basin, won in 27 minutes"; "lost in", or "over in" with no
@@ -89,10 +159,12 @@ local function Clocks(times)
     return Fmt(L["%1$s to %2$s##clocks"], Clock(times[1]), Clock(times[#times]))
 end
 
--- Every death of yours, bases and roads, in time order.
+-- Every death of yours, bases, halls, road stretches and roads, in time
+-- order.
 local function Mine(story)
     local out = {}
     for _, base in ipairs(story.bases or {}) do for _, d in ipairs(base.deaths) do out[#out + 1] = d end end
+    for _, st in ipairs(story.stretches or {}) do for _, d in ipairs(st.deaths) do out[#out + 1] = d end end
     for _, d in ipairs(story.roads and story.roads.deaths or {}) do out[#out + 1] = d end
     table.sort(out, function(a, b) return a.t < b.t end)
     return out
@@ -104,9 +176,10 @@ local function TimesOf(deaths)
     return out
 end
 
--- "10:21 at the Blacksmith": a moment and its place.
-local function ClockAt(t, b)
-    return Fmt(L["%1$s %2$s##clock and zone"], Clock(t), Text.ArathiAt(b))
+-- "10:21 at the Blacksmith", "10:21 on the road to the Farm": a moment
+-- and its place (`road` a stretch's key where it was on one).
+local function ClockAt(t, b, story, road)
+    return Fmt(L["%1$s %2$s##clock and zone"], Clock(t), Text.ArathiPlace(story, b, road, t))
 end
 Text.ArathiClockAt = ClockAt
 
@@ -138,6 +211,9 @@ end
 local function BlowOn(story, name)
     for b, base in ipairs(story.bases or {}) do
         for _, x in ipairs(base.blows) do if x.who == name then return x, b end end
+    end
+    for _, st in ipairs(story.stretches or {}) do
+        for _, x in ipairs(st.blows) do if x.who == name then return x, 0 end end
     end
     for _, x in ipairs(story.roads and story.roads.blows or {}) do if x.who == name then return x, 0 end end
 end
@@ -189,7 +265,8 @@ function Text.ArathiStrip(s, story)
     if k == "friend" or k == "nemesis" then
         if s.count == 1 then
             -- "Kessa killed you at the Farm" / "25:05"
-            w.head = Fmt(L["%1$s killed you %2$s##zone"], name, Text.ArathiAt(s.deaths[1].b))
+            local d = s.deaths[1]
+            w.head = Fmt(L["%1$s killed you %2$s##zone"], name, Text.ArathiPlace(story, d.b, d.road, d.t))
         else
             -- "Pell killed you four times"
             w.head = Fmt(L["%1$s killed you %2$s"], name, Times(s.count))
@@ -223,6 +300,30 @@ function Text.ArathiStrip(s, story)
         else
             -- every death of yours in the match was there
             w.graphite = L["and nowhere else##fell"]
+        end
+    elseif k == "road" then
+        -- On foot from the graveyard back into the fight: "push" is the
+        -- player's word, "ride" would say a mount (Jan, 30 Nov). From your
+        -- hall: "You pushed to the Farm four times" (two lines, "You pushed
+        -- to the Farm / four times"; "pushed back" would read as driven
+        -- off, and the hall is in the tooltip's title). Between two bases,
+        -- the first push's way: "You pushed from the Stables to the Farm
+        -- four times". Print: the death clocks; graphite: "three fights on
+        -- the way" (words, a plural by them).
+        local rides = Times(s.rides or 1)
+        local hallFrom = BASES[s.from] and BASES[s.from].hall
+        local hallTo = BASES[s.to] and BASES[s.to].hall
+        local base = (hallFrom and not hallTo and s.to) or (hallTo and not hallFrom and s.from) or nil
+        if base and Form(base, "to") then
+            w.head = Fmt(L["You pushed %1$s %2$s##arathi road"], Form(base, "to"), rides)
+        else
+            w.head = Fmt(L["You pushed %1$s %2$s %3$s##arathi road"], Form(s.from, "from") or "",
+                Form(s.to, "to") or "", rides)
+        end
+        w.print = Clocks(TimesOf(s.deaths))
+        if (s.fights or 0) > 0 then
+            w.graphite = ns.Plural(s.fights,
+                L["%s fight on the way|%s fights on the way##arathi road##plural"], Said(s.fights))
         end
     elseif k == "hardest" then
         -- "You fought hardest at the Blacksmith" / "19 Alliance dead" (the
@@ -297,9 +398,9 @@ end
 
 -- A death's cross: the killer (whole name) as the title; when and where;
 -- how many were against you; a diary person's line.
-function Text.ArathiCrossTip(d, b)
+function Text.ArathiCrossTip(d, b, story)
     local title = d.killer or Text.ARATHI.byTheirs
-    local lines = { ClockAt(d.t, b) }
+    local lines = { ClockAt(d.t, b, story, d.road) }
     if (d.n or 0) > 0 then lines[#lines + 1] = ns.Plural(d.n, L["%d against you|%d against you##plural"]) end
     return title, lines
 end
@@ -307,14 +408,65 @@ end
 -- A killing blow's skull: the victim; when and where; who had killed you
 -- before it.
 function Text.ArathiSkullTip(story, blow, b)
-    if not blow.who then return Text.ARATHI.blowTheirs, { ClockAt(blow.t, b) } end
-    local lines = { Fmt(L["You killed them at %1$s %2$s##zone"], Clock(blow.t), Text.ArathiAt(b)) }
+    if not blow.who then return Text.ARATHI.blowTheirs, { ClockAt(blow.t, b, story, blow.road) } end
+    local lines = { Fmt(L["You killed them at %1$s %2$s##zone"], Clock(blow.t),
+        Text.ArathiPlace(story, b, blow.road, blow.t)) }
     local before = {}
     for _, d in ipairs(Mine(story)) do
         if d.killer == blow.who and d.t < blow.t then before[#before + 1] = Clock(d.t) end
     end
     if #before > 0 then lines[#lines + 1] = Fmt(L["They had killed you at %s"], Format.List(before)) end
     return blow.who, lines
+end
+
+-- A road stretch's own stop (Jan, 30 Nov 2026): the road as its title;
+-- how often you pushed along it; your fights on it, their time and clocks; your
+-- deaths there; the enemy's dead.
+function Text.ArathiRoadTip(story, st)
+    local title
+    if st.a == st.b then
+        -- "Near the Farm": you left it and came back (the place's phrase,
+        -- its first letter up by the reader's language)
+        title = Text.Capital(Form(st.a, "near") or "")
+    else
+        -- "On the road between the Defiler’s Den and the Farm"
+        title = Fmt(L["On the road between %1$s and %2$s##arathi road tip"], Form(st.a, "pair") or "",
+            Form(st.b, "pair") or "")
+    end
+    local lines = {}
+    local n = #(st.rides or {})
+    if n > 0 then
+        if st.a == st.b then
+            -- "You pushed out and back 3 times"
+            lines[#lines + 1] = ns.Plural(n,
+                L["You pushed out and back once|You pushed out and back %d times##arathi road##plural"])
+        else
+            -- "You pushed this way 4 times" (either way)
+            lines[#lines + 1] = ns.Plural(n,
+                L["You pushed this way once|You pushed this way %d times##arathi road##plural"])
+        end
+    end
+    if #st.fights > 0 then
+        local secs, clocks = 0, {}
+        for _, f in ipairs(st.fights) do
+            secs = secs + (f.dur or 0)
+            clocks[#clocks + 1] = Clock(f.t)
+        end
+        lines[#lines + 1] = Fmt(L["%1$s, %2$s in all##fights and time"],
+            ns.Plural(#st.fights, L["%d fight|%d fights##plural"]), Format.Duration(secs))
+        lines[#lines + 1] = Format.List(clocks, { max = 6, shown = 5 })
+    end
+    if #st.deaths > 0 then
+        -- "Died on the way 2 times" (as a base's "Died here 6 times")
+        lines[#lines + 1] = ns.Plural(#st.deaths, L["Died on the way once|Died on the way %d times##arathi road##plural"])
+    end
+    if st.dead > 0 then lines[#lines + 1] = ns.Plural(st.dead, Dead(story).here) end
+    if st.inferred then
+        -- A quiet last line, lower case as "the game names no one": the
+        -- hall end was worked out from your deaths, not read.
+        lines[#lines + 1] = L["from your hall, as near as the diary can tell##arathi road"]
+    end
+    return title, lines
 end
 
 -- The tally: "19 Alliance dead here" / "the game names no one".
@@ -365,7 +517,7 @@ function Text.ArathiStripTip(s, story)
     local lines = {}
     if s.kind == "friend" or s.kind == "nemesis" then
         lines[1] = Fmt(L["Killed you %s"], Format.Times(s.count))
-        for _, d in ipairs(s.deaths or {}) do lines[#lines + 1] = ClockAt(d.t, d.b) end
+        for _, d in ipairs(s.deaths or {}) do lines[#lines + 1] = ClockAt(d.t, d.b, story, d.road) end
         local all = #(Mine(story))
         if (s.there or 0) > 0 then
             lines[#lines + 1] = ns.Plural(s.there,
@@ -374,7 +526,7 @@ function Text.ArathiStripTip(s, story)
         if s.kind == "nemesis" then lines[#lines + 1] = Text.ARATHI.never end
         return s.name, lines
     elseif s.kind == "revenge" then
-        lines[1] = Fmt(L["You killed them at %1$s %2$s##zone"], Clock(s.t), Text.ArathiAt(s.b))
+        lines[1] = Fmt(L["You killed them at %1$s %2$s##zone"], Clock(s.t), Text.ArathiPlace(story, s.b, s.road, s.t))
         local before, after = {}, {}
         for _, d in ipairs(Mine(story)) do
             if d.killer == s.name then
@@ -386,6 +538,12 @@ function Text.ArathiStripTip(s, story)
         return s.name, lines
     elseif s.kind == "hardest" then
         return Text.ArathiRingTip(story, s.b, s)
+    elseif s.kind == "road" then
+        local st = StretchOf(story, s.road)
+        if st then
+            local _, tip = Text.ArathiRoadTip(story, st)
+            return Text.ArathiStrip(s, story).head or "", tip
+        end
     elseif s.kind == "fell" then
         -- "Lumber Mill" / "Died here 7 times" / their clocks
         local clocks = {}

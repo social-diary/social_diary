@@ -331,22 +331,51 @@ local function DiaryGuid(name)
     return ns.Matches.Who({ name = name }, ns.Matches.DiaryNames())
 end
 
+-- A place's rust, crosses, skulls and tally (laid by AP.Bases or
+-- AP.Stretches into `o`), each a stop with its tooltip: at base or hall
+-- `b`, or on road stretch `st` (b 0).
+local function DrawMarks(bg, story, map, o, b, st, seed)
+    local id = st and st.key or b
+    if o.stain then
+        local n = #o.stain.blots
+        for i, blot in ipairs(o.stain.blots) do
+            -- (a place's rust shares `base` pieces of blot among its fights)
+            bg.stainRoom = math.ceil(LOOK.stain.base / n)
+            SK.Stain(bg, { x = blot.x, y = blot.y, a1 = blot.r, a2 = blot.r * 0.85, F = o.stain.F, deaths = {} },
+                seed + i * 7)
+        end
+        -- (a stretch's rust is told by its own stop, DrawStretch)
+        if not st then
+            Mark(bg, map, "stain:" .. id, Box(o.stain.x, o.stain.y, 18, 16),
+                function() return Text.ArathiStainTip(story, b) end)
+        end
+    end
+    for _, c in ipairs(o.crosses) do
+        SK.Cross(bg, c.x, c.y, LOOK.cross.k, STRONG, true)
+        c.hit = Mark(bg, map, "death:" .. floor(c.d.t), Box(c.x, c.y, 9, 12),
+            function() return Text.ArathiCrossTip(c.d, b, story) end, DiaryGuid(c.d.killer))
+    end
+    for _, k in ipairs(o.skulls) do
+        Skull(bg, k.x, k.y, 1)
+        k.hit = Mark(bg, map, "blow:" .. floor(k.blow.t), Box(k.x, k.y, 11, 11),
+            function() return Text.ArathiSkullTip(story, k.blow, b) end, DiaryGuid(k.blow.who))
+    end
+    if o.tally then
+        local T = o.tally
+        local s = AP.MARKS.kills.tally
+        Rect(bg, T.x + T.w / 2, T.y, T.w + 4, 11, PAPER, LOOK.tally.paper, 0)
+        TallyStrokes(function(x1, y1, x2, y2, w) Line(bg, x1, y1, x2, y2, w, GRAPHITE, 1, 2) end, T.n, T.x, T.y, s)
+        Mark(bg, map, "tally:" .. id, Box(T.x + T.w / 2, T.y, max(12, T.w + 6), 12),
+            function() return Text.ArathiTallyTip(story, T.n) end)
+    end
+end
+
 local function DrawBase(bg, story, map, base, hardest, seed)
     local b = base.b
     local here = story.bases[b]
 
-    -- Your fights: the rust, a blot a fight, under everything.
-    if base.stain then
-        local n = #base.stain.blots
-        for i, blot in ipairs(base.stain.blots) do
-            -- (a base's rust shares `base` pieces of blot among its fights)
-            bg.stainRoom = math.ceil(LOOK.stain.base / n)
-            SK.Stain(bg, { x = blot.x, y = blot.y, a1 = blot.r, a2 = blot.r * 0.85, F = base.stain.F, deaths = {} },
-                seed + b * 31 + i * 7)
-        end
-        Mark(bg, map, "stain:" .. b, Box(base.stain.x, base.stain.y, 18, 16),
-            function() return Text.ArathiStainTip(story, b) end)
-    end
+    -- Your fights, deaths and kills there.
+    DrawMarks(bg, story, map, base, b, nil, seed + b * 31)
 
     -- What you saw turn.
     local P = AP.MARKS.pennant
@@ -357,28 +386,6 @@ local function DrawBase(bg, story, map, base, hardest, seed)
         for _, l in ipairs(p.lines) do guid = guid or DiaryGuid(type(l.who) == "string" and l.who or nil) end
         Mark(bg, map, "seen:" .. b .. ":" .. i, Box(p.x + 3, p.yb - 6, 14, 15),
             function() return Text.ArathiSeenTip(story, b, p.lines) end, guid)
-    end
-
-    -- Your deaths.
-    for _, c in ipairs(base.crosses) do
-        SK.Cross(bg, c.x, c.y, LOOK.cross.k, STRONG, true)
-        c.hit = Mark(bg, map, "death:" .. floor(c.d.t), Box(c.x, c.y, 9, 12),
-            function() return Text.ArathiCrossTip(c.d, b) end, DiaryGuid(c.d.killer))
-    end
-
-    -- Your kills: the skulls, the tally.
-    for _, k in ipairs(base.skulls) do
-        Skull(bg, k.x, k.y, 1)
-        k.hit = Mark(bg, map, "blow:" .. floor(k.blow.t), Box(k.x, k.y, 11, 11),
-            function() return Text.ArathiSkullTip(story, k.blow, b) end, DiaryGuid(k.blow.who))
-    end
-    if base.tally then
-        local T = base.tally
-        local s = AP.MARKS.kills.tally
-        Rect(bg, T.x + T.w / 2, T.y, T.w + 4, 11, PAPER, LOOK.tally.paper, 0)
-        TallyStrokes(function(x1, y1, x2, y2, w) Line(bg, x1, y1, x2, y2, w, GRAPHITE, 1, 2) end, T.n, T.x, T.y, s)
-        Mark(bg, map, "tally:" .. b, Box(T.x + T.w / 2, T.y, max(12, T.w + 6), 12),
-            function() return Text.ArathiTallyTip(story, T.n) end)
     end
 
     -- What you did: the ring inked over, a pennant planted for each thing,
@@ -402,11 +409,24 @@ local function DrawBase(bg, story, map, base, hardest, seed)
         end
     end
 
-    -- The ring itself: the base, the dead and your deaths there.
+    -- The ring itself: the base, the dead and your deaths there. A hall's
+    -- only where something of yours happened there (no stop of nothing).
     local R = AP.MARKS.ring
-    map.rings[b] = Mark(bg, map, "ring:" .. b, Box(base.x, base.y, 2 * R.hit, 2 * R.hit),
-        function() return Text.ArathiRingTip(story, b, hardest) end)
+    if not base.hall or #here.fights + #here.deaths + #here.blows + here.dead > 0 then
+        map.rings[b] = Mark(bg, map, "ring:" .. b, Box(base.x, base.y, 2 * R.hit, 2 * R.hit),
+            function() return Text.ArathiRingTip(story, b, hardest) end)
+    end
     return here
+end
+
+-- A road stretch's marks (AP.Stretches'): the same rust, crosses and
+-- kills, no ring; one stop at its middle for the stretch itself, its
+-- tooltip the road and your rides on it (Jan, 30 Nov 2026).
+local function DrawStretch(bg, story, map, q, seed)
+    DrawMarks(bg, story, map, q, 0, q.st, seed)
+    local H = AP.ROADM.hit
+    q.hit = Mark(bg, map, "road:" .. q.key, Box(q.x, q.y, H.w, H.h),
+        function() return Text.ArathiRoadTip(story, q.st) end)
 end
 
 --------------------------------------------------------------------------
@@ -424,6 +444,9 @@ local function Glyph(s, story)
         return n > 0 and { kind = "crosses", n = n, w = n * 8 + 2 } or nil
     elseif k == "revenge" then
         return { kind = "revenge", w = 22 }
+    elseif k == "road" then
+        local n = min(s.deaths and #s.deaths or 0, 6)
+        return n > 0 and { kind = "crosses", n = n, w = n * 8 + 2 } or nil
     elseif k == "fell" then
         local n = min(s.count or 0, 6)
         return n > 0 and { kind = "crosses", n = n, w = n * 8 + 2 } or nil
@@ -541,7 +564,7 @@ end
 
 -- The marks a person strip rings: the crosses of the deaths they dealt, a
 -- revenge's skull too; where you fell, the crosses of those deaths.
-local function PersonMarks(s, bases)
+local function PersonMarks(s, bases, stretches)
     local out = {}
     if s.kind == "fell" then
         local base = bases[s.b]
@@ -549,7 +572,10 @@ local function PersonMarks(s, bases)
         return out
     end
     if not (s.kind == "friend" or s.kind == "nemesis" or s.kind == "revenge") then return out end
-    for _, base in ipairs(bases) do
+    local places = {}
+    for _, base in pairs(bases) do places[#places + 1] = base end
+    for _, q in ipairs(stretches or {}) do places[#places + 1] = q end
+    for _, base in ipairs(places) do
         for _, c in ipairs(base.crosses) do
             if c.d.killer == s.name then out[#out + 1] = c end
         end
@@ -562,7 +588,7 @@ local function PersonMarks(s, bases)
     return out
 end
 
-local function DrawStrip(bg, k, q, plan, story, match, bases)
+local function DrawStrip(bg, k, q, plan, story, match, bases, stretches)
     local S, LD = YourDiary.STORY_LOOK.strip, YourDiary.STORY_LOOK.leader
     local s, b = q.s, q.box
     local strip = K.Strip(bg, "arathi" .. k, LOOK.level.strip)
@@ -613,7 +639,7 @@ local function DrawStrip(bg, k, q, plan, story, match, bases)
     -- Nov 2026: the map must not invent a place for it).
     local strokes = q.leader and SK.PenLine(bg, q.leader, LD.width, GRAPHITE, LD.alpha, 3, "storyLeader") or {}
     local dot = q.leader and SK.Dot(bg, q.ex, q.ey, LD.dot, GRAPHITE, 0.9, "storyLeaderDot")
-    local rings = PersonRings(bg, PersonMarks(s, bases))
+    local rings = PersonRings(bg, PersonMarks(s, bases, stretches))
     local function Ink(hot)
         local c, a = hot and STRONG or GRAPHITE, hot and LD.hot or LD.alpha
         for _, t in ipairs(strokes) do t:SetColorTexture(c[1], c[2], c[3], a) end
@@ -730,11 +756,21 @@ function YourDiary.DrawArathi(e, match, back)
     bg.storyLines[1] = map
     local hardest
     for _, s in ipairs(story.strips or {}) do if s.kind == "hardest" then hardest = s end end
-    local bases = AP.Bases(story, function(b) return baseWidth[b] or 60 end)
+    -- (the halls after the bases, story.bases 6 and 7: their names are the
+    -- art's labels, hallWidth)
+    local nb = #ns.Matches.BASES
+    local bases = AP.Bases(story, function(b) return baseWidth[b] or hallWidth[b - nb] or 60 end)
     local seed = Surface.Seed("arathi:" .. tostring(match.id))
-    for _, base in ipairs(bases) do DrawBase(bg, story, map, base, hardest, seed) end
+    for _, base in pairs(bases) do DrawBase(bg, story, map, base, hardest, seed) end
     map.first = "mark:ring:" .. FirstBase(story, hardest)
     bg.arathiBases = bases
+
+    -- The roads you kept riding, their marks between their places.
+    local halls = AP.Halls(function(i) return hallWidth[i] end)
+    local roads = ns.UI.ArathiMapData and ns.UI.ArathiMapData.roads
+    local stretches = AP.Stretches(story, bases, roads, halls)
+    for i, q in ipairs(stretches) do DrawStretch(bg, story, map, q, seed + 7919 * i) end
+    bg.arathiStretches = stretches
 
     -- The strips, pasted where the map has nothing of yours.
     local list = {}
@@ -743,12 +779,12 @@ function YourDiary.DrawArathi(e, match, back)
         local plan = StripPlan(bg, s, story, w)
         list[#list + 1] = { s = s, w = w, h = plan.h, plan = plan }
     end
-    local placed = AP.Strips(list, bases, AP.Halls(function(i) return hallWidth[i] end))
+    local placed = AP.Strips(list, bases, halls, stretches)
     map.strips = {}
     for k, q in ipairs(placed) do
         local plan
         for _, it in ipairs(list) do if it.s == q.s then plan = it.plan end end
-        local hit, strip = DrawStrip(bg, k, q, plan, story, match, bases)
+        local hit, strip = DrawStrip(bg, k, q, plan, story, match, bases, stretches)
         map.strips[#map.strips + 1] = { box = q.box, hit = hit, strip = strip, s = q.s,
             to = q.to and { q.to.x, q.to.y } or nil, free = q.free }
     end

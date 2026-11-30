@@ -67,7 +67,10 @@
 --   where           { "t;b", ... } the base you stood at from t (0 none: a
 --                   road, a start, a place with no base), from the subzone
 --                   matched to the bases' own names (the area POIs'), so any
---                   client language reads
+--                   client language reads; 6/7 your own hall (Matches.HALLS,
+--                   since 30 Nov 2026)
+--   hall            your own hall's subzone name, learned before the gates
+--                   or as you came back to life away from a base
 --   bases           { "t;b;state", ... } each base's state as it changed:
 --                   0 neutral, 1 Alliance, 2 Horde, 3 Alliance assaulting,
 --                   4 Horde assaulting (its area POI's id, less the
@@ -407,6 +410,23 @@ Matches.BASES = {
     { key = "farm", poi = 1630 },
 }
 Matches.ARATHI = 529
+
+-- The halls the sides start in, places after the bases in `where` (Jan,
+-- 30 Nov 2026: rezzing at the Den and riding to the Farm went unplaced):
+-- code #BASES + i, in the order of the page's AP.HALLS (Trollbane Hall top
+-- left, the Defilers' Den bottom right). `side` 0 Horde, 1 Alliance.
+-- Capture knows only your own hall, by the subzone you stand in before the
+-- gates (or where you come back to life away from a base): `match.hall`,
+-- the client's own name for it, so any language works.
+Matches.HALLS = {
+    { key = "trollbane", side = 1 },
+    { key = "den", side = 0 },
+}
+function Matches.HallCode(side)
+    for i, h in ipairs(Matches.HALLS) do
+        if h.side == side then return #Matches.BASES + i end
+    end
+end
 
 -- The pool reference for a name: "0" for the user, else its index (added
 -- when new), or nil (no name, or the pool is full).

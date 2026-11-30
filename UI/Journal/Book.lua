@@ -475,7 +475,33 @@ end
 -- has one, so putting the map away lands there (UI/Dungeon/Spread.lua).
 -- Not with "openOnRun" off, and not before the introduction has been seen:
 -- that comes first.
+--
+-- Inside a battleground, with its match open, it opens on that match's page
+-- (Jan, 30 Nov 2026), whichever page the match has: Warsong's story,
+-- Arathi's map, a board. Only here, as the player opens the book: a turn
+-- elsewhere after is left alone until the book is opened again, a page
+-- opened on a target (ShowJournal(guid): a name, a toast, a link) never
+-- comes this way, and a match that ended opens as before. Where Your Diary
+-- has no page for it yet (OpenMatch finds no piece holding its session),
+-- the book is simply open on Your Diary.
+local function LiveMatch()
+    local Matches = ns.Matches
+    local m = Matches and Matches.Current and Matches.Current()
+    if not (m and (m.me == nil or m.me == ns.ownGUID)) then return nil end
+    -- (a match left open by a disconnect is no match you are in)
+    local inInstance, kind = IsInInstance()
+    if not (ns.Plain(inInstance) and ns.Plain(kind) == "pvp") then return nil end
+    return m
+end
+
 function ns.UI.OpenJournal()
+    local match = ns.Setting("introSeen") and LiveMatch()
+    if match then
+        ns.UI.SetJournalView("journey")
+        ns.UI.ShowJournal()
+        ns.UI.YourDiary.OpenMatch(match.id)
+        return
+    end
     local inside, visit = ns.Instances.Inside()
     if not (inside and ns.Setting("openOnRun") and ns.Setting("introSeen")) then
         return ns.UI.ShowJournal()

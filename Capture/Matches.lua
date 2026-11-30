@@ -601,9 +601,62 @@ local function ReadBases(match, now)
     end
 end
 
-local function ReadWhere(match, now)
-    local sub = Call(GetSubZoneText)
-    Matches.Where(match, now, type(sub) == "string" and baseOfName[sub] or 0)
+-- Your own hall (Matches.HALLS; Jan, 30 Nov 2026: rezzing at the Den and
+-- riding to the Farm was all road). No word list: the hall is learned as
+-- the client names it, the subzone you stand in
+--   - before the gates: the record open, t0 unread and the match state
+--     Waiting or StartUp (C_PvP.GetActiveMatchState; a record opened late
+--     by a /reload or a late join keeps t0 unread too, so the state has to
+--     say so). Every start is in your hall.
+--   - else back to life: PLAYER_UNGHOST, or PLAYER_ALIVE reading alive (the
+--     spirit healer's rez in a battleground: which of the two fires here,
+--     the client must confirm), standing in a subzone that is no base, once
+--     all five bases' names are known (a graveyard by a base must not pass
+--     for the hall).
+-- Never an empty subzone, a base's name, the battleground's own name or a
+-- secret (Call hands back nil). The enemy's hall is never guessed: there
+-- is no reading of it. Kept as `match.hall`, so a /reload carries on.
+local HALL_LONGEST = 64
+
+local function Bases()
+    local n = 0
+    for _ in pairs(baseOfName) do n = n + 1 end
+    return n
+end
+
+local function HallName(match, sub)
+    if type(sub) ~= "string" or sub == "" or #sub > HALL_LONGEST then return nil end
+    if baseOfName[sub] or sub == match.mapName then return nil end
+    return sub
+end
+
+local function BeforeGates(match)
+    if match.t0 ~= nil then return false end
+    local state = Call(C_PvP and C_PvP.GetActiveMatchState)
+    local S = Enum and Enum.PvPMatchState
+    return S ~= nil and state ~= nil and (state == S.Waiting or state == S.StartUp)
+end
+
+local function LearnHall(match, sub, how)
+    if match.hall or not Matches.HallCode(match.faction) then return false end
+    local name = HallName(match, sub)
+    if not name then return false end
+    match.hall = name
+    ns.Debug("Arathi: your hall learned %s.", how)
+    return true
+end
+
+local function ReadWhere(match, now, sub)
+    if sub == nil then sub = Call(GetSubZoneText) end
+    local b = 0
+    if type(sub) == "string" then
+        if baseOfName[sub] then
+            b = baseOfName[sub]
+        elseif match.hall and sub == match.hall then
+            b = Matches.HallCode(match.faction) or 0
+        end
+    end
+    Matches.Where(match, now, b)
 end
 
 local function Arathi()
@@ -612,9 +665,28 @@ local function Arathi()
     Begin(match)
     local now = ns.Now()
     ReadBases(match, now)
-    ReadWhere(match, now)
+    local sub = Call(GetSubZoneText)
+    if not match.hall and BeforeGates(match) then LearnHall(match, sub, "before the gates") end
+    ReadWhere(match, now, sub)
 end
 ns._test.MatchArathi = Arathi
+
+-- Back to life (the fallback): learned, then where is read again at once.
+local function Revived()
+    local match = Matches.Current()
+    if not InArathi(match) or match.hall then return end
+    local dead = P(UnitIsDeadOrGhost("player"))
+    if dead ~= false then return end
+    Begin(match)
+    local now = ns.Now()
+    ReadBases(match, now)
+    if Bases() < #Matches.BASES then return end
+    local sub = Call(GetSubZoneText)
+    if LearnHall(match, sub, "back to life") then ReadWhere(match, now, sub) end
+end
+ns._test.MatchRevived = Revived
+ns.On("PLAYER_UNGHOST", Revived)
+ns.On("PLAYER_ALIVE", Revived)
 
 for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "AREA_POIS_UPDATED" }) do
     ns.On(event, Arathi)
@@ -734,6 +806,114 @@ local function ReadBoard(match)
     return true
 end
 
+--------------------------------------------------------------------------
+-- The board's people as sightings
+--------------------------------------------------------------------------
+--
+-- Jan, 30 Nov 2026: everyone on a battleground's board, both sides, is
+-- sighted, so they are on Recently nearby and the same enemies met match
+-- after match add up there (days seen). The board reads plain once the
+-- match is over (above), GUIDs and names included, so this is the one
+-- moment the enemies can be kept: their GUIDs are secret during play, and
+-- Capture/Sightings.lua drops them then.
+--
+-- One row a player (Sightings.RecordAt), timed at the match's end and
+-- placed as every row inside an instance is: the battleground's name as the
+-- zone, no map id, no coordinates, no subzone. No level (the board has
+-- none). `hostile` when on the other side. src "board".
+--
+-- The record comes from the board: the name, the class token, the faction
+-- from the side. Race and sex from GetPlayerInfoByGUID where the client
+-- still has them (the board's raceName is the client's display name, not
+-- the token a record keeps). A board read at a later login (the backfill)
+-- leaves a record already there alone: Observe would date it back.
+--
+-- Once a match (`match.boardSeen`, saved): at the close, or for a match
+-- closed before this existed, once at login while its end is inside the
+-- sightings buffer and its board is whole (not rolled up). A match closed
+-- with sightings off is marked and never written; one from before this
+-- existed waits until sightings are on.
+
+local SIDE_FACTION = { [0] = "Horde", [1] = "Alliance" }
+
+local function BoardSightings(match, past)
+    if not match or match.boardSeen then return 0 end
+    if not ns.db.settings.detectSightings then
+        if not past then match.boardSeen = true end
+        return 0
+    end
+    if not (match.board and match.state == "complete") or match.rolled or match.me ~= ns.ownGUID then return 0 end
+    match.boardSeen = true
+
+    local at, zone = match.endedAt, P(match.mapName)
+    if type(at) ~= "number" or type(zone) ~= "string" or zone == "" then return 0 end
+    local where = { zone = zone }
+    local own = ns.OwnCharacters() or {}
+
+    local written = 0
+    for _, p in ipairs(Matches.Players(match)) do
+        local guid = ns.SafeGUID(p.guid)
+        local first, surname = ns.NormalizeName(p.name)
+        if guid and first and guid ~= match.me and guid ~= ns.ownGUID and not own[guid] then
+            local record = ns.Characters.Get(guid)
+            if not (past and record) then
+                local info = ns.InfoFromGUID(guid) or {}
+                record = ns.Characters.Observe(guid, {
+                    first = first, surname = surname,
+                    class = p.class or info.class,
+                    race = info.race, sex = info.sex,
+                    faction = SIDE_FACTION[p.side],
+                    time = past and at or nil,
+                })
+            end
+            if record and not record.isSelf then
+                local hostile
+                if p.side ~= nil and match.faction ~= nil then hostile = p.side ~= match.faction end
+                local result = ns.Sightings.RecordAt(guid, { hostile = hostile, source = "board" }, where, at)
+                if result == "new" then
+                    written = written + 1
+                    -- Auto-Add's "seen" trigger, woken as Capture/Sightings.lua wakes it.
+                    ns.AutoAdd.Sighted(guid)
+                end
+            end
+        end
+    end
+    return written
+end
+ns._test.MatchBoardSightings = BoardSightings
+
+-- The backfill: one match a step, so a full buffer of them does not land
+-- in the login's frame. Oldest first, so the records it makes are dated
+-- in order.
+local BACKFILL_STEP = 0.2
+
+local function Backfill()
+    if not ns.ownGUID or not ns.db.settings.detectSightings then return end
+    local cutoff = ns.Cutoff()
+    local due = {}
+    for _, m in ipairs(Matches.All(ns.ownGUID)) do
+        if not m.boardSeen and m.board and m.state == "complete" and not m.rolled
+            and type(m.endedAt) == "number" and m.endedAt >= cutoff then
+            due[#due + 1] = m
+        end
+    end
+    if #due == 0 then return end
+    local i, total = 0, 0
+    local function Step()
+        i = i + 1
+        local m = due[i]
+        if not m then
+            ns.Debug("Board sightings backfilled: %d match(es), %d new row(s).", #due, total)
+            return
+        end
+        local ok, n = pcall(BoardSightings, m, true)
+        if ok then total = total + n else ns.Debug("A match's board sightings failed: %s", tostring(n)) end
+        ns.After(BACKFILL_STEP, Step)
+    end
+    Step()
+end
+ns._test.MatchBoardBackfill = Backfill
+
 -- Ends the match: with its board if it read (or one last try when `last`).
 function Finish(match, last)
     sweeping = nil
@@ -743,6 +923,14 @@ function Finish(match, last)
     local read = match.board or ReadBoard(match)
     Matches.Close(match, read and "complete" or "noboard")
     ns.Debug("Match closed: %s.", read and "board read" or "the board never read")
+    -- Before SD_MATCH_CLOSED, so whatever follows it reads them.
+    local okS, n = pcall(BoardSightings, match, false)
+    if okS then
+        if n > 0 then ns.Debug("Board sightings: %d new row(s).", n) end
+    else
+        match.boardSeen = true
+        ns.Debug("The board's sightings failed: %s", tostring(n))
+    end
     Matches.Rollup(ns.Now())
     ns.Fire("SD_MATCH_CLOSED", match)
 end
@@ -876,3 +1064,7 @@ ns.Every(ASK_EVERY, function()
     Gather(false)
 end)
 ns.Every(60, function() Matches.Expire() end)
+-- After Core/Events.lua's login steps (the prune, the roll-ups, the
+-- strangers packed), a few seconds on: the board sightings of matches
+-- closed before they were kept (BoardSightings' header).
+ns.On("PLAYER_LOGIN", function() ns.After(5, Backfill) end)
