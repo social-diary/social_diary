@@ -131,13 +131,24 @@ local function Texture(bg, kind, layer, sub)
 end
 
 -- A quad of the pen's (UI/Ink/Pen.lua's primitive) on the board; where the
--- client cannot move corners, a turned rectangle along its middle.
-local function Quad(bg, q, kind, layer, sub)
-    local t = Texture(bg, kind or "storyQuad", layer or "OVERLAY", sub)
+-- client cannot move corners, a turned rectangle along its middle. A wash's
+-- quad (UI/Ink/Wash.lua) carries `to`, the colour along its lower edge: a
+-- gradient from it up to its own colour (flat at the two's mean where the
+-- corners cannot move: a gradient across a turned rectangle runs the wrong
+-- way). `t` may be given (a texture of the page's own, laid once).
+local function Quad(bg, q, kind, layer, sub, t)
+    t = t or Texture(bg, kind or "storyQuad", layer or "OVERLAY", sub)
     if t.SetDrawLayer then t:SetDrawLayer(layer or "OVERLAY", sub or 0) end
     t:SetVertexColor(1, 1, 1, 1)
-    t:SetColorTexture(q.r, q.g, q.b, q.a)
-    if not Style.Quad(t, bg.board, q.x1, q.y1, q.x2, q.y2, q.x3, q.y3, q.x4, q.y4) then
+    local moved = Style.Quad(t, bg.board, q.x1, q.y1, q.x2, q.y2, q.x3, q.y3, q.x4, q.y4)
+    if q.to and moved then
+        Style.Gradient(t, "VERTICAL", q.to, { q.r, q.g, q.b, q.a })
+    elseif q.to then
+        t:SetColorTexture((q.r + q.to[1]) / 2, (q.g + q.to[2]) / 2, (q.b + q.to[3]) / 2, (q.a + q.to[4]) / 2)
+    else
+        t:SetColorTexture(q.r, q.g, q.b, q.a)
+    end
+    if not moved then
         local sx, sy = (q.x1 + q.x4) / 2, (q.y1 + q.y4) / 2
         local ex, ey = (q.x2 + q.x3) / 2, (q.y2 + q.y3) / 2
         local dx, dy = ex - sx, ey - sy
@@ -857,6 +868,14 @@ function YourDiary.DrawStory(e, match, back)
     K.Finish(bg)
     return 0
 end
+
+-- The drawing kit, for the Arathi page drawn on the same board
+-- (UI/Journey/Arathi.lua): the same pieces, traced the same way.
+YourDiary.StoryKit = {
+    Trace = Trace, Texture = Texture, Quad = Quad, PenLine = PenLine, Dot = Dot, Box = Box, Words = Words,
+    Cross = Cross, Ring = Ring, Write = Write, Stain = Stain, StripDisc = StripDisc, StripDiscsDone = StripDiscsDone,
+    First = First, NIB = NIB,
+}
 
 -- The board view of the match open (`on`), or back to its story.
 function YourDiary.OpenMatchBoard(on)

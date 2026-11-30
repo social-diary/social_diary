@@ -195,7 +195,7 @@ local function Fights(story, match, t0)
         if not Member(x.us, "0") then x.us[#x.us + 1] = "0" x.n = x.n + 1 end   -- you were in it
         for _, d in ipairs(f.deaths) do
             x.deaths[#x.deaths + 1] = { who = d.who, t = d.at - t0, killer = d.killer,
-                side = Member(x.them, d.who) and "them" or "us", fight = x }
+                side = (d.who == "" or Member(x.them, d.who)) and "them" or "us", fight = x }
         end
         list[#list + 1] = x
     end
@@ -450,6 +450,7 @@ local function Candidates(story, match, ctx, opts)
         local dup
         for _, m in ipairs(mine) do if math.abs(m.t - t) <= 3 then dup = m end end
         local killer = match.killers and match.killers[i]
+        if killer == "" then killer = nil end   -- a forgotten or rolled-up stranger
         if dup then dup.killer = dup.killer or killer
         else mine[#mine + 1] = { t = t, killer = killer, carry = CarryAt(story, t) } end
     end
@@ -457,16 +458,18 @@ local function Candidates(story, match, ctx, opts)
     story.mine = mine
 
     -- Who you killed: an enemy's death whose recap names you.
-    local got = {}
+    -- Blows counts them all, the nameless (never read after the end) too.
+    local got, blows = {}, 0
     for _, x in ipairs(story.fights) do
         for _, d in ipairs(x.deaths) do
             if d.killer == "0" and d.who ~= "0" then
+                blows = blows + 1
                 local n = Name(d.who)
                 if n then got[Matches.Key(n)] = (got[Matches.Key(n)] or 0) + 1 end
             end
         end
     end
-    story.kills = got
+    story.kills, story.blows = got, blows
 
     local byKiller = {}
     for _, m in ipairs(mine) do

@@ -97,6 +97,54 @@ local function Told(m, gates, play, script)
     end
 end
 
+-- An Arathi Basin told from your side (Core/ArathiStory.lua): the example
+-- match's substrate (Dev/TestArathi.lua) as capture writes it. Won, 27
+-- minutes; Tester (the diary) killed you twice from the Alliance side.
+local function ToldArathi(c, start)
+    local A = ns.TestArathi
+    local own = ns.JoinName(ns.Characters.Name(ns.ownGUID)) or "You"
+    local g = start + A.gates
+    local m = Matches.New({ test = true, me = c.me, map = 529, mapName = "Arathi Basin", level = c.level,
+        startedAt = start, faction = 0, winner = A.winner, state = "complete", board = true })
+    m.t0, m.duration = A.gates, A.play
+    m.endedAt = g + A.play
+    m.completeAt = m.endedAt
+    local enemies, seen = {}, {}
+    local function Enemy(name)
+        if name and not seen[name] then seen[name] = true enemies[#enemies + 1] = name end
+    end
+    for _, w in ipairs(A.where) do Matches.Where(m, g + w[1], w[2]) end
+    for _, e in ipairs(A.bases) do Matches.Base(m, g + e[1], e[2], e[3]) end
+    for _, a in ipairs(A.acts) do
+        local who = a[4]
+        if type(who) == "string" then who = Matches.Ref(m, who, own) end
+        Matches.Act(m, g + a[1], a[2], a[3], who)
+    end
+    for _, x in ipairs(A.combat) do Matches.Combat(m, g + x[1], g + x[1] + x[2]) end
+    for _, d in ipairs(A.deaths) do
+        local against = {}
+        for _, n in ipairs(d[3]) do against[#against + 1] = Matches.Ref(m, n, own) Enemy(n) end
+        Enemy(d[2])
+        Matches.Death(m, g + d[1], d[2], against)
+    end
+    for _, x in ipairs(A.blows) do
+        local ref = x[2] and Matches.Ref(m, x[2], own) or ""
+        Enemy(x[2])
+        Matches.Fight(m, { t = A.gates + x[1] - 8, dur = 10, us = { "0" }, them = { ref ~= "" and ref or nil },
+            deaths = { { who = ref, at = A.gates + x[1], killer = "0" } } })
+    end
+    for _, h in ipairs(A.honour) do Matches.Honour(m, g + h[1], h[2]) end
+    m.players[#m.players + 1] = Matches.Pack({ guid = ns.ownGUID, name = own, side = 0, class = "ROGUE", race = "Orc",
+        kb = #A.blows, hk = 45, deaths = #A.deaths, damage = 8261, healing = 114, stats = { [122] = 0, [123] = 0 } })
+    for i, name in ipairs(enemies) do
+        local p = Person(200 + i, 1)
+        p.name = name
+        if name == "Tester Testerson" then p.guid = TestData.GUID end
+        m.players[#m.players + 1] = Matches.Pack(p)
+    end
+    return m
+end
+
 TestData.Register("route", function(c)
     local now = c.now
     local tester = { guid = TestData.GUID, name = "Tester Testerson", side = 0, class = "SHAMAN", race = "Orc",
@@ -164,6 +212,9 @@ TestData.Register("route", function(c)
     for _, n in ipairs(Range(121, 133)) do local p = Person(n, 0) names[#names + 1] = { name = p.name, side = 0, class = p.class } end
     for _, n in ipairs(Range(134, 146)) do local p = Person(n, 1) names[#names + 1] = { name = p.name, side = 1 } end
     Match(ctx, 529, "Arathi Basin", a, 9, nil, {}, {}, { state = "left", rows = names, deaths = { a + 5 * MIN } })
+
+    -- An Arathi told from your side, the evening before.
+    ToldArathi(ctx, now - DAY - 2 * HOUR)
 end)
 
 TestData.Register("remove", function()

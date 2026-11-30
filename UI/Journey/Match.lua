@@ -147,6 +147,14 @@ end
 
 local function Begin(bg)
     for _, list in pairs(bg.used) do list.n = 0 end
+    -- (what a page lays once and keeps, the Arathi map's art: hidden until
+    -- that page shows it again)
+    for _, layer in pairs(bg.kept or {}) do
+        if layer.shown then
+            for _, t in ipairs(layer) do t:Hide() end
+            layer.shown = false
+        end
+    end
 end
 local function Next(bg, kind, make)
     local list = bg.used[kind] or { n = 0 }
@@ -659,7 +667,7 @@ local function DeathsTip(self, match)
     local list = {}
     for k, t in ipairs(match.deaths or {}) do
         local minute = math.max(0, math.floor((t - (match.startedAt or t)) / 60 + 0.5))
-        list[#list + 1] = Text.MatchDeathLine(k, minute, match.killers and match.killers[k])
+        list[#list + 1] = Text.MatchDeathLine(k, minute, match.killers and match.killers[k] ~= "" and match.killers[k] or nil)
     end
     Tip(self, Text.Capital(Text.MatchFell(#(match.deaths or {}))), list)
 end
@@ -853,9 +861,15 @@ end
 -- page instead (UI/Journey/MatchStory.lua, YourDiary.DrawStory), and this
 -- board is its "board view", opened from the page's corner stub
 -- (page.matchBoard): there "Back to the match" leads back to the story.
+-- An Arathi Basin told by place (Core/ArathiStory.lua) is drawn the same way
+-- (UI/Journey/Arathi.lua, YourDiary.DrawArathi).
 function YourDiary.DrawMatch(e, match, back)
     local page = YourDiary.page
     local boardView = page and page.matchBoard == match.id
+    if not boardView and YourDiary.DrawArathi and ns.ArathiStory and ns.ArathiStory.Has(match) then
+        local shown = YourDiary.DrawArathi(e, match, back)
+        if shown then return shown end
+    end
     if not boardView and YourDiary.DrawStory and ns.MatchStory and ns.MatchStory.Has(match) then
         local shown = YourDiary.DrawStory(e, match, back)
         if shown then return shown end

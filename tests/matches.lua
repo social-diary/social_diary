@@ -293,7 +293,7 @@ mock.SetUnit("player", SELF)
 ns.TestData.Write()
 local test = {}
 for _, tm in ipairs(Matches.All(SELF.guid)) do if tm.test then test[#test + 1] = tm end end
-Eq(#test, 5, "the test matches")
+Eq(#test, 6, "the test matches (the evening, the lone Arathi, the told one)")
 local four
 for _, s in ipairs(Matches.Sessions(SELF.guid)) do if #s.matches == 4 then four = s end end
 Check(four and Matches.HasOverview(four), "no evening of four with an overview")

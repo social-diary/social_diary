@@ -45,9 +45,40 @@
 --                   us and them the people in it (pool references joined by
 --                   ","; the meter says who was there, not who hit whom),
 --                   deaths "who:at:killer" joined by ",": at seconds after
---                   startedAt, killer a reference when the recap named one
---   meter           { from, seen } capture's place in the meter's numbered
---                   sessions (kept across a /reload; gone once closed)
+--                   startedAt, killer a reference when the recap named one;
+--                   who empty for an enemy whose name was secret when the
+--                   fight was walked and never read after the end (Arathi
+--                   probe, 13 Nov 2026: the meter keeps enemies' deaths
+--                   nameless during play; the recap names their killer, so
+--                   a death killed by "0" is your killing blow, named or not)
+--   honour          { "t:amount", ... } the honour lines of the match
+--                   (CHAT_MSG_COMBAT_HONOR_GAIN, "You have been awarded 2
+--                   Honor."): nearly one per honourable kill you were
+--                   credited for (49 lines against 45 kills in one Arathi);
+--                   whether a base's bonus speaks on it too is unproven
+--   against         { [i] = "ref,ref" } who was in on the i-th of your
+--                   deaths: the recap's attackers by name (pool references)
+--   combat          { "t;dur", ... } your own combat windows (regen off to on),
+--                   every battleground; Arathi places them by `where`
+--
+--   Arathi Basin (.claude/features/battlegrounds.md, "Arathi Basin view";
+--   the probe of 13 Nov 2026). Bases are numbered 1 Stables, 2 Blacksmith,
+--   3 Lumber Mill, 4 Gold Mine, 5 Farm (Matches.BASES):
+--   where           { "t;b", ... } the base you stood at from t (0 none: a
+--                   road, a start, a place with no base), from the subzone
+--                   matched to the bases' own names (the area POIs'), so any
+--                   client language reads
+--   bases           { "t;b;state", ... } each base's state as it changed:
+--                   0 neutral, 1 Alliance, 2 Horde, 3 Alliance assaulting,
+--                   4 Horde assaulting (its area POI's id, less the
+--                   Alliance-held id, plus 1)
+--   acts            { "t;b;verb;who", ... } the bases' lines (English only):
+--                   verb c claimed, a assaulted, d defended (who a pool
+--                   reference, "0" you), t taken (who the side, 0 or 1)
+--   meter           { from, seen, unnamed } capture's place in the meter's
+--                   numbered sessions, and the enemy deaths still to be
+--                   named after the end (kept across a /reload; gone once
+--                   closed)
 -- }
 --
 -- A player is one string, not a table, to keep a forty-a-side match small
@@ -273,13 +304,18 @@ function Matches.Seen(match, p)
     return p, true
 end
 
--- The user died in the match.
-function Matches.Death(match, now, killer)
+-- The user died in the match: `killer` a name, `against` the attackers'
+-- pool references (a list), either nil.
+function Matches.Death(match, now, killer, against)
     if not match or #match.deaths >= MAX_DEATHS then return end
     match.deaths[#match.deaths + 1] = now or ns.Now()
     if killer then
         match.killers = match.killers or {}
         match.killers[#match.deaths] = killer
+    end
+    if against and #against > 0 then
+        match.against = match.against or {}
+        match.against[#match.deaths] = table.concat(against, ",")
     end
 end
 
@@ -324,7 +360,20 @@ end
 --------------------------------------------------------------------------
 
 -- Caps, as players and deaths have: a long match's fights and flag lines.
-local MAX_POOL, MAX_FLAGS, MAX_FIGHTS = 120, 120, 80
+local MAX_POOL, MAX_FLAGS, MAX_FIGHTS, MAX_HONOUR = 120, 120, 80, 200
+local MAX_COMBAT, MAX_WHERE, MAX_BASES, MAX_ACTS = 150, 300, 200, 200
+
+-- Arathi Basin's bases: their key and the area POI id that shows them held
+-- by the Alliance (the probe, 13 Nov 2026: a base's six states are POIs
+-- id-1 .. id+3; the neutral one is id-1).
+Matches.BASES = {
+    { key = "stables", poi = 1610 },
+    { key = "blacksmith", poi = 1615 },
+    { key = "lumbermill", poi = 1620 },
+    { key = "mine", poi = 1625 },
+    { key = "farm", poi = 1630 },
+}
+Matches.ARATHI = 529
 
 -- The pool reference for a name: "0" for the user, else its index (added
 -- when new), or nil (no name, or the pool is full).
@@ -396,17 +445,153 @@ function Matches.Flags(match)
 end
 
 -- One of the user's fights: f = { t, dur, us = { ref... }, them = { ref... },
--- deaths = { { who, at, killer }... } }, times already relative.
+-- deaths = { { who, at, killer }... } }, times already relative; who ""
+-- for an enemy not named (yet). Returns the fight's index, or nil when the
+-- match holds no more.
 function Matches.Fight(match, f)
-    if not match or not f then return end
+    if not match or not f then return nil end
     match.fights = match.fights or {}
-    if #match.fights >= MAX_FIGHTS then return end
+    if #match.fights >= MAX_FIGHTS then return nil end
     local deaths = {}
     for _, d in ipairs(f.deaths or {}) do
         if d.who then deaths[#deaths + 1] = d.who .. ":" .. math.floor(d.at or f.t) .. ":" .. (d.killer or "") end
     end
     match.fights[#match.fights + 1] = table.concat({ math.floor(f.t), math.floor(f.dur or 0),
         table.concat(f.us or {}, ","), table.concat(f.them or {}, ","), table.concat(deaths, ",") }, ";")
+    return #match.fights
+end
+
+-- Names the `death`-th death of fight `index` (an enemy read nameless during
+-- play): true when it was there to name.
+function Matches.NameDeath(match, index, death, ref)
+    local line = match and match.fights and match.fights[index]
+    if not line or not ref then return false end
+    local head, deaths = line:match("^(.*);([^;]*)$")
+    if not head then return false end
+    local list, done = {}, false
+    for d in deaths:gmatch("[^,]+") do
+        list[#list + 1] = d
+        if #list == death then
+            local who, rest = d:match("^([^:]*)(:.*)$")
+            if who == "" then list[#list] = ref .. rest done = true end
+        end
+    end
+    if done then match.fights[index] = head .. ";" .. table.concat(list, ",") end
+    return done
+end
+
+-- Your killing blows: the deaths in your fights whose recap names you, in
+-- order. { { t, who } }, who a reference or nil (an enemy never named).
+function Matches.Blows(match)
+    local out = {}
+    for _, f in ipairs(Matches.Fights(match)) do
+        for _, d in ipairs(f.deaths) do
+            if d.killer == "0" and d.who ~= "0" then
+                out[#out + 1] = { t = d.at, who = d.who ~= "" and d.who or nil }
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.t < b.t end)
+    return out
+end
+
+-- An honour line: `amount` the honour it gave (nil when unread).
+function Matches.Honour(match, now, amount)
+    if not match then return end
+    match.honour = match.honour or {}
+    if #match.honour >= MAX_HONOUR then return end
+    match.honour[#match.honour + 1] = Rel(match, now) .. ":" .. (tonumber(amount) and math.floor(amount) or "")
+end
+
+-- A death read later in a fight already written (a meter session that ran
+-- on: Arathi's are the raid's, over several of your fights).
+function Matches.AddDeath(match, index, d)
+    local line = match and match.fights and match.fights[index]
+    if not line or not d or not d.who then return false end
+    local head, deaths = line:match("^(.*);([^;]*)$")
+    if not head then return false end
+    local one = d.who .. ":" .. math.floor(d.at or 0) .. ":" .. (d.killer or "")
+    match.fights[index] = head .. ";" .. (deaths ~= "" and (deaths .. ",") or "") .. one
+    return true
+end
+
+-- One of your combat windows, `from` and `to` epoch seconds.
+function Matches.Combat(match, from, to)
+    if not match or not from then return end
+    match.combat = match.combat or {}
+    if #match.combat >= MAX_COMBAT then return end
+    match.combat[#match.combat + 1] = Rel(match, from) .. ";" .. math.max(0, math.floor((to or from) - from + 0.5))
+end
+
+-- Unpacked: { { t, dur } }, in order.
+function Matches.Combats(match)
+    local out = {}
+    for _, line in ipairs(match and match.combat or {}) do
+        local t, dur = line:match("^([^;]*);([^;]*)$")
+        if t then out[#out + 1] = { t = tonumber(t) or 0, dur = tonumber(dur) or 0 } end
+    end
+    return out
+end
+
+-- You stand at base `b` (0: at none) from now; kept only when it changed.
+function Matches.Where(match, now, b)
+    if not match then return end
+    match.where = match.where or {}
+    local last = match.where[#match.where]
+    if last and tonumber(last:match(";(%d+)$")) == b then return end
+    if not last and b == 0 then return end
+    if #match.where >= MAX_WHERE then return end
+    match.where[#match.where + 1] = Rel(match, now) .. ";" .. b
+end
+
+-- A base's state changed (0 neutral .. 4 Horde assaulting).
+function Matches.Base(match, now, b, state)
+    if not match then return end
+    match.bases = match.bases or {}
+    if #match.bases >= MAX_BASES then return end
+    match.bases[#match.bases + 1] = Rel(match, now) .. ";" .. b .. ";" .. state
+end
+
+-- A base's line: verb "c", "a", "d" (who a reference) or "t" (who the side).
+function Matches.Act(match, now, b, verb, who)
+    if not match then return end
+    match.acts = match.acts or {}
+    if #match.acts >= MAX_ACTS then return end
+    match.acts[#match.acts + 1] = table.concat({ Rel(match, now), b, verb, who or "" }, ";")
+end
+
+local function Split(list, keys)
+    local out = {}
+    for _, line in ipairs(list or {}) do
+        local parts, i = {}, 0
+        for v in (line .. ";"):gmatch("([^;]*);") do i = i + 1 parts[keys[i] or i] = v end
+        if parts[keys[1]] then
+            parts.t = tonumber(parts.t) or 0
+            if parts.b then parts.b = tonumber(parts.b) or 0 end
+            if parts.state then parts.state = tonumber(parts.state) end
+            out[#out + 1] = parts
+        end
+    end
+    return out
+end
+
+-- Unpacked, in order: { { t, b } }, { { t, b, state } }, { { t, b, verb, who } }.
+function Matches.Wheres(match) return Split(match and match.where, { "t", "b" }) end
+function Matches.BaseStates(match) return Split(match and match.bases, { "t", "b", "state" }) end
+function Matches.Acts(match)
+    local out = Split(match and match.acts, { "t", "b", "verb", "who" })
+    for _, a in ipairs(out) do if a.who == "" then a.who = nil end end
+    return out
+end
+
+-- Unpacked: { { t, amount } }, in order.
+function Matches.Honours(match)
+    local out = {}
+    for _, line in ipairs(match and match.honour or {}) do
+        local t, amount = line:match("^([^:]*):([^:]*)$")
+        if t then out[#out + 1] = { t = tonumber(t) or 0, amount = tonumber(amount) } end
+    end
+    return out
 end
 
 local function Refs(s)
@@ -682,6 +867,9 @@ function Matches.Rollup(now, keep)
         for j, n in ipairs(m.pool or {}) do
             if n ~= "" and not Matches.Who({ name = n }, names) then m.pool[j] = "" end
         end
+        for j, n in pairs(m.killers or {}) do
+            if n ~= "" and not Matches.Who({ name = n }, names) then m.killers[j] = "" end
+        end
     end
 end
 
@@ -709,6 +897,9 @@ function Matches.Forget(guid)
         end
         for j, n in ipairs(m.pool or {}) do
             if name and SameName(name, n) then m.pool[j] = "" end
+        end
+        for j, n in pairs(m.killers or {}) do
+            if name and SameName(name, n) then m.killers[j] = "" end
         end
     end
 end

@@ -162,7 +162,7 @@ Section("who was where: the index counts as Matches.Meetings does")
 
 SlashCmdList.SOCIALDIARY("testdata")
 local all = Matches.All(ns.ownGUID)
-Eq(#all, 5, "setup: testdata's five matches")
+Eq(#all, 6, "setup: testdata's six matches")
 local index = MatchPage.Index(all)
 local checked = 0
 for _, m in ipairs(all) do
@@ -187,7 +187,8 @@ local page = ns.UI.JourneyPage()
 local YD = ns.UI.YourDiary
 local evening, lone
 for _, s in ipairs(Matches.Sessions(ns.ownGUID)) do
-    if Matches.HasOverview(s) then evening = s else lone = s end
+    if Matches.HasOverview(s) then evening = s
+    elseif s.matches[1].state == "left" then lone = s end
 end
 Check(evening and #evening.matches == 4, "setup: the evening of four")
 Check(lone and #lone.matches == 1 and lone.matches[1].state == "left", "setup: the lone Arathi left early")

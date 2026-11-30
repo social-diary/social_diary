@@ -346,11 +346,12 @@ local tl = ns.Timeline.For(G)
 local kinds = {}
 for i = 1, #tl do kinds[i] = tl[i].kind end
 -- (The test data's battleground evening: Tester on your side in three
--- matches, Dev/TestMatches.lua.)
-Eq(table.concat(kinds, ","), "row,around,note,session,match,match,match,visit,session,session,added,exchange",
+-- matches, and against you in the told Arathi the evening before,
+-- Dev/TestMatches.lua.)
+Eq(table.concat(kinds, ","), "row,around,note,session,match,match,match,visit,match,session,session,added,exchange",
     "test timeline")
 Eq(tl[3].note.text, "Promised to help with Sludge Fen tomorrow.", "the test data's loose note")
-Eq(tl[10].notes and tl[10].notes[1].text, "Tester knows every Kolkar camp by heart.",
+Eq(tl[11].notes and tl[11].notes[1].text, "Tester knows every Kolkar camp by heart.",
     "the test data's note in the first session")
 
 -- A session that was only the dungeon run gives way to the visit, rows
@@ -364,7 +365,7 @@ Check(sub:find("^6 deaths, 1 wipe, with Brom, Kaelith and Zuri"), "visit details
 
 -- Inside a session, the visit is always shown and only counted on the
 -- session's details.
-local long = tl[9]
+local long = tl[10]
 local wc
 for _, line in ipairs(long.lines) do
     if line.kind == "visit" then wc = line end

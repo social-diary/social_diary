@@ -122,7 +122,60 @@ do
     local hasIlsa
     for _, p in ipairs(Matches.Players(m)) do if p.name == "Ilsa Venn" then hasIlsa = p end end
     Check(hasIlsa and hasIlsa.class == "MAGE" and hasIlsa.side == 1, "the meter's enemy was not seen with class and side")
+
+    -- Your killing blow on an enemy whose name is secret in play (Arathi
+    -- probe, 13 Nov): kept nameless, its recap naming you; named after the end.
+    sessions[#sessions + 1] = { sessionID = 9, durationSeconds = 10 }
+    sources[9] = {
+        [0] = { { name = OWN, classFilename = "WARRIOR", isLocalPlayer = true, sourceDisplayType = 0 } },
+        [9] = { { classFilename = "PRIEST", factionGroup = 1, sourceDisplayType = 2, deathTimeSeconds = 4, deathRecapID = 92 },
+            { classFilename = "MAGE", factionGroup = 1, sourceDisplayType = 2, deathTimeSeconds = 6, deathRecapID = 93 } },
+    }
+    local recaps = _G.C_DeathRecap.GetRecapEvents
+    _G.C_DeathRecap.GetRecapEvents = function(id)
+        if id == 92 then return { { overkill = 12, sourceName = OWN } } end
+        if id == 93 then return { { overkill = 3, sourceName = "Bram Redfen" } } end
+        return recaps(id)
+    end
+    mock.now = m.startedAt + 300
+    mock.fire("PLAYER_REGEN_ENABLED")
+    mock.RunTimers()
+    fs = Matches.Fights(m)
+    Eq(#fs, 2, "the nameless deaths' fight was not walked")
+    Eq(#fs[2].deaths, 2, "nameless enemy deaths were dropped")
+    Eq(fs[2].deaths[1].who, "", "a nameless enemy")
+    Eq(fs[2].deaths[1].killer, "0", "the recap names you")
+    Eq(#m.meter.unnamed, 2, "the nameless deaths to name later")
+    local blows = Matches.Blows(m)
+    Eq(#blows, 1, "your killing blow")
+    Eq(blows[1].who, nil, "not named yet")
+    Eq(blows[1].t, 294, "the blow's second")
+    -- After the end the meter reads plain: one name comes back, one not.
+    sources[9][9][1].name = "Wenna Coldbrook"
+    ns._test.MatchRename(m)
+    blows = Matches.Blows(m)
+    Eq(Matches.RefName(m, blows[1].who), "Wenna Coldbrook", "the victim named after the end")
+    Eq(#m.meter.unnamed, 1, "the one still nameless is kept")
+    Eq(Matches.Fights(m)[2].deaths[2].who, "", "a death never named stays nameless")
+    Eq(Matches.Fights(m)[2].deaths[2].killer and Matches.RefName(m, Matches.Fights(m)[2].deaths[2].killer), "Bram Redfen", "its killer kept")
+    Eq(Matches.NameDeath(m, 2, 1, "5"), false, "a named death named again")
+    local told = ns.MatchStory.Build(m, { own = OWN })
+    Eq(told.blows, 1, "the story counts your blow")
+    Eq(told.fights[2].deaths[2].side, "them", "a nameless death is the enemy's")
+
+    -- Honour lines: the number only.
+    mock.now = m.startedAt + 310
+    mock.fire("CHAT_MSG_COMBAT_HONOR_GAIN", "You have been awarded 2 Honor.")
+    mock.fire("CHAT_MSG_COMBAT_HONOR_GAIN", "Ihr habt 1 Ehre erhalten.")
+    mock.fire("CHAT_MSG_COMBAT_HONOR_GAIN", "no number")
+    local hon = Matches.Honours(m)
+    Eq(#hon, 3, "honour lines kept")
+    Eq(hon[1].t .. "/" .. hon[1].amount, "310/2", "an honour line's second and amount")
+    Eq(hon[2].amount, 1, "another language's line")
+    Eq(hon[3].amount, nil, "a line with no number")
     Matches.Close(m, "left")
+    mock.fire("CHAT_MSG_COMBAT_HONOR_GAIN", "You have been awarded 2 Honor.")
+    Eq(#Matches.Honours(m), 3, "honour after the match")
     Eq(m.meter, nil, "the meter's place outlived the match")
     Matches.Remove(m.id)
     _G.C_DamageMeter, _G.C_DeathRecap = nil, nil

@@ -52,6 +52,9 @@ local function Secs(secs)
     return Glue(Fmt(L["%1$d min %2$d s"], math.floor(secs / 60), secs % 60))
 end
 
+-- The Arathi page's words count the same way (UI/Journey/Text/Arathi.lua).
+Text.StorySaid, Text.StoryTimes, Text.StorySecs = Said, Times, Secs
+
 -- "4:01": a second of the match, as the strips print it.
 function Text.StoryClock(t)
     t = math.max(0, math.floor((t or 0) + 0.5))

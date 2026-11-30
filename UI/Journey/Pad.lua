@@ -207,6 +207,9 @@ local PROMPT = {
     story = { "PAD1", L["Back to the match"], main = true },
     line = { "PAD1", L["Look along the line"], main = true },
     backLine = { "PAD2", L["Back to the line"] },
+    -- An Arathi told by place (arathi-page.md, "Controller").
+    mapMarks = { "PAD1", L["Look at the marks"], main = true },
+    backMap = { "PAD2", L["Back to the map"] },
     backStory = { "PAD2", L["Back to the match"] },
     -- The ticklist (Choose.lua). A's words say which way a tick goes: in
     -- or out, as its empty state says ("Tick a place to bring its map in").
@@ -635,6 +638,10 @@ function BuildMatch(f, page)
     -- stop of its own (outlined, as a plate is); A takes the pad in among
     -- its marks, in time along it (its branches' forks, the scores, the
     -- stains and the crosses: their tooltips only); B leaves onto the line.
+    -- An Arathi told by place (UI/Journey/Arathi.lua) is one such stop, its
+    -- map (`kind` "map"): A lands on the ring it names (`first`, the
+    -- Blacksmith where you fought hardest) and the D-pad walks its marks
+    -- spatially; a mark naming a diary person opens their page.
     local lines = YourDiary.StoryLines()
     if scope.inStoryLine and not lines[scope.inStoryLine] then
         scope.inStoryLine = nil
@@ -645,7 +652,7 @@ function BuildMatch(f, page)
         local corners = { { b.x, b.y }, { b.x + b.w, b.y }, { b.x + b.w, b.y + b.h }, { b.x, b.y + b.h } }
         local board = page.bg and page.bg.board
         f:Add("match", {
-            key = line.key, kind = "line", line = line.i, marks = #line.marks,
+            key = line.key, kind = line.kind or "line", line = line.i, marks = #line.marks,
             available = function() return board ~= nil and board:IsShown() end,
             center = function() return b.x + b.w / 2, -(b.y + b.h / 2) end,
             outline = function() return { anchor = board, corners = corners, level = board:GetFrameLevel() + 1 } end,
@@ -654,7 +661,11 @@ function BuildMatch(f, page)
                 if #line.marks == 0 then return end
                 scope.inStoryLine = line.i
                 Pad.Refresh()
-                if not (scope.focus and scope.focus:EnterGroup("storymarks")) then scope.inStoryLine = nil end
+                if not (scope.focus and scope.focus:EnterGroup("storymarks")) then
+                    scope.inStoryLine = nil
+                elseif line.first then
+                    scope.focus:Focus(line.first, "storymarks")
+                end
             end,
         })
     end
@@ -662,11 +673,14 @@ function BuildMatch(f, page)
     if line then
         for _, hit in ipairs(line.marks) do
             local b = hit.box
+            local kept = hit.pad.kept
             f:Add("storymarks", {
-                key = hit.pad.key, frame = hit, ring = true,
+                key = hit.pad.key, frame = hit, ring = true, kept = kept, map = line.kind == "map",
                 available = function() return hit:IsShown() end,
                 center = function() return b.x + b.w / 2, -(b.y + b.h / 2) end,
-                press = function() end,
+                -- (a diary person's mark opens their page; the rest, the
+                -- tooltip only)
+                press = function() if kept then hit:Click("LeftButton") end end,
             })
         end
     end
@@ -1003,8 +1017,9 @@ function scope.back()
         return true
     end
     if at and at.group == "storymarks" then
-        -- (out of a story's line, onto the line)
-        local key = "line:" .. tostring(scope.inStoryLine)
+        -- (out of a story's line, onto the line; out of the map, onto it)
+        local line = YourDiary.StoryLines()[scope.inStoryLine or 0]
+        local key = line and line.key or ("line:" .. tostring(scope.inStoryLine))
         scope.inStoryLine = nil
         Pad.Refresh()
         if not f:Focus(key, "match") then f:EnterGroup("match") end
@@ -1233,6 +1248,8 @@ function scope.legend()
             out[1] = PROMPT.story
         elseif k == "line" and (at.marks or 0) > 0 then
             out[1] = PROMPT.line
+        elseif k == "map" and (at.marks or 0) > 0 then
+            out[1] = PROMPT.mapMarks
         end
         if page and page.mode == "match" and page.matchBoard then
             out[#out + 1] = PROMPT.backStory
@@ -1242,7 +1259,10 @@ function scope.legend()
         return out
     end
     if at.group == "storymarks" then
-        return { PROMPT.backLine }
+        local out = {}
+        if at.kept then out[1] = PROMPT.person end
+        out[#out + 1] = at.map and PROMPT.backMap or PROMPT.backLine
+        return out
     end
     if at.group == "stops" then
         -- (a name opens their page; a counted line has only its tooltip)

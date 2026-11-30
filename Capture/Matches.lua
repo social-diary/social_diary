@@ -286,8 +286,40 @@ local function Walk(match)
     local meter = match.meter
     meter.seen = meter.seen or meter.from
     local own = OwnName()
+    meter.fightOf = meter.fightOf or {}
+    meter.dead = meter.dead or {}
+    local function DeathKey(src, at) return src.recap and ("r" .. src.recap) or ((src.name or "?") .. "@" .. at) end
     for _, s in ipairs(Sessions()) do
-        if s.id > meter.seen then
+        local index = meter.fightOf[s.id]
+        if index and s.id == meter.seen then
+            -- The session walked last may have run on (Arathi's are the
+            -- raid's, over several of your fights): its deaths since.
+            local f = match.fights and match.fights[index]
+            local t = f and tonumber(f:match("^(%d+)")) or 0
+            for _, src in ipairs(Sources(s.id, DEATHS)) do
+                local at = t + (type(src.at) == "number" and src.at or 0)
+                local key = DeathKey(src, at)
+                if not meter.dead[key] then
+                    meter.dead[key] = true
+                    local name = Matches.Name(src.name)
+                    local who = src.me and "0" or Matches.Ref(match, name, own)
+                    local nameless = not who and src.enemy
+                    if nameless then who = "" end
+                    if who then
+                        local killer = RecapKiller(src.recap)
+                        Matches.AddDeath(match, index, { who = who, at = at,
+                            killer = killer and Matches.Ref(match, killer, own) or nil })
+                        if nameless then
+                            local n = 0
+                            for _ in (match.fights[index]:match(";([^;]*)$") .. ","):gmatch("[^,]*,") do n = n + 1 end
+                            meter.unnamed = meter.unnamed or {}
+                            meter.unnamed[#meter.unnamed + 1] = { fight = index, death = n, session = s.id,
+                                recap = type(src.recap) == "number" and src.recap or nil }
+                        end
+                    end
+                end
+            end
+        elseif s.id > meter.seen then
             meter.seen = s.id
             local ended = table.remove(fightEnds, 1) or ns.Now()
             local f = { t = Matches.Rel(match, ended - s.dur), dur = s.dur, us = {}, them = {}, deaths = {} }
@@ -305,9 +337,18 @@ local function Walk(match)
                     end
                 end
             end
+            local nameless = {}
             for _, src in ipairs(Sources(s.id, DEATHS)) do
                 local name = Matches.Name(src.name)
                 local who = src.me and "0" or Matches.Ref(match, name, own)
+                -- An enemy's name is secret in play (Arathi probe, 13 Nov);
+                -- the recap still names its killer, and you may be it. Kept
+                -- nameless, named after the end (Rename).
+                if not who and src.enemy then
+                    who = ""
+                    nameless[#f.deaths + 1] = src.recap
+                end
+                meter.dead[DeathKey(src, f.t + (type(src.at) == "number" and src.at or 0))] = true
                 if who then
                     local killer = RecapKiller(src.recap)
                     f.deaths[#f.deaths + 1] = { who = who,
@@ -315,20 +356,67 @@ local function Walk(match)
                         killer = killer and Matches.Ref(match, killer, own) or nil }
                 end
             end
-            Matches.Fight(match, f)
+            local index = Matches.Fight(match, f)
+            if index then
+                meter.fightOf[s.id] = index
+                for death, recap in pairs(nameless) do
+                    meter.unnamed = meter.unnamed or {}
+                    meter.unnamed[#meter.unnamed + 1] = { fight = index, death = death, session = s.id,
+                        recap = type(recap) == "number" and recap or nil }
+                end
+            end
         end
     end
     wipe(fightEnds)
 end
 ns._test.MatchWalk = Walk
 
+-- Names the enemies who died nameless, once the match is over: the PvP
+-- restriction lifts at its end, and the meter keeps every fight since login
+-- (probe round 3, 10 Nov: outside the match it all reads plain). A death is
+-- found again by its recap id, else by its place in the session's list.
+local function Rename(match)
+    local meter = match.meter
+    if not (meter and meter.unnamed and next(meter.unnamed)) then return end
+    if not (C_DamageMeter and C_DamageMeter.GetCombatSessionFromID) then return end
+    local own, left, named, bySession = OwnName(), {}, 0, {}
+    for _, u in ipairs(meter.unnamed) do
+        local list = bySession[u.session]
+        if not list then
+            list = Sources(u.session, DEATHS)
+            bySession[u.session] = list
+        end
+        local name
+        for _, src in ipairs(list) do
+            if src.enemy and u.recap and src.recap == u.recap then name = Matches.Name(src.name) break end
+        end
+        local ref = name and Matches.Ref(match, name, own)
+        if ref and Matches.NameDeath(match, u.fight, u.death, ref) then
+            named = named + 1
+        else
+            left[#left + 1] = u
+        end
+    end
+    meter.unnamed = left
+    ns.Debug("Named %d enemy deaths after the end; %d still nameless.", named, #left)
+end
+ns._test.MatchRename = Rename
+
 local function InCombat()
     return P(UnitAffectingCombat and UnitAffectingCombat("player")) == true
 end
 
+local combatFrom   -- epoch seconds your combat began, in a match
+
+ns.On("PLAYER_REGEN_DISABLED", function()
+    if Matches.Current() then combatFrom = ns.Now() end
+end)
+
 ns.On("PLAYER_REGEN_ENABLED", function()
     local match = Matches.Current()
     if not match then return end
+    if combatFrom and match.state == "open" then Matches.Combat(match, combatFrom, ns.Now()) end
+    combatFrom = nil
     fightEnds[#fightEnds + 1] = ns.Now()
     ns.After(WALK_AFTER, function()
         -- In a fight again already: its session is still running, so the
@@ -431,8 +519,134 @@ ns.Every(1, function()
     end
 end)
 
+--------------------------------------------------------------------------
+-- Arathi Basin: where you stood, the bases, their lines
+--------------------------------------------------------------------------
+--
+-- What the probe showed (13 Nov 2026, two Arathi matches; the dossier's
+-- Probe section):
+--   bases    area POIs on the battleground's map (uiMap 1461): a base's
+--            POI id changes with its state (Matches.BASES), plain, any
+--            language. Their `name` is the client's own for the base.
+--   where    GetSubZoneText reads in a match and is the base's name where
+--            you stand at one (ZONE_CHANGED fires for every change; the
+--            roads read "", about a quarter of a match). Matched to the
+--            POIs' names, so no word list is needed. Your map position and
+--            UnitPosition stay closed.
+--   lines    CHAT_MSG_BG_SYSTEM_*: "First Surname claims the stables!  If
+--            left unchallenged, ...", "... has assaulted the farm!", "...
+--            has defended the southern farm!" (a defence may name the base
+--            otherwise), "The Horde has taken the farm!". English only:
+--            another client language records no acts, and the page keeps
+--            what the POIs say.
+
+local AB_UIMAP = 1461
+local abFor, baseOfName, baseState = nil, {}, {}
+
+local function InArathi(match)
+    return match ~= nil and match.map == Matches.ARATHI and match.state == "open"
+end
+
+-- The base a POI id shows, and its state (0 neutral .. 4 Horde assaulting).
+local function BaseOfPOI(id)
+    for b, base in ipairs(Matches.BASES) do
+        local o = id - base.poi
+        if o >= -1 and o <= 3 then return b, o + 1 end
+    end
+end
+
+-- Per match: what was written last (a /reload carries on from the record).
+local function Begin(match)
+    if abFor == match.id then return end
+    abFor, baseOfName, baseState = match.id, {}, {}
+    for _, e in ipairs(Matches.BaseStates(match)) do baseState[e.b] = e.state end
+end
+
+local function ReadBases(match, now)
+    if not (C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return end
+    local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, AB_UIMAP)
+    if not ok or type(ids) ~= "table" or ns.IsSecret(ids) then return end
+    for _, id in ipairs(ids) do
+        id = P(id)
+        local b, state
+        if type(id) == "number" then b, state = BaseOfPOI(id) end
+        if b then
+            if baseState[b] ~= state then
+                baseState[b] = state
+                Matches.Base(match, now, b, state)
+            end
+            if C_AreaPoiInfo.GetAreaPOIInfo then
+                local okI, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, AB_UIMAP, id)
+                local name = okI and type(info) == "table" and not ns.IsSecret(info) and P(info.name)
+                if type(name) == "string" and name ~= "" then baseOfName[name] = b end
+            end
+        end
+    end
+end
+
+local function ReadWhere(match, now)
+    local sub = Call(GetSubZoneText)
+    Matches.Where(match, now, type(sub) == "string" and baseOfName[sub] or 0)
+end
+
+local function Arathi()
+    local match = Matches.Current()
+    if not InArathi(match) then return end
+    Begin(match)
+    local now = ns.Now()
+    ReadBases(match, now)
+    ReadWhere(match, now)
+end
+ns._test.MatchArathi = Arathi
+
+for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "AREA_POIS_UPDATED" }) do
+    ns.On(event, Arathi)
+end
+-- A base turns without an event now and then: looked at every 2 s too.
+ns.Every(2, Arathi)
+
+local BASE_WORD = { stables = 1, blacksmith = 2, ["lumber mill"] = 3, ["gold mine"] = 4, mine = 4, farm = 5 }
+local SIDE = { Horde = 0, Alliance = 1 }
+
+-- A base's word in a line: "the farm", or a defence's "the southern farm".
+local function BaseOfWord(w)
+    w = w and w:lower()
+    if not w then return nil end
+    if BASE_WORD[w] then return BASE_WORD[w] end
+    for word, b in pairs(BASE_WORD) do
+        if #w > #word and w:sub(-#word - 1) == " " .. word then return b end
+    end
+end
+
+local function ArathiLine(match, msg)
+    if msg:find("has begun!$") then Matches.Began(match) return end
+    local verb, who, word
+    who, word = msg:match("^(.+) claims the (.-)!")
+    if who then verb = "c" end
+    if not verb then who, word = msg:match("^(.+) has assaulted the (.-)!$") if who then verb = "a" end end
+    if not verb then who, word = msg:match("^(.+) has defended the (.-)!$") if who then verb = "d" end end
+    if verb then
+        local b = BaseOfWord(word)
+        if b then Matches.Act(match, nil, b, verb, Matches.Ref(match, Matches.Name(who), OwnName())) end
+        return
+    end
+    local side
+    side, word = msg:match("^The (%a+) has taken the (.-)!$")
+    local b = side and SIDE[side] and BaseOfWord(word)
+    if b then Matches.Act(match, nil, b, "t", SIDE[side]) end
+end
+
 for _, event in ipairs({ "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL" }) do
-    ns.On(event, function(_, msg) FlagLine(msg) end)
+    ns.On(event, function(_, msg)
+        FlagLine(msg)
+        local match = Matches.Current()
+        msg = P(msg)
+        if InArathi(match) and type(msg) == "string" then ArathiLine(match, msg) end
+    end)
+end
+ns._test.MatchArathiLine = function(msg)
+    local match = Matches.Current()
+    if InArathi(match) then ArathiLine(match, msg) end
 end
 
 --------------------------------------------------------------------------
@@ -506,6 +720,8 @@ end
 function Finish(match, last)
     sweeping = nil
     finishedHere = Here() ~= nil
+    local okR = pcall(Rename, match)
+    if not okR then ns.Debug("The meter's enemy deaths could not be named.") end
     local read = match.board or ReadBoard(match)
     Matches.Close(match, read and "complete" or "noboard")
     ns.Debug("Match closed: %s.", read and "board read" or "the board never read")
@@ -546,6 +762,7 @@ local function Complete(winner, duration)
     -- The last fight may still be running: it is the match's all the same.
     local okW = pcall(Walk, match)
     if not okW then ns.Debug("The meter could not be read at the end.") end
+    pcall(Rename, match)
     ns.Debug("Match complete: winner %s, %s s.", tostring(winner), tostring(duration))
     if RequestBattlefieldScoreData then pcall(RequestBattlefieldScoreData) end
     sweeping = match.id
@@ -560,31 +777,51 @@ ns._test.MatchComplete = Complete
 -- Who dealt the killing blow, if the recap names a player plainly. The
 -- recap's id is in the "You died" chat line, which is secret in a match;
 -- asked without one, as the newest. Unproven: says so under /sd debug.
+-- Also who was in on it: every player the recap names (its last few
+-- seconds of damage), for "4 against you" and a nemesis who was there for
+-- more of your deaths than they dealt (Arathi probe, 13 Nov: 5 names in one).
 local function Killer()
     if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then return nil end
     local ok, events = pcall(C_DeathRecap.GetRecapEvents)
     if not ok or type(events) ~= "table" or ns.IsSecret(events) then return nil end
-    local killer
+    local killer, names, seen = nil, {}, {}
     for _, e in ipairs(events) do
         local okE, overkill, name, guid = pcall(function() return e.overkill, e.sourceName, e.sourceGUID end)
         if okE then
             overkill, name, guid = P(overkill), P(name), P(guid)
-            if type(overkill) == "number" and overkill > 0 and ns.SafeGUID(guid) then
-                killer = Matches.Name(name)
+            if ns.SafeGUID(guid) then
+                local n = Matches.Name(name)
+                if n and not seen[n] then seen[n] = true names[#names + 1] = n end
+                if type(overkill) == "number" and overkill > 0 then killer = n end
             end
         end
     end
-    return killer
+    return killer, names
 end
+
+-- Honour: "You have been awarded 2 Honor.", plain in a match (probe, 13
+-- Nov), nearly one per honourable kill you were credited for. Only the
+-- number is read, so the line's language does not matter.
+ns.On("CHAT_MSG_COMBAT_HONOR_GAIN", function(_, msg)
+    local match = Matches.Current()
+    msg = P(msg)
+    if not match or match.state ~= "open" or type(msg) ~= "string" then return end
+    Matches.Honour(match, ns.Now(), tonumber(msg:match("(%d+)")))
+end)
 
 ns.On("PLAYER_DEAD", function()
     local match = Matches.Current()
     if not match or not ns.FreshDeath() then return end
     local now = ns.Now()
     ns.After(1, function()
-        local killer = Killer()
+        local killer, names = Killer()
         ns.Debug("Died in the match; the recap named %s.", killer and "a player" or "no one")
-        Matches.Death(match, now, killer)
+        local own, against = OwnName(), {}
+        for _, n in ipairs(names or {}) do
+            local ref = Matches.Ref(match, n, own)
+            if ref and ref ~= "0" then against[#against + 1] = ref end
+        end
+        Matches.Death(match, now, killer, against)
     end)
 end)
 

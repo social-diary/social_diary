@@ -980,8 +980,23 @@ local function New(parent, slot)
     local function DrawPrim(prim, texture)
         if prim.k == "q" then
             local light = Light((prim.x1 + prim.x2 + prim.x3 + prim.x4) / 4, (prim.y1 + prim.y2 + prim.y3 + prim.y4) / 4)
-            Fill(texture, prim.r * light, prim.g * light, prim.b * light, prim.a)
-            if Quad(texture, prim.x1, prim.y1, prim.x2, prim.y2, prim.x3, prim.y3, prim.x4, prim.y4) then return true end
+            local to = prim.to
+            if to then
+                -- (a wash's quad, UI/Ink/Wash.lua: `to` along its lower
+                -- edge, its own colour along its upper; flat at the mean
+                -- where the corners cannot move)
+                Fill(texture, (prim.r + to[1]) / 2 * light, (prim.g + to[2]) / 2 * light, (prim.b + to[3]) / 2 * light,
+                    (prim.a + to[4]) / 2)
+            else
+                Fill(texture, prim.r * light, prim.g * light, prim.b * light, prim.a)
+            end
+            if Quad(texture, prim.x1, prim.y1, prim.x2, prim.y2, prim.x3, prim.y3, prim.x4, prim.y4) then
+                if to then
+                    Style.Gradient(texture, "VERTICAL", { to[1] * light, to[2] * light, to[3] * light, to[4] },
+                        { prim.r * light, prim.g * light, prim.b * light, prim.a })
+                end
+                return true
+            end
             -- From the middle of its start (upper and lower left) to the
             -- middle of its end, as wide as it is on average.
             local sx, sy = (prim.x1 + prim.x4) / 2, (prim.y1 + prim.y4) / 2
