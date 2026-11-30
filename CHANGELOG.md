@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [5.1.0]
+
 This Update brings Arathi Basin into _Your Diary_: every match gets its own hand-drawn map, placing the fights where you likely fought them. The people you meet in battlegrounds now show up in _Recently Nearby_, so you'll spot the same opponents coming back more easily.
 
 ### Shiny new Things

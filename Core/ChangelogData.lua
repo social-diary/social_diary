@@ -7,6 +7,26 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.1.0",
+        summary = "This Update brings Arathi Basin into _Your Diary_: every match gets its own hand-drawn map, placing the fights where you likely fought them. The people you meet in battlegrounds now show up in _Recently Nearby_, so you'll spot the same opponents coming back more easily.",
+        groups = {
+            { heading = "Shiny new Things", entries = {
+                { text = "Each Arathi Basin match gets its own hand-drawn map page", sub = { { text = "It shows where you fought, fell, and took or held bases" }, { text = "Margin strips pick out the moments you'd remember, like a nemesis" } } },
+                { text = "Opening the diary during a battleground shows that match's page directly" },
+                { text = "Names on a battleground's scoreboard can be clicked to open their page" },
+                { text = "Everyone on a battleground's scoreboard now shows up in _Recently nearby_" },
+                { text = "_Recently nearby_ now also works in dungeons and battlegrounds" },
+                { text = "_Auto-Add Rules_ can now count battleground groups", sub = { { text = "Tick the new _Battlegrounds_ place in your existing rules" } } },
+            } },
+            { heading = "Changes", entries = {
+                { text = "Battleground teammates now show as fought with, in the battleground itself", sub = { { text = "This also updates people already in your diary" } } },
+            } },
+            { heading = "Fixes", entries = {
+                { text = "The diary no longer names you as your own killer if you added yourself to your Diary (why though?)" },
+            } },
+        },
+    },
+    {
         version = "5.0.1",
         summary = "This Update lets you import your Road to Sixty data into the diary, and Chinese, Japanese, Korean and Thai first letters no longer show as boxes.",
         groups = {
@@ -61,15 +81,6 @@ ns.Changelog = {
             } },
             { heading = "Fixes", entries = {
                 { text = "_Your Diary_ no longer calls quest items the whole group loots lucky" },
-            } },
-        },
-    },
-    {
-        version = "4.2.4",
-        summary = "This update brings support for Traditional Chinese.",
-        groups = {
-            { heading = "Shiny new Things", entries = {
-                { text = "Added Traditional Chinese support" },
             } },
         },
     },
