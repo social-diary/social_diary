@@ -41,8 +41,15 @@ local function Quote(text, fallback)
     return Fmt(L["%1$s: \"%2$s\""], fallback, text)
 end
 
+-- (below, with the matches' words: MatchAt, Battleground)
+local MatchAt, Battleground
+
+-- A join inside a battleground is the match's raid forming, not a raid:
+-- its words are the battleground's (Jan, 30 Nov 2026).
 local ROW_TEXT = {
     group_join = function(row)
+        local m = MatchAt(row.time, row.me)
+        if m then return Battleground(m) end
         return (row.context and row.context.raid) and L["Raided together"] or L["Grouped"]
     end,
 }
@@ -646,6 +653,59 @@ local function MatchName(m)
     return L["A battleground"]  -- (a match whose map went unread)
 end
 
+-- The match moment `t` of character `me` belongs to (Matches.Around: from
+-- the raid forming as you enter to its end), or nil. Entering, the client
+-- puts you in the battleground's raid while it still says the place you
+-- queued in, so a group_join row written then says "Raided together" in
+-- Orgrimmar (Jan's round, 30 Nov 2026). Read here, at read time: no saved
+-- field changes, and the rows already saved read right. Remembered while
+-- nothing is written and the same match is open (a page asks it a row at a
+-- time; Around walks every match).
+local around, aroundKey = {}, nil
+function MatchAt(t, me)
+    if type(t) ~= "number" or not (ns.Matches and ns.Matches.Around) then return nil end
+    local open = ns.Matches.Current and ns.Matches.Current()
+    local key = tostring(ns.dataVersion or 0) .. ":" .. tostring(open and open.id)
+    if key ~= aroundKey then around, aroundKey = {}, key end
+    local k = t .. ":" .. tostring(me)
+    local hit = around[k]
+    if hit == nil then
+        hit = ns.Matches.Around(t, me) or false
+        around[k] = hit
+    end
+    return hit or nil
+end
+
+-- Whether `guid` joined your group in match `m` (a group_join row of theirs
+-- inside it): what makes a first sighting at the match's edge theirs in the
+-- battleground rather than the queue's city.
+local function JoinedIn(guid, m)
+    for _, row in ipairs(guid and ns.Interactions.For(guid) or {}) do
+        if row.type == "group_join" and MatchAt(row.time, row.me) == m then return true end
+    end
+    return false
+end
+
+-- Where a thing of `guid`'s at `t` (`me` the character) was, when it was at
+-- a battleground's edge as its raid formed: the match, else nil.
+local function MatchOfFirst(guid, t, me)
+    local m = MatchAt(t, me)
+    if m and JoinedIn(guid, m) then return m end
+    return nil
+end
+
+-- The words for a group joined in match `m`: with its map's name where the
+-- diary knows it, else plain.
+function Battleground(m)
+    local named = (ns.Matches.MAPS and ns.Matches.MAPS[m.map]) or (m.mapName and m.mapName ~= "")
+    -- "Fought together in Arathi Basin": you were in the battleground's
+    -- raid with them. The name goes through ZoneIn as one phrase, so a
+    -- locale gives it its own preposition and article ("im Arathibecken").
+    if named then return Fmt(L["Fought together %s##zone"], ns.ZoneIn(nil, MatchName(m))) end
+    -- the same, where the battleground's name went unread
+    return L["Fought together in a battleground"]
+end
+
 -- "third", "11th": how many matches you have met in, in words up to the
 -- tenth (Format.Nth, the match's words).
 local function Nth(n)
@@ -913,11 +973,14 @@ function ns.UI.DescribeItem(item, guid)
     elseif item.kind == "first" then
         local first = item.first
         -- "First seen at Red Rocks, Mulgore, level 12": the subzone "at" its
-        -- phrase with the zone after it, else the zone "at" its own.
-        local zone = first.mapID and ns.MapName(first.mapID) or nil
-        local sub = first.subZone
+        -- phrase with the zone after it, else the zone "at" its own. Seen
+        -- as a battleground's raid formed: the battleground, not the city
+        -- you queued in.
+        local m = MatchOfFirst(guid, first.t, first.me)
+        local zone = m and MatchName(m) or first.mapID and ns.MapName(first.mapID) or nil
+        local sub = not m and first.subZone or nil
         if sub == "" or sub == zone then sub = nil end
-        local place = sub and ns.ZoneIn(nil, sub, "at") or zone and ns.ZoneIn(first.mapID, zone, "at")
+        local place = sub and ns.ZoneIn(nil, sub, "at") or zone and ns.ZoneIn(not m and first.mapID or nil, zone, "at")
         local text
         if sub and zone and first.level then
             text = Fmt(L["First seen %1$s, %2$s, level %3$s##zone"], place, zone, first.level)
@@ -951,10 +1014,14 @@ end
 -- names a killer ("a Kobold Vermin"), or nil.
 -- MatchName(match) a battleground match's map ("Warsong Gulch"), and
 -- Nth(n) "third", for the reunion toast in a match (UI/Windows/Reunion/).
+-- MatchAt(t, me) the match a moment belongs to (raid forming included),
+-- MatchOfFirst(guid, t, me) that match where they joined you in it, and
+-- Battleground(match) a join's words there: for the person plate's and the
+-- glimpse's words (UI/Journal/PersonPlate.lua, UI/Words/Person.lua).
 ns.UI.TimelineText = { IsEpisode = IsEpisode, OtherMembers = OtherMembers, DescribeNote = DescribeNote,
     DescribeAside = DescribeAside,
     Items = Items, Quote = Quote, Place = Place, Join = Join, Foe = Foe,
-    MatchName = MatchName, Nth = Nth }
+    MatchName = MatchName, Nth = Nth, MatchAt = MatchAt, MatchOfFirst = MatchOfFirst, Battleground = Battleground }
 
 -- A match's line on the timeline: crossed swords from the battlemasters'
 -- gossip, like the other gossip icons the timeline draws.

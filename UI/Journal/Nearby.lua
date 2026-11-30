@@ -10,8 +10,12 @@
 -- Built from the raw sightings (the last bufferDays days) and the
 -- interaction buffer, for the "dealt with" marks, by ns.Sightings.DayEntries
 -- and QueryDay (Core/Sightings.lua). Nothing is stored here.
--- Sightings never run inside instances (SIG-6); dungeon groups join this
--- page once instance visits (INS-1, INS-2) record their members.
+-- Sightings run in dungeons and battlegrounds too (SIG-6 lifted, Jan, 30
+-- Nov 2026: "Recently nearby should not exclude BGs and dungeons at all").
+-- Rows from inside an instance are zone only: the zone column shows the
+-- instance's name ("Arathi Basin"), and the subzone column stays empty.
+-- Those inside are mostly the group: enemies whose GUID or name reads
+-- secret are never sighted (Capture/Sightings.lua).
 
 local addonName, ns = ...
 

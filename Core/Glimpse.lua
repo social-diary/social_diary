@@ -36,12 +36,31 @@ local function Matters(row)
     return ns.Rows.Get(row.type).matters == true
 end
 
+-- The match moment `t` of character `me` belongs to (Matches.Around: from
+-- its raid forming to its end), where `guid` joined your group in it, or
+-- nil. Entering a battleground, the client puts you in its raid while it
+-- still says the place you queued in: a teammate met in Arathi Basin was
+-- "first seen in Orgrimmar" and "raided together" there (Jan's round, 30
+-- Nov 2026). Read here, so the rows already saved read right.
+local function MatchOf(guid, t, me)
+    local Matches = ns.Matches
+    local m = Matches and Matches.Around and Matches.Around(t, me)
+    if not m then return nil end
+    for _, row in ipairs(ns.Interactions.For(guid) or {}) do
+        if row.type == "group_join" and Matches.Around(row.time, row.me) == m then return m end
+    end
+    return nil
+end
+Glimpse.MatchOf = MatchOf
+
 -- Where they were first seen: the hindsight gate's own sighting where it
 -- passes (Recap.FirstSightingOf), else, ungated, the record's firstSeen
 -- placed on whichever road was there (Recap.OnRoads), else the time alone.
 -- { t, me, mapID, x, y, subZone, level (yours), theirLevel } or nil.
 -- Their level then only where the oldest raw sighting row is that first
--- sighting: the summary's levelMin is not "then".
+-- sighting: the summary's levelMin is not "then". Seen as a battleground's
+-- raid formed (MatchOf): in the battleground, `match` the match, with no
+-- spot (none is kept inside one, as in a dungeon) and no subzone.
 local function First(guid, record, now)
     local first = ns.JourneyRecap.FirstSightingOf(guid, now)
     if not first and record.firstSeen then
@@ -57,6 +76,15 @@ local function First(guid, record, now)
     if not first then return nil end
     local rows = ns.Sightings.For(guid)
     if rows[1] and rows[1].time == first.t then first.theirLevel = rows[1].level end
+    local m = MatchOf(guid, first.t, first.me)
+    if m then
+        -- (a copy: the recap's own sighting may be one it keeps)
+        local copy = {}
+        for k, v in pairs(first) do copy[k] = v end
+        first = copy
+        first.match, first.zone, first.instanceID = m, m.mapName, m.map
+        first.mapID, first.x, first.y, first.subZone = nil, nil, nil, nil
+    end
     return first
 end
 
@@ -221,6 +249,10 @@ end
 function Glimpse.Where(g)
     local row = g and g.hinge
     if not row then return ImportedWhere(g) end
+    -- (met as a battleground's raid formed: in the battleground, zone only,
+    -- as a row inside an instance is)
+    local m = row.time and MatchOf(g.guid, row.time, row.me)
+    if m and m.mapName then return { zone = m.mapName, instanceID = m.map } end
     local j = row.me and ns.Journey.For(row.me)
     local map, x, y
     if j and row.time and not row.instanceID and not row.x then

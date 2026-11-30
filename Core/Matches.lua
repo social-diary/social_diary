@@ -142,6 +142,18 @@ local function Key(name)
 end
 Matches.Key = Key
 
+-- Who dealt your `i`th death in `match`, or nil: never a forgotten or
+-- rolled-up stranger (""), never you (the recap lists your own damage too,
+-- and capture took a self-inflicted overkill for the killer until 30 Nov
+-- 2026; Capture/Matches.lua's Killer skips your GUID since).
+function Matches.Killer(match, i)
+    local name = match and match.killers and match.killers[i]
+    if type(name) ~= "string" or name == "" then return nil end
+    local own = match.me and ns.Characters and ns.Characters.Name and ns.JoinName(ns.Characters.Name(match.me))
+    if own and Matches.SameName(name, own) then return nil end
+    return name
+end
+
 -- A name as the client gave it ("First", "First Surname", "First-Realm",
 -- or two parts) in the diary's form, or nil.
 function Matches.Name(a, b)
@@ -245,6 +257,27 @@ end
 function Matches.Current()
     local m = Matches.Get(ns.db.meta.openMatch)
     if m and m.state == "open" then return m end
+    return nil
+end
+
+-- The match a moment `t` (epoch seconds) of character `me` belongs to, or
+-- nil: from `JOIN` seconds before it opened (the battleground's raid forms
+-- as you enter, while the client still says the place you queued in: an
+-- Orgrimmar "raided together" at 21:16 for a match opened at 21:16:56,
+-- Jan's round, 30 Nov 2026) to its end. Readers word and place a group row
+-- by it ("did a battleground together", in the battleground), so the rows
+-- already saved read right too, with no field changed.
+Matches.JOIN = 90
+function Matches.Around(t, me)
+    if type(t) ~= "number" or not (ns.db and ns.db.matches) then return nil end
+    me = me or ns.ownGUID
+    for _, m in pairs(ns.db.matches) do
+        local from = m.startedAt
+        if from and (me == nil or m.me == me) and t >= from - Matches.JOIN then
+            local to = m.endedAt or (m.duration and from + m.duration) or (m.state == "open" and ns.Now()) or from
+            if t <= to then return m end
+        end
+    end
     return nil
 end
 
@@ -627,6 +660,12 @@ function Matches.Close(match, state, now)
     match.endedAt = match.endedAt or now
     match.duration = match.duration or (match.endedAt - match.startedAt)
     match.seenAt = nil
+    -- The enemies who died nameless outlive the meter's state: their names
+    -- read only once you are out of the instance (Arathi round, 30 Nov
+    -- 2026: none at the end, all of them outside), so Capture/Matches.lua
+    -- names them on the way out (`unnamed`, gone after that one try).
+    local meter = match.meter
+    if meter and meter.unnamed and #meter.unnamed > 0 then match.unnamed = meter.unnamed end
     match.meter = nil
     if ns.db.meta.openMatch == match.id then ns.db.meta.openMatch = nil end
 end

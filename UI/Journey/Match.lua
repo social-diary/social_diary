@@ -471,6 +471,45 @@ local function Tip(self, title, lines, hint)
     GameTooltip:Show()
 end
 
+-- Whether a name on the board that is not in the diary opens their page
+-- pencilled in (the stranger-glimpse proposal; Jan, 30 Nov 2026: a board
+-- name opens what every other name in Your Diary opens). Only whether the
+-- diary has a record of `guid` that is not one of the user's own: a table
+-- in db.characters read raw, or a packed stranger's line. Never asks
+-- db.characters[guid] itself, which would unpack a packed stranger
+-- (Core/Strangers.lua) for every row drawn; nor Glimpse.Of, which builds
+-- the whole glimpse. The click asks the route in full (Journal.Route),
+-- once, so a row gone stale since does nothing.
+local function Pencilled(guid)
+    guid = guid and ns.SafeGUID(guid)
+    local d = ns.db
+    if not guid or not d or guid == ns.ownGUID then return false end
+    local own = ns.OwnCharacters and ns.OwnCharacters()
+    if own and own[guid] then return false end
+    local rec = type(d.characters) == "table" and rawget(d.characters, guid) or nil
+    if type(rec) == "table" then return not rec.isSelf end
+    return ns.Strangers ~= nil and ns.Strangers.Packed(guid) or false
+end
+
+-- What a name on the board opens, for `diary` (their GUID if in the diary)
+-- or else `guid`: the GUID it opens or nil, and the tooltip's hint (Text.
+-- MATCH.open for a diary person, the glimpse's "pencilled in" else).
+local function Opens(diary, guid)
+    if diary then return diary, Text.MATCH.open end
+    if Pencilled(guid) then return ns.SafeGUID(guid), ns.UI.PersonText.GLIMPSE.click end
+    return nil
+end
+
+-- The click on a name: their page or their glimpse, if either is still
+-- there as it is clicked (else nothing, not even the page's sound).
+local function OpenPerson(guid)
+    return function()
+        if not ns.UI.Journal.Route(guid) then return end
+        Style.PlaySound("pageTurn")
+        YourDiary.ToPerson(guid)
+    end
+end
+
 --------------------------------------------------------------------------
 -- The title, as the run's page has it (RUN.title)
 --------------------------------------------------------------------------
@@ -558,8 +597,9 @@ end
 -- How many of the user's deaths in `match` row `p` dealt, by name.
 local function Killed(match, p)
     local n = 0
-    for _, name in pairs(match.killers or {}) do
-        if ns.Matches.SameName(name, p.name) then n = n + 1 end
+    for i in pairs(match.killers or {}) do
+        local name = ns.Matches.Killer(match, i)
+        if name and ns.Matches.SameName(name, p.name) then n = n + 1 end
     end
     return n
 end
@@ -667,7 +707,7 @@ local function DeathsTip(self, match)
     local list = {}
     for k, t in ipairs(match.deaths or {}) do
         local minute = math.max(0, math.floor((t - (match.startedAt or t)) / 60 + 0.5))
-        list[#list + 1] = Text.MatchDeathLine(k, minute, match.killers and match.killers[k] ~= "" and match.killers[k] or nil)
+        list[#list + 1] = Text.MatchDeathLine(k, minute, ns.Matches.Killer(match, k))
     end
     Tip(self, Text.Capital(Text.MatchFell(#(match.deaths or {}))), list)
 end
@@ -954,21 +994,23 @@ function YourDiary.DrawMatch(e, match, back)
     bg.plan = plan
     local bottom = box.y + box.h
 
-    -- Every row's hover (its whole row), a diary person's click (their page).
+    -- Every row's hover (its whole row); a click on a diary person (their
+    -- page) or on someone the diary has a record of (their page pencilled
+    -- in, the glimpse: no rubric underline, only the hover's hint). The
+    -- rest, half the board in a match, open nothing: no dead links.
     local B = MATCH.board
     for _, at in ipairs(shown) do
         local r = at.r
-        local guid = r.diary
+        local diary = r.diary
+        local guid, hint
+        if not r.me then guid, hint = Opens(diary, r.p.guid) end
         local hb = at.col and { x = box.x + (at.col == 1 and 8 or 134), y = at.y - 7, w = 126, h = 14 }
             or { x = box.x + 4, y = at.y - B.lh / 2, w = box.w - 8, h = B.lh }
         local hit = Hit(bg, hb, function(self)
             local title, lines = Text.MatchRowTip(r.p, match)
-            if guid then lines[#lines + 1] = Text.MATCH.fromDiary end
-            Tip(self, title, lines, guid and Text.MATCH.open or nil)
-        end, guid and function()
-            Style.PlaySound("pageTurn")
-            YourDiary.ToPerson(guid)
-        end or nil)
+            if diary then lines[#lines + 1] = Text.MATCH.fromDiary end
+            Tip(self, title, lines, hint)
+        end, guid and OpenPerson(guid) or nil)
         hit.guid = guid
         if guid then hit.pad = { kind = "row", key = "row:" .. guid, words = at.fs, kept = true } end
     end
@@ -1241,18 +1283,17 @@ function YourDiary.DrawEvening(e, session)
                     end
                 end
             end
-            local guid = who.diary
+            -- (a diary person opens their page; someone the diary has a
+            -- record of, their glimpse, as on the board)
+            local guid, hint = Opens(who.diary, who.guid)
             local hit = Hit(bg, { x = R.nameX - 4, y = y - R.rowH / 2, w = 436 - R.nameX, h = R.rowH }, function(self)
                 local with, against = {}, {}
                 for _, i in ipairs(who.ins) do
                     local side = ns.Matches.Side(ms[i], who.rows[i])
                     if side == "with" then with[#with + 1] = i else against[#against + 1] = i end
                 end
-                Tip(self, who.name or "?", Text.RollTip(with, against, n, guid ~= nil), guid and Text.MATCH.open or nil)
-            end, guid and function()
-                Style.PlaySound("pageTurn")
-                YourDiary.ToPerson(guid)
-            end or nil)
+                Tip(self, who.name or "?", Text.RollTip(with, against, n, who.diary ~= nil), hint)
+            end, guid and OpenPerson(guid) or nil)
             hit.guid = guid
             hit.pad = { kind = "hand", key = "hand:" .. who.key, words = fs, kept = guid ~= nil }
         end

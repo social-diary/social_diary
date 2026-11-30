@@ -19,8 +19,25 @@
 -- OnUpdate drains within a per-frame budget, and the frame is hidden (no
 -- OnUpdate at all) whenever the queue is empty.
 --
--- SIG-5 and SIG-6: in cities and instances the source handlers are
--- unregistered, not ignored, so sighting work there is zero (NFR-1).
+-- SIG-5: in cities the source handlers are unregistered, not ignored, so
+-- sighting work there is zero (NFR-1).
+--
+-- SIG-6 used to do the same in every instance. Jan, 30 Nov 2026: "Recently
+-- nearby should not exclude BGs and dungeons at all", so sightings now run
+-- in dungeons, raids, battlegrounds and arenas alike. What that changes:
+--   - The position is zone only there (ns.Where: the instance's name, no
+--     map id, no x/y, no subzone), so those rows are zone-only rows, as
+--     restricted maps already made them.
+--   - Unit identity can be secret there. A battleground probe (9 Nov,
+--     .claude/features/battlegrounds.md) read teammates' GUID and name
+--     plain, enemies' GUID secret and a few enemies' names secret too.
+--     ns.PlayerGUIDFromUnit drops a secret GUID at the event; Process drops
+--     a unit whose name reads secret, so no sighting is kept of someone
+--     who cannot be named. Chat in an instance is secret and ChatHandler
+--     hands over no GUID, so it is dropped at the event as well.
+--   - A loading screen now leads into a place where capture stays on, so
+--     what was queued before it is dropped at PLAYER_ENTERING_WORLD rather
+--     than filed under the place on the other side.
 
 local addonName, ns = ...
 
@@ -150,12 +167,22 @@ end
 -- A unit token is only worth reading if it still names the same player: a
 -- mouseover in particular has usually moved on by the next frame. When it
 -- has, the GUID still gives a thinner identity (DIA-2a) and no level.
+--
+-- Nobody is sighted without a name that reads plain (SIG-6's lift, Jan,
+-- 30 Nov 2026): a live token whose name is secret (or the client's
+-- placeholder) is skipped outright, and the GUID-only paths make no new
+-- record unless they come with a name. Someone already on record keeps
+-- the name they have.
 local function Process(item, where)
     local data = { source = item.source }
     local record
 
     local unit = item.unit
     if unit and ns.Plain(UnitGUID(unit)) == item.guid then
+        if not ns.NameFromUnit(unit) then
+            stats.skipped = stats.skipped + 1
+            return
+        end
         record = ns.Characters.ObserveUnit(unit)
         -- What ObserveUnit just read. A level it could not read (-1, "too
         -- high to tell") leaves the one on record, which is the last read.
@@ -163,10 +190,15 @@ local function Process(item, where)
         data.hostile = Hostile(unit, item.guid)
     elseif item.sender then
         local first, surname = ns.NormalizeName(item.sender)
-        record = ns.Characters.Observe(item.guid, { first = first, surname = surname })
+        if first then record = ns.Characters.Observe(item.guid, { first = first, surname = surname }) end
     end
 
-    record = record or ns.Characters.Get(item.guid) or ns.Characters.ObserveGUID(item.guid)
+    record = record or ns.Characters.Get(item.guid)
+    if not record then
+        -- Characters.ObserveGUID, but only once the name is known to read.
+        local info = ns.InfoFromGUID(item.guid)
+        if info and info.first then record = ns.Characters.Observe(info.guid, info) end
+    end
     if not record then
         stats.skipped = stats.skipped + 1
         return
@@ -292,12 +324,20 @@ function Capture.Sweep(dry)
 end
 
 --------------------------------------------------------------------------
--- When to listen (SIG-5, SIG-6)
+-- When to listen (SIG-5)
 --------------------------------------------------------------------------
 
 local active = false
 local ticker
 local state, detail = "login", nil
+
+-- Whatever was queued was seen where the user no longer is, and never
+-- recorded, so its stamps go with it. The rest stay: walking back through
+-- a city's gate must not read everyone again.
+local function DropUnrecorded()
+    for i = head, tail do queuedAt[queue[i].guid] = nil end
+    DropQueue()
+end
 
 local function Activate()
     if active then return end
@@ -320,24 +360,19 @@ local function Deactivate()
         ticker = nil
     end
 
-    -- Whatever was queued was seen where the user no longer is, and never
-    -- recorded, so its stamps go with it. The rest stay: walking back through
-    -- a city's gate must not read everyone again.
-    for i = head, tail do queuedAt[queue[i].guid] = nil end
-    DropQueue()
+    DropUnrecorded()
 end
 
--- "active", or why not: "login", "off", "instance", "city" (with the
--- matched map id, zone name or "sanctuary" as the second return, from
--- ns.City in Core/Location.lua).
+-- "active", or why not: "login", "off", "city" (with the matched map id,
+-- zone name or "sanctuary" as the second return, from ns.City in
+-- Core/Location.lua). Instances are no reason any more (SIG-6 lifted, Jan,
+-- 30 Nov 2026; the header says what that changes).
 function Capture.Evaluate()
     local want, why
     if not ns.ownGUID or not ns.db then
         want = "login"
     elseif not ns.db.settings.detectSightings then
         want = "off"
-    elseif IsInInstance and IsInInstance() then
-        want = "instance"
     else
         why = ns.City()
         want = why and "city" or "active"
@@ -376,8 +411,17 @@ function Capture.Cities()
 end
 
 for _, event in ipairs({
-    "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD",
+    "PLAYER_LOGIN",
     "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
 }) do
     ns.On(event, function() Capture.Evaluate() end)
 end
+
+-- Through a loading screen (into a dungeon or a battleground, out again, a
+-- boat to the next continent): whatever waited in the queue was seen on the
+-- other side of it, and Drain would file it under this one. Dropped before
+-- Evaluate, which may sweep the plates here at once.
+ns.On("PLAYER_ENTERING_WORLD", function()
+    DropUnrecorded()
+    Capture.Evaluate()
+end)

@@ -23,13 +23,18 @@
 --            crosses   your deaths, a shallow arc under the ring
 --            skulls    your killing blows, a row under the crosses; then
 --            tally     the enemy's dead you took part in, a pencil tally
---            did       your own claim, assault or defence: the ring
---                      re-inked and a large pennant planted on it
+--            did       your own claims, assaults and defences: the ring
+--                      re-inked and a large pennant planted on it for each
+--                      (Jan, 30 Nov 2026: one pennant a thing you did), its
+--                      `outcome` drawn in it (UI/Journey/Arathi.lua)
 --            box       all of it with the ring and the name: what a strip
 --                      keeps clear of
 --   strips   ArathiStory's (four at most), each at its kind's width,
 --            pasted where the map has nothing of yours, as near its pin
---            as it can be, with a pencil leader to it (AP.Strips)
+--            as it can be, with a pencil leader to it (AP.Strips); a strip
+--            of no base (a blow on a road) has no pin: it is pasted in the
+--            margin, as clear of the map's marks as it can be, with no
+--            leader (Jan, 30 Nov 2026: the map must not invent a place)
 --
 -- Coordinates are the right page's px from its top left (466 x 534), y
 -- down; times are the story's (seconds after the gates).
@@ -92,7 +97,10 @@ AP.HEAD = {
 --   kills    the row `y` under the ring (and `bow` of the arc's bow): a
 --            skull every `skull` px, `gap` px before the tally; the tally
 --            at `tally` scale; `most` skulls at most
---   did      the planted pennant's foot `x`, `y` from the ring, `scale`
+--   did      the first planted pennant's foot `x`, `y` from the ring,
+--            `scale`; each next `step` px right, its foot `lift` px higher
+--            (over the name's top); `most` at most, the last standing for
+--            the rest
 --   pad      round a base's box, what a strip keeps off
 -- (the ring's radius and the name's offset and size are the art's px,
 -- scaled with the map below)
@@ -104,7 +112,7 @@ local MARKS = {
     pennant = { x = -11, y = -3, step = 9, rise = 1.5, most = 4, scale = 0.62, merge = 90, w = 10, h = 14 },
     cross = { y = 19, step = 8.4, bow = 0.35, most = 12, w = 8.2, h = 11 },
     kills = { y = 31, bow = 0.175, skull = 10, gap = 4, tally = 0.72, most = 6, h = 11 },
-    did = { x = 6, y = -4, scale = 1, w = 11, h = 15 },
+    did = { x = 6, y = -4, scale = 1, w = 11, h = 15, step = 10, lift = 4, most = 3 },
     pad = 3,
 }
 AP.MARKS = MARKS
@@ -119,7 +127,7 @@ end
 -- crossing another strip or base `cross` more (a name, its own base's
 -- too, half that); the turns in degrees, by rank.
 AP.STRIP = {
-    w = { friend = 150, nemesis = 160, hardest = 160, revenge = 134, person = 134, did = 134 },
+    w = { friend = 150, nemesis = 160, hardest = 160, revenge = 134, fell = 134, person = 134, did = 134 },
     edge = 6, step = 4, apart = 6, inside = 120, cross = 400, foot = 6,
     turns = { -1.1, -0.7, 1.2, 0.9 },
     stop = 3,
@@ -193,7 +201,8 @@ AP.Pennants = Pennants
 -- Every base's marks laid round its ring: { b, key, x, y, label { x, y, w
 -- }, stain { F, secs, blots { { x, y, r } }, x, y } or nil, pennants { {
 -- x, yb, ours, lines } }, crosses { { x, y, d } }, skulls { { x, y, blow }
--- }, tally { x, y, w, n } or nil, did { x, yb, defended, list } or nil,
+-- }, tally { x, y, w, n } or nil, did { { x, yb, verb, outcome, list } } or
+-- nil (a pennant a thing you did; the last holds the rest past `most`),
 -- box { x, y, w, h } }. `labelWidth(b)` measures a base's name;
 -- `story.faction` is your side (ours: pennants of that side inked).
 function AP.Bases(story, labelWidth)
@@ -265,12 +274,20 @@ function AP.Bases(story, labelWidth)
             Grow(box, x0 - 3, ky - K.h / 2, x0 + w + 3, ky + K.h / 2)
         end
 
-        -- What you did: the planted pennant.
+        -- What you did: a planted pennant each, in time order.
         if #base.did > 0 then
-            local defended = false
-            for _, d in ipairs(base.did) do if d.verb == "d" then defended = true end end
-            o.did = { x = x + D.x, yb = y + D.y, defended = defended, list = base.did }
-            Grow(box, x + D.x - 2, y + D.y - D.h, x + D.x + D.w, y + D.y + 3)
+            o.did = {}
+            for i, d in ipairs(base.did) do
+                local k = min(i, D.most)
+                local p = o.did[k]
+                if p then
+                    p.list[#p.list + 1] = d
+                else
+                    local px, yb = x + D.x + (k - 1) * D.step, y + D.y - (k > 1 and D.lift or 0)
+                    o.did[k] = { x = px, yb = yb, verb = d.verb, outcome = d.outcome, at = d.at, list = { d } }
+                    Grow(box, px - 2, yb - D.h, px + D.w, yb + 3)
+                end
+            end
         end
 
         local p = MARKS.pad
@@ -301,12 +318,13 @@ end
 
 -- Where strip `s` is pinned on the laid bases: x, y and how far short of
 -- it its leader stops. A person who killed you: their crosses there (the
--- nemesis, as the mockup, the ring); revenge: its skull; the rest: the
--- ring.
+-- nemesis, as the mockup, the ring); where you fell: the crosses of those
+-- deaths; revenge: its skull; the rest: the ring. A strip of no base (`b`
+-- 0) has no pin: nil.
 function AP.Pin(s, bases)
     local base = s.b and bases[s.b]
     if not base then return nil end
-    if s.kind == "friend" and s.deaths then
+    if (s.kind == "friend" or s.kind == "fell") and s.deaths then
         local sx, sy, n = 0, 0, 0
         for _, c in ipairs(base.crosses) do
             for _, d in ipairs(s.deaths) do
@@ -376,37 +394,67 @@ end
 -- Each goes where it meets nothing laid (the head, any base's marks and
 -- name, the halls, the strips placed before it) on the page, the nearest
 -- its pin, the page's margins first; a leader that would cross another
--- strip or a base not its own costs more. A strip with nowhere to go is
--- left out. Returns { { s, box { x, y, w, h, turn }, to { x, y, stop },
--- leader (flat points), ex, ey } }.
+-- strip or a base not its own costs more. A strip with no pin (AP.Pin)
+-- goes after the pinned ones, so it takes no place a pinned one wanted:
+-- in the margins first, where it is farthest from every base's marks and
+-- the strips already down, with no leader. A strip with nowhere to go is
+-- left out. Returns, in the order placed, { { s, box { x, y, w, h, turn },
+-- to { x, y, stop } and leader (flat points), ex, ey; or `free` true and
+-- none of them } }.
+-- The gap between boxes a and b, px (0 where they meet).
+local function Gap(a, b)
+    local dx = max(0, b.x - (a.x + a.w), a.x - (b.x + b.w))
+    local dy = max(0, b.y - (a.y + a.h), a.y - (b.y + b.h))
+    return sqrt(dx * dx + dy * dy)
+end
+
 function AP.Strips(list, bases, halls)
     local P, H, ST = AP.PAGE, AP.HEAD, AP.STRIP
     local placed, out = {}, {}
     local blocks = {}
     for _, b in ipairs(bases) do blocks[#blocks + 1] = { box = b.box, b = b.b } end
     for _, h in ipairs(halls or {}) do blocks[#blocks + 1] = { box = h } end
+    -- (the pinned first, in rank; then the free; each keeps its rank's turn)
+    local order = {}
     for k, item in ipairs(list) do
-        local s, w, h = item.s, item.w, item.h
-        local tx, ty, stop = AP.Pin(s, bases)
-        if tx then
-            local best, bestCost
-            local xs = { ST.edge, P.w - ST.edge - w }
-            for x = ST.edge + 12, P.w - ST.edge - w - 12, 12 do xs[#xs + 1] = x end
-            for xi, x in ipairs(xs) do
-                for y = H.top + 2, P.h - ST.foot - h, ST.step do
-                    local box = { x = x, y = y, w = w, h = h }
-                    local ok = true
-                    for _, bl in ipairs(blocks) do
-                        if Meet(box, bl.box) then ok = false break end
+        local tx, ty, stop = AP.Pin(item.s, bases)
+        order[#order + 1] = { k = k, item = item, tx = tx, ty = ty, stop = stop, free = not tx and true or nil }
+    end
+    table.sort(order, function(a, b)
+        if (a.free or false) ~= (b.free or false) then return not a.free end
+        return a.k < b.k
+    end)
+    for _, o in ipairs(order) do
+        local s, w, h = o.item.s, o.item.w, o.item.h
+        local tx, ty = o.tx, o.ty
+        local best, bestCost
+        local xs = { ST.edge, P.w - ST.edge - w }
+        for x = ST.edge + 12, P.w - ST.edge - w - 12, 12 do xs[#xs + 1] = x end
+        for xi, x in ipairs(xs) do
+            for y = H.top + 2, P.h - ST.foot - h, ST.step do
+                local box = { x = x, y = y, w = w, h = h }
+                local ok = true
+                for _, bl in ipairs(blocks) do
+                    if Meet(box, bl.box) then ok = false break end
+                end
+                if ok then
+                    for _, q in ipairs(placed) do
+                        if Meet(box, q.box, ST.apart) then ok = false break end
                     end
-                    if ok then
-                        for _, q in ipairs(placed) do
-                            if Meet(box, q.box, ST.apart) then ok = false break end
-                        end
-                    end
-                    if ok then
+                end
+                if ok then
+                    local cost = xi > 2 and ST.inside or 0
+                    if o.free then
+                        -- (as clear as it can be of everything laid: the
+                        -- nearest base's marks or strip, the farther the
+                        -- better)
+                        local near = 1e9
+                        for _, bl in ipairs(blocks) do near = min(near, Gap(box, bl.box)) end
+                        for _, q in ipairs(placed) do near = min(near, Gap(box, q.box)) end
+                        cost = cost - near
+                    else
                         local fx, fy = From(box, tx, ty)
-                        local cost = sqrt((tx - fx) ^ 2 + (ty - fy) ^ 2) + (xi > 2 and ST.inside or 0)
+                        cost = cost + sqrt((tx - fx) ^ 2 + (ty - fy) ^ 2)
                         for _, q in ipairs(placed) do
                             if Crosses(fx, fy, tx, ty, q.box) then cost = cost + ST.cross end
                         end
@@ -417,17 +465,22 @@ function AP.Strips(list, bases, halls)
                         for _, base in ipairs(bases) do
                             if Crosses(fx, fy, tx, ty, base.label.box) then cost = cost + ST.cross / 2 end
                         end
-                        if not bestCost or cost < bestCost then best, bestCost = box, cost end
                     end
+                    if not bestCost or cost < bestCost then best, bestCost = box, cost end
                 end
             end
-            if best then
-                best.turn = ST.turns[k] or 0
-                local pts, ex, ey = AP.Leader(best, tx, ty, stop or ST.stop)
-                local q = { s = s, box = best, to = { x = tx, y = ty, stop = stop }, leader = pts, ex = ex, ey = ey }
-                placed[#placed + 1] = q
-                out[#out + 1] = q
+        end
+        if best then
+            best.turn = ST.turns[o.k] or 0
+            local q
+            if o.free then
+                q = { s = s, box = best, free = true }
+            else
+                local pts, ex, ey = AP.Leader(best, tx, ty, o.stop or ST.stop)
+                q = { s = s, box = best, to = { x = tx, y = ty, stop = o.stop }, leader = pts, ex = ex, ey = ey }
             end
+            placed[#placed + 1] = q
+            out[#out + 1] = q
         end
     end
     return out

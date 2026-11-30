@@ -325,10 +325,12 @@ end
 -- Note 1, where they were first seen (`first`, ns.Glimpse.Of's): its
 -- heading, its line (the place as every place is written, "Red Rocks,
 -- Mulgore"; with no place, the time) and its sub line (the time; with no
--- place, your level, or nil).
+-- place, your level, or nil). Seen as a battleground's raid formed
+-- (`first.match`, ns.Glimpse.Of's): the battleground, its map's name.
 function PersonText.GlimpseFirst(first, now)
     now = now or ns.Now()
-    local zone = first.mapID and ns.MapName(first.mapID) or nil
+    local zone = first.match and ns.UI.TimelineText.MatchName(first.match)
+        or first.mapID and ns.MapName(first.mapID) or nil
     local place = zone
     if zone and first.subZone and first.subZone ~= zone then place = Fmt(L["%1$s, %2$s"], first.subZone, zone) end
     if place then return GW.first, place, Format.At(first.t, now) end
@@ -372,6 +374,12 @@ function PersonText.GlimpseHinge(row, first, onPrint, now, guid)
     end
     local heading = After(first and first.t, row.time, now)
     if onPrint then return heading, line, levels, nil end
+    -- (a join as a battleground's raid formed: its line names the
+    -- battleground already, and the row's own place is the city you queued
+    -- in; Jan, 30 Nov 2026)
+    if ns.UI.TimelineText.MatchAt(row.time, row.me) and row.type == "group_join" then
+        return heading, line, levels, nil
+    end
     local zone = ns.RowZone(row)
     if not zone then return heading, line, levels, nil end
     local phrase = ns.ZoneIn(row.mapID, zone)

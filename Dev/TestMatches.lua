@@ -223,3 +223,80 @@ TestData.Register("remove", function()
     end
     if ns.Touch then ns.Touch() end
 end)
+
+-- /sdmeter: the damage meter's deaths right now, and how many names read
+-- plain (Arathi round, 30 Nov 2026: in the match, at its end, nothing was
+-- named). A count only; no name is printed or kept.
+SLASH_SDMETER1 = "/sdmeter"
+SlashCmdList.SDMETER = function()
+    if not (C_DamageMeter and C_DamageMeter.GetAvailableCombatSessions) then print("SD meter: no C_DamageMeter") return end
+    local ok, list = pcall(C_DamageMeter.GetAvailableCombatSessions)
+    if not ok or type(list) ~= "table" or ns.IsSecret(list) then print("SD meter: session list unreadable") return end
+    local sessions, deaths, plain, secret, enemy, recap = 0, 0, 0, 0, 0, 0
+    for _, s in ipairs(list) do
+        local id = ns.Plain(s.sessionID)
+        local okS, sess = pcall(C_DamageMeter.GetCombatSessionFromID, id, 9)
+        if okS and type(sess) == "table" and not ns.IsSecret(sess) then
+            sessions = sessions + 1
+            for _, src in ipairs(sess.combatSources or {}) do
+                deaths = deaths + 1
+                if ns.IsSecret(src.name) then secret = secret + 1 elseif src.name then plain = plain + 1 end
+                if not ns.IsSecret(src.factionGroup) and src.factionGroup ~= nil then enemy = enemy + 1 end
+                if not ns.IsSecret(src.deathRecapID) and src.deathRecapID then recap = recap + 1 end
+            end
+        end
+    end
+    print(("SD meter: %d sessions, %d deaths: %d names plain, %d secret; %d marked enemy, %d with a recap id; in instance: %s")
+        :format(sessions, deaths, plain, secret, enemy, recap, tostring((IsInInstance()))))
+end
+
+-- /sdrescue: names the newest closed Arathi's nameless enemy deaths from
+-- the damage meter, for the match of the 30 Nov 2026 round only (closed
+-- before capture kept its nameless list): the meter's sessions since login
+-- paired with the match's fights in order, a fight named only where its
+-- enemy deaths and its nameless ones are as many. Counts only are printed.
+SLASH_SDRESCUE1 = "/sdrescue"
+SlashCmdList.SDRESCUE = function()
+    local m
+    for _, x in ipairs(Matches.All(ns.ownGUID)) do
+        if x.map == Matches.ARATHI and x.state ~= "open" and not x.test then m = x end
+    end
+    if not m then print("SD rescue: no closed Arathi") return end
+    local ok, list = pcall(C_DamageMeter.GetAvailableCombatSessions)
+    if not ok or type(list) ~= "table" or ns.IsSecret(list) then print("SD rescue: session list unreadable") return end
+    local ids = {}
+    for _, s in ipairs(list) do ids[#ids + 1] = ns.Plain(s.sessionID) end
+    table.sort(ids)
+    local fights = m.fights or {}
+    if #ids ~= #fights then print(("SD rescue: %d sessions, %d fights; not paired"):format(#ids, #fights)) return end
+    local own = Matches.Name(ns.NameFromUnit("player"))
+    local named, skipped = 0, 0
+    for i, line in ipairs(fights) do
+        local okS, sess = pcall(C_DamageMeter.GetCombatSessionFromID, ids[i], 9)
+        local enemies = {}
+        if okS and type(sess) == "table" and not ns.IsSecret(sess) then
+            for _, src in ipairs(sess.combatSources or {}) do
+                if not ns.IsSecret(src.factionGroup) and src.factionGroup ~= nil and not ns.IsSecret(src.name) then
+                    enemies[#enemies + 1] = Matches.Name(src.name)
+                end
+            end
+        end
+        local slots = {}
+        local deaths = line:match(";([^;]*)$") or ""
+        local k = 0
+        for d in deaths:gmatch("[^,]+") do
+            k = k + 1
+            if d:match("^:") then slots[#slots + 1] = k end
+        end
+        if #slots == #enemies then
+            for j, slot in ipairs(slots) do
+                local who = enemies[j] and Matches.Ref(m, enemies[j], own)
+                if who and Matches.NameDeath(m, i, slot, who) then named = named + 1 end
+            end
+        else
+            skipped = skipped + #slots
+        end
+    end
+    if ns.Touch then ns.Touch() end
+    print(("SD rescue: named %d enemy deaths; %d left nameless (fights whose counts differ)"):format(named, skipped))
+end

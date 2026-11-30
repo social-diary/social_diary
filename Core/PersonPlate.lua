@@ -47,6 +47,10 @@ local SLACK = 2 * 60
 -- A spot on a zone map for something at `t`: its own when it has one, else
 -- the user's character `me`'s route at that time. mapID, x, y or nil.
 local function Spot(me, mapID, x, y, t)
+    -- (a battleground has no spot: a row in one, or in its raid forming as
+    -- you enter, still carries the city you queued in, and the route there
+    -- too: Matches.Around, Jan's round, 30 Nov 2026)
+    if t and ns.Matches and ns.Matches.Around(t, me) then return nil end
     if mapID and x and ns.ZoneOf(mapID) == mapID then return mapID, x, y end
     local j = me and ns.Journey.For(me)
     if not (j and t) then return nil end

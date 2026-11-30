@@ -142,6 +142,44 @@ local function BlowOn(story, name)
     for _, x in ipairs(story.roads and story.roads.blows or {}) do if x.who == name then return x, 0 end end
 end
 
+-- How a claim or assault of yours ended (ArathiStory's `outcome` and
+-- `held`; Jan, 30 Nov 2026): the strip's graphite (one line, 26
+-- characters at most) and the pennant's second line. A defence has none.
+-- No clock: the flip always comes a minute after the banner, so what
+-- counts is what came of it. The minutes are figures, as the strips'
+-- seconds are ("26 s after they killed you").
+local OUTCOME = {
+    -- It turned ours and stayed ours: "You assaulted the Farm" / "and we
+    -- held it to the end".
+    kept = { strip = L["and we held it to the end##arathi did"], tip = L["We held it to the end##arathi did"] },
+    -- It turned ours, then went: "and we held it for 12 min".
+    held = { strip = L["and we held it for %s##arathi did"],
+             tip = L["We held it for %d minute|We held it for %d minutes##arathi did##plural"] },
+    -- Ours for under a minute (it can't, in practice: a base is held a
+    -- minute before anyone can turn it again).
+    brief = { strip = L["and we held it briefly##arathi did"], tip = L["We held it briefly##arathi did"] },
+    -- They had it back before it turned: after an assault "but they took
+    -- it back"; after a claim of an empty base it was never theirs, "but
+    -- they took it".
+    back = { strip = L["but they took it back##arathi did"], tip = L["They took it back##arathi did"] },
+    taken = { strip = L["but they took it##arathi did"], tip = L["They took it##arathi did"] },
+    -- Still being fought over when the match ended: "but the match ended
+    -- first" (the player remembers the match ending, not a state).
+    open = { strip = L["but the match ended first##arathi did"], tip = L["The match ended first##arathi did"] },
+}
+
+-- A thing you did's outcome in words (`which` "strip" or "tip"), or nil.
+local function Outcome(story, d, b, which)
+    if d.verb == "d" then return nil end
+    if d.outcome == "lost" then return OUTCOME[d.verb == "a" and "back" or "taken"][which] end
+    if d.outcome ~= "took" then return OUTCOME.open[which] end
+    if not d.held then return OUTCOME.kept[which] end
+    local minutes = math.floor(d.held / 60 + 0.5)
+    if d.held < 60 or minutes < 1 then return OUTCOME.brief[which] end
+    if which == "tip" then return ns.Plural(minutes, OUTCOME.held.tip) end
+    return Fmt(OUTCOME.held.strip, Text.LedgerTime(minutes * 60))
+end
+
 -- A strip's words: { head = the hand, sub = the diary's memory (ink), print
 -- = the clocks and figures, graphite = what the diary worked out }.
 function Text.ArathiStrip(s, story)
@@ -173,9 +211,23 @@ function Text.ArathiStrip(s, story)
         else
             w.graphite = Fmt(L["who had killed you %s"], Times(s.times or 1))
         end
+    elseif k == "fell" then
+        -- "You died five times at the Lumber Mill" / "10:21 to 17:44" /
+        -- "out of nineteen in all" (your deaths in the whole match, in
+        -- words; a plural by that count, so a translation can add its noun)
+        w.head = Fmt(L["You died %1$s %2$s##zone"], Times(s.count), Text.ArathiAt(s.b))
+        w.print = Clocks(TimesOf(s.deaths))
+        local all = #Mine(story)
+        if all > s.count then
+            w.graphite = ns.Plural(all, L["out of %s in all|out of %s in all##fell##plural"], Said(all))
+        else
+            -- every death of yours in the match was there
+            w.graphite = L["and nowhere else##fell"]
+        end
     elseif k == "hardest" then
-        -- "Most of your kills were at the Blacksmith" / "19 Alliance dead"
-        w.head = Fmt(L["Most of your kills were %s##zone"], Text.ArathiAt(s.b))
+        -- "You fought hardest at the Blacksmith" / "19 Alliance dead" (the
+        -- enemy's dead you took part in, never "your kills": Jan, 16 and 30 Nov)
+        w.head = Fmt(L["You fought hardest %s##zone"], Text.ArathiAt(s.b))
         w.print = ns.Plural(s.dead, Dead(story).strip)
         if s.won then w.graphite = L["and you were there when we won"] end
     elseif k == "person" then
@@ -200,6 +252,7 @@ function Text.ArathiStrip(s, story)
             w.head = Fmt(L["You claimed %s##base"], the)
         end
         w.print = Clock(s.t)
+        w.graphite = Outcome(story, s, s.b, "strip")
     end
     return w
 end
@@ -295,11 +348,15 @@ function Text.ArathiSeenTip(story, b, lines)
     return BASES[b].name, out
 end
 
--- What you did at a base.
+-- What you did at a base, a pennant's: each thing, and how it ended under
+-- it (Jan, 30 Nov 2026).
 local DID = { c = L["You claimed it at %s"], a = L["You assaulted it at %s"], d = L["You defended it at %s"] }
-function Text.ArathiDidTip(b, list)
+function Text.ArathiDidTip(story, b, list)
     local out = {}
-    for _, x in ipairs(list) do out[#out + 1] = Fmt(DID[x.verb] or DID.c, Clock(x.t)) end
+    for _, x in ipairs(list) do
+        out[#out + 1] = Fmt(DID[x.verb] or DID.c, Clock(x.t))
+        out[#out + 1] = Outcome(story, x, b, "tip")
+    end
     return BASES[b].name, out
 end
 
@@ -329,8 +386,16 @@ function Text.ArathiStripTip(s, story)
         return s.name, lines
     elseif s.kind == "hardest" then
         return Text.ArathiRingTip(story, s.b, s)
+    elseif s.kind == "fell" then
+        -- "Lumber Mill" / "Died here 7 times" / their clocks
+        local clocks = {}
+        for _, d in ipairs(s.deaths or {}) do clocks[#clocks + 1] = Clock(d.t) end
+        lines[1] = ns.Plural(s.count, L["Died here once|Died here %d times##plural"])
+        lines[2] = Format.List(clocks, { max = 6, shown = 5 })
+        return BASES[s.b] and BASES[s.b].name or ROAD, lines
     end
     local w = Text.ArathiStrip(s, story)
     if w.print then lines[1] = w.print end
+    if s.kind == "did" then lines[#lines + 1] = Outcome(story, s, s.b, "tip") end
     return w.head or "", lines
 end

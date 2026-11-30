@@ -149,7 +149,13 @@ local function Moment(c, s, guid)
         m.met = First(s, session.startedAt)
         m.tip = function(_, now)
             if m.met then
-                local words = session.source == "group" and (session.raid and ns.L["Raided together"] or ns.L["Grouped"])
+                -- (a group that formed as a battleground's raid: the
+                -- battleground's words, not "Raided together"; Jan, 30 Nov
+                -- 2026)
+                local TT = ns.UI.TimelineText
+                local match = session.source == "group" and TT.MatchAt(session.startedAt, session.me)
+                local words = match and TT.Battleground(match)
+                    or session.source == "group" and (session.raid and ns.L["Raided together"] or ns.L["Grouped"])
                     or PersonText.TogetherTip(seconds, session.startedAt, now)
                 return PersonText.MetTip(words, session.startedAt, now)
             end

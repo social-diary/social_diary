@@ -23,7 +23,9 @@
 --           (`kind = "mark"`) with its tooltip (Text.Arathi*Tip); a diary
 --           person's opens their page
 --   strips  ArathiStory's, pasted where the map has nothing of yours, each
---           with a pencil leader to its pin (Text.ArathiStrip); a diary
+--           with a pencil leader to its pin (Text.ArathiStrip; one of no
+--           base, a blow on a road, pasted clear of the marks with no
+--           leader: Jan, 30 Nov 2026); a diary
 --           person's name underlined in rubric, their strip opening their
 --           page; under the mouse or the pad a person's strip rings their
 --           marks on the map with the pen
@@ -69,7 +71,14 @@ local INK, STRONG, FADED, GRAPHITE, RUBRIC, PAPER = Style.INK, Style.INK_STRONG,
 --            `pole` px; the paper behind it `halo` px
 --   tally    the enemy's dead in pencil: strokes `h` px at `width`, on a
 --            paper band at `paper`
---   did      the planted pennant: its scale; a defence's foot-stroke `foot` px
+--   did      the planted pennants: their scale; a defence's foot-stroke
+--            `foot` px. How a claim or assault ended is drawn in its flag
+--            (Jan, 30 Nov 2026), in the pen alone so it never reads as a
+--            side (the seen pennants' ink and graphite are the sides):
+--            "took" the flag inked whole; nil (still contested at the end)
+--            only its upper half inked, the lower drawn round; "lost" drawn
+--            round, not inked, and struck through once (`strike` px past
+--            the flag, `width`)
 --   stain    the trail's rust; at most `base` pieces of blot at a base,
 --            shared among its fights
 --   strip    the strip's writing (the story page's sizes, STORY_LOOK.strip)
@@ -86,7 +95,7 @@ local LOOK = {
         noseY = 1.4, tooth = { 0.55, 1.2 }, toothX = 0.85, toothY = 3.3 },
     pennant = { pole = 1.1, hollow = 0.9 },
     tally = { h = 10, width = 1.3, lean = 0.5, rise = 7.2, paper = 0.55 },
-    did = { scale = 1, foot = 6 },
+    did = { scale = 1, foot = 6, strike = 2.5, width = 1.3 },
     stain = { base = 150 },
     ring = { r = 6, width = 1.3, step = 3 },
     level = { stub = 3, strip = 3, marks = 21 },
@@ -154,33 +163,56 @@ local function Skull(bg, x, y, s)
 end
 
 -- A pennant on its pole, its foot at x, yb, `s` its scale: ours filled in
--- strong ink (a swallow-tail, two quads), theirs hollow in graphite.
-local function Pennant(bg, x, yb, ours, s)
+-- strong ink (a swallow-tail, two quads), theirs hollow in graphite. What
+-- you did (`ended`: LOOK.did): "took" or a defence filled; "open" (still
+-- contested) its upper quad filled, the rest drawn round in ink; "lost"
+-- drawn round in ink and struck through.
+local function Pennant(bg, x, yb, ours, s, ended)
     local P = LOOK.pennant
     local y0 = yb - 14 * s
     local col = ours and STRONG or GRAPHITE
     Line(bg, x, yb, x, y0, P.pole * max(0.8, s), col, 1, 2)
     local pts = { { 0, 0 }, { 10, 3 }, { 5.6, 4.6 }, { 10, 7 }, { 0, 8.6 } }
     local function At(i) return x + pts[i][1] * s, y0 + pts[i][2] * s end
-    if ours then
-        local x1, y1 = At(1)
-        local x2, y2 = At(2)
-        local x3, y3 = At(3)
-        local x4, y4 = At(4)
-        local x5, y5 = At(5)
-        local mx, my = x, y0 + 4.3 * s
-        for _, q in ipairs({ { x1, y1, x2, y2, x3, y3, mx, my }, { mx, my, x3, y3, x4, y4, x5, y5 } }) do
-            local t = Tex(bg, "arathiFlag", 2)
-            SK.Quad(bg, { x1 = q[1], y1 = q[2], x2 = q[3], y2 = q[4], x3 = q[5], y3 = q[6], x4 = q[7], y4 = q[8],
-                r = col[1], g = col[2], b = col[3], a = 1 }, nil, "OVERLAY", 2, t)
-        end
-    else
-        for i = 1, 5 do
+    local x1, y1 = At(1)
+    local x2, y2 = At(2)
+    local x3, y3 = At(3)
+    local x4, y4 = At(4)
+    local x5, y5 = At(5)
+    local mx, my = x, y0 + 4.3 * s
+    local function Fill(q)
+        local t = Tex(bg, "arathiFlag", 2)
+        SK.Quad(bg, { x1 = q[1], y1 = q[2], x2 = q[3], y2 = q[4], x3 = q[5], y3 = q[6], x4 = q[7], y4 = q[8],
+            r = col[1], g = col[2], b = col[3], a = 1 }, nil, "OVERLAY", 2, t)
+    end
+    -- (the edges from point i to i + 1, the pole's side left to the pole)
+    local function Round(from)
+        for i = from, 4 do
             local ax, ay = At(i)
-            local bx, by = At(i % 5 + 1)
-            if i < 5 then Line(bg, ax, ay, bx, by, P.hollow, col, 0.95, 2) end
+            local bx, by = At(i + 1)
+            Line(bg, ax, ay, bx, by, P.hollow * (ours and 1.2 or 1), col, 0.95, 2)
         end
     end
+    if ours and ended ~= "open" and ended ~= "lost" then
+        Fill({ x1, y1, x2, y2, x3, y3, mx, my })
+        Fill({ mx, my, x3, y3, x4, y4, x5, y5 })
+    elseif ended == "open" then
+        Fill({ x1, y1, x2, y2, x3, y3, mx, my })
+        Round(3)
+    else
+        Round(1)
+    end
+    if ended == "lost" then
+        local D = LOOK.did
+        Line(bg, x - D.strike * s, y5 + D.strike * s, x2 + D.strike * s, y1 - D.strike * s, D.width * s, STRONG, 1, 2)
+    end
+end
+
+-- How a thing you did ended, as Pennant draws it: "took", "lost", "open"
+-- (a claim or assault still contested at the end); nil for a defence.
+local function Ended(d)
+    if d.verb == "d" then return nil end
+    return d.outcome or "open"
 end
 
 -- The tally of `n` at x (its left), y (its middle), scale `s`, in `colour`.
@@ -349,9 +381,9 @@ local function DrawBase(bg, story, map, base, hardest, seed)
             function() return Text.ArathiTallyTip(story, T.n) end)
     end
 
-    -- What you did: the ring inked over, the pennant planted on it.
+    -- What you did: the ring inked over, a pennant planted for each thing,
+    -- how it ended in its flag.
     if base.did then
-        local D = base.did
         local pts, n = {}, 26
         for i = 0, n do
             local a = 3.7 + i / (n - 2) * 2 * pi
@@ -359,9 +391,15 @@ local function DrawBase(bg, story, map, base, hardest, seed)
             pts[#pts + 1] = base.y + sin(a) * AP.MARKS.ring.r
         end
         SK.PenLine(bg, pts, 1.6, STRONG, 0.95, 2, "arathiDidRing")
-        Pennant(bg, D.x, D.yb, true, LOOK.did.scale)
-        if D.defended then Line(bg, D.x - LOOK.did.foot / 2, D.yb, D.x + LOOK.did.foot / 2, D.yb, 1.4, STRONG, 1, 2) end
-        Mark(bg, map, "did:" .. b, Box(D.x + 4, D.yb - 8, 14, 18), function() return Text.ArathiDidTip(b, D.list) end)
+        for _, D in ipairs(base.did) do
+            local first = D.list[1]
+            Pennant(bg, D.x, D.yb, true, LOOK.did.scale, Ended(first))
+            if first.verb == "d" then
+                Line(bg, D.x - LOOK.did.foot / 2, D.yb, D.x + LOOK.did.foot / 2, D.yb, 1.4, STRONG, 1, 2)
+            end
+            Mark(bg, map, "did:" .. b .. ":" .. floor(first.t), Box(D.x + 4, D.yb - 8, 14, 18),
+                function() return Text.ArathiDidTip(story, b, D.list) end)
+        end
     end
 
     -- The ring itself: the base, the dead and your deaths there.
@@ -375,7 +413,10 @@ end
 -- A strip
 --------------------------------------------------------------------------
 
--- A strip's small drawing beside its print: { kind, n, w }.
+-- A strip's small drawing beside its print: { kind, n, w }. The hardest
+-- place's has none: its tally is on the map under the base, and on the
+-- strip it pushed "28 Alliance dead" off the edge (Jan's screenshot, 30
+-- Nov 2026).
 local function Glyph(s, story)
     local k = s.kind
     if k == "friend" or k == "nemesis" then
@@ -383,11 +424,13 @@ local function Glyph(s, story)
         return n > 0 and { kind = "crosses", n = n, w = n * 8 + 2 } or nil
     elseif k == "revenge" then
         return { kind = "revenge", w = 22 }
-    elseif k == "hardest" then
-        local s2 = AP.MARKS.kills.tally
-        return { kind = "tally", n = s.dead, w = AP.TallyWidth(s.dead) * s2 + 2 }
-    elseif k == "person" or k == "did" then
-        return { kind = "pennant", w = 12, ours = k == "did" }
+    elseif k == "fell" then
+        local n = min(s.count or 0, 6)
+        return n > 0 and { kind = "crosses", n = n, w = n * 8 + 2 } or nil
+    elseif k == "person" then
+        return { kind = "pennant", w = 12, ours = false }
+    elseif k == "did" then
+        return { kind = "pennant", w = 12, ours = true, ended = Ended(s) }
     end
 end
 
@@ -447,6 +490,22 @@ local function DrawGlyph(strip, g, lx, ly)
         SK.StripDisc(strip, x, y + S.noseY * s, S.nose * s, paper, 1)
     elseif g.kind == "tally" then
         TallyStrokes(function(x1, y1, x2, y2, w) L(x1, y1, x2, y2, w) end, g.n, lx, ly, AP.MARKS.kills.tally)
+    elseif g.kind == "pennant" and g.ours and (g.ended == "open" or g.ended == "lost") then
+        -- (how your claim or assault ended, as the map's flag draws it:
+        -- drawn round in ink, its upper half inked or the flag struck)
+        local x, y, k = lx + 2, ly - 7, 0.8
+        L(x, y, x, y + 13 * k, 1.1 * k)
+        local top, mid, foot = y + 0.5 * k, y + 4 * k, y + 8 * k
+        L(x, top, x + 10 * k, mid, 0.9)
+        L(x + 10 * k, mid, x, foot, 0.9)
+        if g.ended == "open" then
+            for j = 0, 1 do
+                local yy = y + (1 + j * 1.6) * k
+                L(x, yy, x + (10 - j * 2) * k, yy, 1.8 * k)
+            end
+        else
+            L(x - 2 * k, foot + 2 * k, x + 12 * k, top - 2 * k, 1.1)
+        end
     elseif g.kind == "pennant" then
         K.Pennant(strip, lx + 2, ly - 7, g.ours, 0.8)
     end
@@ -481,9 +540,14 @@ local function PersonRings(bg, marks)
 end
 
 -- The marks a person strip rings: the crosses of the deaths they dealt, a
--- revenge's skull too.
+-- revenge's skull too; where you fell, the crosses of those deaths.
 local function PersonMarks(s, bases)
     local out = {}
+    if s.kind == "fell" then
+        local base = bases[s.b]
+        for _, c in ipairs(base and base.crosses or {}) do out[#out + 1] = c end
+        return out
+    end
     if not (s.kind == "friend" or s.kind == "nemesis" or s.kind == "revenge") then return out end
     for _, base in ipairs(bases) do
         for _, c in ipairs(base.crosses) do
@@ -545,14 +609,15 @@ local function DrawStrip(bg, k, q, plan, story, match, bases)
     SK.Trace(bg, { k = "strip", s = strip, b = b, paper = paper })
 
     -- The leader, in pencil; inked, and the person's marks ringed, while
-    -- the strip is looked at.
-    local strokes = SK.PenLine(bg, q.leader, LD.width, GRAPHITE, LD.alpha, 3, "storyLeader")
-    local dot = SK.Dot(bg, q.ex, q.ey, LD.dot, GRAPHITE, 0.9, "storyLeaderDot")
+    -- the strip is looked at. A strip of no base has no leader (Jan, 30
+    -- Nov 2026: the map must not invent a place for it).
+    local strokes = q.leader and SK.PenLine(bg, q.leader, LD.width, GRAPHITE, LD.alpha, 3, "storyLeader") or {}
+    local dot = q.leader and SK.Dot(bg, q.ex, q.ey, LD.dot, GRAPHITE, 0.9, "storyLeaderDot")
     local rings = PersonRings(bg, PersonMarks(s, bases))
     local function Ink(hot)
         local c, a = hot and STRONG or GRAPHITE, hot and LD.hot or LD.alpha
         for _, t in ipairs(strokes) do t:SetColorTexture(c[1], c[2], c[3], a) end
-        dot:SetVertexColor(c[1], c[2], c[3], hot and 1 or 0.9)
+        if dot then dot:SetVertexColor(c[1], c[2], c[3], hot and 1 or 0.9) end
         for _, t in ipairs(rings) do t:SetShown(hot) end
     end
 
@@ -684,7 +749,8 @@ function YourDiary.DrawArathi(e, match, back)
         local plan
         for _, it in ipairs(list) do if it.s == q.s then plan = it.plan end end
         local hit, strip = DrawStrip(bg, k, q, plan, story, match, bases)
-        map.strips[#map.strips + 1] = { box = q.box, hit = hit, strip = strip, s = q.s, to = { q.to.x, q.to.y } }
+        map.strips[#map.strips + 1] = { box = q.box, hit = hit, strip = strip, s = q.s,
+            to = q.to and { q.to.x, q.to.y } or nil, free = q.free }
     end
 
     K.Finish(bg)

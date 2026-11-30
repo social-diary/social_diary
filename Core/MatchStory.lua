@@ -449,8 +449,7 @@ local function Candidates(story, match, ctx, opts)
         local t = at - (match.startedAt or 0) - t0
         local dup
         for _, m in ipairs(mine) do if math.abs(m.t - t) <= 3 then dup = m end end
-        local killer = match.killers and match.killers[i]
-        if killer == "" then killer = nil end   -- a forgotten or rolled-up stranger
+        local killer = ns.Matches.Killer(match, i)   -- (never "", never you)
         if dup then dup.killer = dup.killer or killer
         else mine[#mine + 1] = { t = t, killer = killer, carry = CarryAt(story, t) } end
     end

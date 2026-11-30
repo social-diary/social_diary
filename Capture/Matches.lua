@@ -271,8 +271,11 @@ local function RecapKiller(recapID)
     if not ok or type(events) ~= "table" or ns.IsSecret(events) then return nil end
     local killer
     for _, e in ipairs(events) do
-        local okE, overkill, name = pcall(function() return e.overkill, e.sourceName end)
-        if okE and type(P(overkill)) == "number" and P(overkill) > 0 then killer = Matches.Name(P(name)) end
+        local okE, overkill, name, guid = pcall(function() return e.overkill, e.sourceName, e.sourceGUID end)
+        -- (never you: your own damage is in a recap too, Killer below)
+        if okE and type(P(overkill)) == "number" and P(overkill) > 0 and P(guid) ~= ns.ownGUID then
+            killer = Matches.Name(P(name))
+        end
     end
     return killer
 end
@@ -377,10 +380,11 @@ ns._test.MatchWalk = Walk
 -- found again by its recap id, else by its place in the session's list.
 local function Rename(match)
     local meter = match.meter
-    if not (meter and meter.unnamed and next(meter.unnamed)) then return end
+    local unnamed = (meter and meter.unnamed) or match.unnamed
+    if not (unnamed and next(unnamed)) then return end
     if not (C_DamageMeter and C_DamageMeter.GetCombatSessionFromID) then return end
     local own, left, named, bySession = OwnName(), {}, 0, {}
-    for _, u in ipairs(meter.unnamed) do
+    for _, u in ipairs(unnamed) do
         local list = bySession[u.session]
         if not list then
             list = Sources(u.session, DEATHS)
@@ -397,8 +401,21 @@ local function Rename(match)
             left[#left + 1] = u
         end
     end
-    meter.unnamed = left
+    if meter then meter.unnamed = left else match.unnamed = left[1] and left or nil end
     ns.Debug("Named %d enemy deaths after the end; %d still nameless.", named, #left)
+end
+
+-- Out of the instance: the matches closed with enemies still nameless get
+-- their one try now (the names are secret inside it to the end, plain
+-- outside; the meter keeps its sessions through a /reload, not a logout,
+-- and a recap id must match, so nothing is named wrongly after one).
+local function RenameClosed()
+    for _, m in ipairs(Matches.All(ns.ownGUID)) do
+        if m.unnamed and m.state ~= "open" then
+            pcall(Rename, m)
+            m.unnamed = nil
+        end
+    end
 end
 ns._test.MatchRename = Rename
 
@@ -692,6 +709,7 @@ local function Check()
             ns.Fire("SD_MATCH_CLOSED", open)
         end
     end
+    if not (IsInInstance and P(IsInInstance()) == true) then RenameClosed() end
 end
 ns._test.MatchCheck = Check
 
@@ -789,7 +807,9 @@ local function Killer()
         local okE, overkill, name, guid = pcall(function() return e.overkill, e.sourceName, e.sourceGUID end)
         if okE then
             overkill, name, guid = P(overkill), P(name), P(guid)
-            if ns.SafeGUID(guid) then
+            -- (your own damage is in the recap too, a self-inflicted tick
+            -- dealing the overkill: you are never your own killer)
+            if ns.SafeGUID(guid) and guid ~= ns.ownGUID then
                 local n = Matches.Name(name)
                 if n and not seen[n] then seen[n] = true names[#names + 1] = n end
                 if type(overkill) == "number" and overkill > 0 then killer = n end

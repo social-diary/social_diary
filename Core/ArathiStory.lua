@@ -19,9 +19,16 @@
 --     seen    { { t, kind, side, who } } the base turning while you stood
 --             there: kind "claim", "assault", "taken", "defended"; side 0
 --             Horde, 1 Alliance (who did it); who a name from the line
---     did     { { t, verb } } your own claims ("c"), assaults ("a") and
---             defences ("d")
---   strips    at most STRIP.most, rarest kind first (KINDS), one a person
+--     did     { { t, verb, outcome } } your own claims ("c"), assaults
+--             ("a") and defences ("d"); a claim's or assault's outcome
+--             "took" (the base turned ours after it), "lost" (they had it
+--             back first) or nil (still contested at the end); `held` the
+--             seconds a base you took stayed ours, nil to the end; its taking
+--             is not in `seen` again (Jan, 30 Nov 2026: one pennant a
+--             thing you did, how it ended in it)
+--   strips    at most STRIP.most, rarest kind first (KINDS), one a person;
+--             a strip at no base (`b` 0, a blow on the road) is pasted
+--             without a pin (Jan, 30 Nov 2026)
 --   blows     { found, board } your blows the meter found, the board's count
 --   dead      the enemy's dead you took part in, in all
 --
@@ -36,11 +43,12 @@ local Matches
 
 -- The strips (arathi-strips-copy.md, Jan 16 Nov): a nemesis killed you
 -- `nemesis` times or more; the hardest place has `hardest` of the enemy's
--- dead you took part in or more, a blow of yours, and more than half of
--- your placed ones; revenge counts a blow on someone who had killed you
+-- dead you took part in or more and more than half of your placed ones (a
+-- blow of yours there no longer asked: Jan, 30 Nov 2026, the Blacksmith's
+-- 22 with the one blow on a road); `fell` of your deaths at one base; revenge counts a blow on someone who had killed you
 -- earlier, `soon` the seconds it still reads "N s after they killed you";
 -- at most `most` strips a page.
-Story.STRIP = { nemesis = 3, hardest = 10, soon = 60, most = 4 }
+Story.STRIP = { nemesis = 3, hardest = 10, fell = 3, soon = 60, most = 4 }
 
 -- Honour lines: most are kills; the resource bonus comes as a bigger
 -- amount now and then (13 Nov: six 80s among 1-3s, every 4-5 minutes). An
@@ -54,6 +62,7 @@ Story.KINDS = {
     { kind = "friend", est = 0.05 },   -- a diary person killed you
     { kind = "nemesis", est = 0.15 },  -- one enemy, `nemesis` times or more, never got back
     { kind = "revenge", est = 0.3 },   -- you killed someone who had killed you
+    { kind = "fell", est = 0.35 },     -- you died `fell` times or more at one base
     { kind = "person", est = 0.4 },    -- a diary person did something at a base
     { kind = "did", est = 0.6 },       -- your own claim, assault or defence
     { kind = "hardest", est = 0.8 },   -- where most of your kills were
@@ -125,7 +134,16 @@ function Story.Build(match, opts)
         if ref == "0" then return opts.own or true end
         return Matches.RefName(match, ref)
     end
-    local story = { match = match, t0 = t0, T = math.max(match.duration or 0, 1), roads = Place(),
+    -- (a match still open has no duration yet: it runs to the last thing
+    -- recorded, as Warsong's story does, Core/MatchStory.lua)
+    local last = 0
+    local function Seen(list)
+        for _, x in ipairs(list) do last = math.max(last, (x.t or 0) - t0) end
+    end
+    Seen(Matches.Combats(match)); Seen(Matches.Wheres(match)); Seen(Matches.BaseStates(match))
+    Seen(Matches.Acts(match)); Seen(Matches.Honours(match))
+    for _, at in ipairs(match.deaths or {}) do last = math.max(last, Matches.Rel(match, at) - t0) end
+    local story = { match = match, t0 = t0, T = math.max(match.duration or 0, last, 1), roads = Place(),
         bases = {}, won = Matches.Won(match), faction = match.faction }
     for b, base in ipairs(Matches.BASES) do
         story.bases[b] = Place()
@@ -142,8 +160,7 @@ function Story.Build(match, opts)
     local mine = {}
     for i, at in ipairs(match.deaths or {}) do
         local t = Matches.Rel(match, at)
-        local killer = match.killers and match.killers[i]
-        if killer == "" then killer = nil end
+        local killer = Matches.Killer(match, i)
         local against = {}
         for ref in ((match.against and match.against[i]) or ""):gmatch("[^,]+") do
             local n = Name(ref)
@@ -187,6 +204,29 @@ function Story.Build(match, opts)
             if a.b == b and a.verb == verb and math.abs(a.t - t) <= 3 then return Name(a.who) end
         end
     end
+    -- How your claim or assault at base `b`, time `t`, ended: the base's
+    -- first change after it that is not your side's own contesting. States
+    -- (Matches.BaseStates): 1/2 held by Alliance/Horde, 3/4 contested by
+    -- Alliance/Horde.
+    local ours = match.faction == 1 and 1 or 2
+    local ourAssault = match.faction == 1 and 3 or 4
+    -- A base you took is then held until its next change that is not ours
+    -- (`held` seconds), or to the end (nil): the flip always comes a
+    -- minute after the banner, so its clock says nothing (Jan, 30 Nov 2026).
+    local function Outcome(b, t)
+        local list = Matches.BaseStates(match)
+        for i, e in ipairs(list) do
+            if e.b == b and e.t > t - 3 and e.state ~= ourAssault and e.state ~= 0 then
+                if e.state ~= ours then return "lost", e.t end
+                for j = i + 1, #list do
+                    local f = list[j]
+                    if f.b == b and f.state ~= ours then return "took", e.t, f.t - e.t end
+                end
+                return "took", e.t, nil
+            end
+        end
+    end
+
     local prev = {}
     for _, e in ipairs(Matches.BaseStates(match)) do
         local was = prev[e.b]
@@ -218,10 +258,25 @@ function Story.Build(match, opts)
     for _, a in ipairs(acts) do
         if a.who == "0" and VERB[a.verb] and story.bases[a.b] then
             local x = { t = a.t - t0, verb = a.verb, b = a.b }
+            if a.verb ~= "d" then x.outcome, x.at, x.held = Outcome(a.b, a.t) end
             local list = story.bases[a.b].did
             list[#list + 1] = x
             did[#did + 1] = x
         end
+    end
+
+    -- Your own claims and assaults, and the takings that were theirs, are
+    -- the pennants of what you did, not of what you saw.
+    for _, base in ipairs(story.bases) do
+        local keep = {}
+        for _, e in ipairs(base.seen) do
+            local yours = (e.kind == "claim" or e.kind == "assault") and e.who ~= nil and e.who == (opts.own or true)
+            for _, x in ipairs(base.did) do
+                if e.kind == "taken" and x.at and e.t == x.at - t0 then yours = true end
+            end
+            if not yours then keep[#keep + 1] = e end
+        end
+        base.seen = keep
     end
 
     story.strips = Story.Strips(story, match, mine, blows, did, acts, Name)
@@ -308,6 +363,18 @@ function Story.Strips(story, match, mine, blows, did, acts, Name)
         end
     end
 
+    -- Where you died `fell` times or more: the base with the most (the
+    -- latest on a tie).
+    local fellB, fellN, fellT = 0, 0, -1
+    for b, p in ipairs(story.bases) do
+        local n = #p.deaths
+        local last = p.deaths[n]
+        if n >= S.fell and (n > fellN or (n == fellN and last.t > fellT)) then fellB, fellN, fellT = b, n, last.t end
+    end
+    if fellB > 0 then
+        Add({ kind = "fell", b = fellB, count = fellN, t = fellT, deaths = story.bases[fellB].deaths })
+    end
+
     -- A diary person seen at a base in the lines (either side).
     local seenPerson = {}
     for _, a in ipairs(acts) do
@@ -321,7 +388,8 @@ function Story.Strips(story, match, mine, blows, did, acts, Name)
 
     -- Your first claim, assault or defence.
     if did[1] then
-        Add({ kind = "did", t = did[1].t, b = did[1].b, verb = did[1].verb, count = #did })
+        Add({ kind = "did", t = did[1].t, b = did[1].b, verb = did[1].verb, count = #did, outcome = did[1].outcome,
+            held = did[1].held })
     end
 
     -- Where most of your kills were.
@@ -330,7 +398,7 @@ function Story.Strips(story, match, mine, blows, did, acts, Name)
         placed = placed + p.dead
         if p.dead > best then best, bestB = p.dead, b end
     end
-    if bestB > 0 and best >= S.hardest and #story.bases[bestB].blows > 0 and best * 2 > placed then
+    if bestB > 0 and best >= S.hardest and best * 2 > placed then
         local Placed = Placer(match)
         local endT = (match.duration and Start(match) + match.duration) or nil
         Add({ kind = "hardest", t = story.T, b = bestB, dead = best, blows = #story.bases[bestB].blows,

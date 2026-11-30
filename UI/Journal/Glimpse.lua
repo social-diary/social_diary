@@ -387,7 +387,11 @@ function Glimpse.New(parent)
         now = now or ns.Now()
         self.g = g
         LayHeader(g)
-        local pick = ns.PersonPlate.Glimpse(g.guid, g)
+        -- (first seen as a battleground's raid formed: no print. The
+        -- route there is the city you queued in, and a battleground's map
+        -- is no zone map the plates draw; the notes lie side by side, the
+        -- first naming the battleground. Jan, 30 Nov 2026)
+        local pick = not (g.first and g.first.match) and ns.PersonPlate.Glimpse(g.guid, g) or nil
         local plated = self.print:DrawGlimpse(pick, g, now)
         self.plated = plated
         local bottom = LayNotes(g, plated, now)

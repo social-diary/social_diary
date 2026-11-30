@@ -611,8 +611,9 @@ end
 -- meeting them, and the journal shows it with less weight.
 --
 -- Built from the sighting pipeline's pulses, which come at most once a minute
--- per character and stop in cities and instances (SIG-5, SIG-6). Pulses
--- within the session gap of each other make one stretch. A stretch needs
+-- per character and stop in cities (SIG-5); since Jan, 30 Nov 2026 they
+-- run in instances too (SIG-6 lifted). Pulses within the session gap of
+-- each other make one stretch. A stretch needs
 -- AROUND_MIN pulses to count as "repeatedly"; anything shorter was a glimpse,
 -- and is overwritten by the next stretch rather than kept forever.
 --
