@@ -46,6 +46,9 @@ local function MatchOf(guid, t, me)
     local Matches = ns.Matches
     local m = Matches and Matches.Around and Matches.Around(t, me)
     if not m then return nil end
+    -- (on its board: an enemy never joins your group, Jan's round, 30 Nov
+    -- 2026: "first seen in Orgrimmar")
+    if Matches.OnBoard(m, guid) then return m end
     for _, row in ipairs(ns.Interactions.For(guid) or {}) do
         if row.type == "group_join" and Matches.Around(row.time, row.me) == m then return m end
     end

@@ -15,7 +15,6 @@ ns.Locale.Add("ruRU", {
     ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "в дневник автоматически добавлено: |cffffffff%1$s|r — %2$s.",
     ["minutes in a row##autounit"] = "мин подряд",
     ["Where##autooption"] = "Где",
-    ["Battlegrounds never count."] = "Поля боя не в счёт.",
     ["Open world##autoplace"] = "Открытый мир",
     ["Dungeons##autoplace"] = "Подземелья",
     ["Raids##autoplace"] = "Рейды",

@@ -680,6 +680,8 @@ end
 -- inside it): what makes a first sighting at the match's edge theirs in the
 -- battleground rather than the queue's city.
 local function JoinedIn(guid, m)
+    -- (or on its board: an enemy never joins your group)
+    if ns.Matches.OnBoard(m, guid) then return true end
     for _, row in ipairs(guid and ns.Interactions.For(guid) or {}) do
         if row.type == "group_join" and MatchAt(row.time, row.me) == m then return true end
     end

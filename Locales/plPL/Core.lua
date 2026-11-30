@@ -13,7 +13,6 @@ ns.Locale.Add("plPL", {
     ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "automatycznie dodano |cffffffff%1$s|r do dziennika: %2$s.",
     ["minutes in a row##autounit"] = "min z rzędu",
     ["Where##autooption"] = "Gdzie",
-    ["Battlegrounds never count."] = "Pola bitew nigdy się nie liczą.",
     ["Open world##autoplace"] = "Otwarty świat",
     ["Dungeons##autoplace"] = "Podziemia",
     ["Raids##autoplace"] = "Rajdy",

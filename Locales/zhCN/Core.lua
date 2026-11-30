@@ -13,7 +13,6 @@ ns.Locale.Add("zhCN", {
     ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "已自动将|cffffffff%1$s|r添加到日记：%2$s。",
     ["minutes in a row##autounit"] = "分钟（连续）",
     ["Where##autooption"] = "地点",
-    ["Battlegrounds never count."] = "战场从不计算在内。",
     ["Open world##autoplace"] = "野外",
     ["Dungeons##autoplace"] = "副本",
     ["Raids##autoplace"] = "团队副本",

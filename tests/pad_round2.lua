@@ -210,6 +210,19 @@ ns.UI.RedrawJourneyPage()
 --------------------------------------------------------------------------
 Section("a person's plate: A among its marks; none, no prompt")
 
+-- A moment inside a battleground match has no spot (Core/PersonPlate.lua's
+-- Spot, Matches.Around: Jan's round, 30 Nov 2026), and /sd testdata puts
+-- Tester in three made-up matches (Dev/TestMatches.lua) over the moment
+-- their plate would show. This section is the pad on a plate and its road,
+-- so it reads the plate of a diary with no matches in it; the match's own
+-- effect on the plate is checked at the end.
+local held = {}
+for _, m in ipairs(ns.Matches.All()) do
+    if m.test then held[#held + 1] = m ns.Matches.Remove(m.id) end
+end
+Check(#held > 0, "setup: testdata has no matches to set aside")
+ns.Touch()
+
 ns.UI.SetJournalView("people")
 local scope = Pad.Scope("people")
 local p = J.journal.profile
@@ -247,3 +260,46 @@ Eq(Legend().PAD3, "See the map", "X's prompt gone too")
 Press("PAD1")
 Eq(At().key, "plate", "A on an empty print moved the pad")
 Check(not scope.inPlate, "A on an empty print went in")
+
+--------------------------------------------------------------------------
+Section("a person's plate: no spot for a moment inside a match")
+
+do
+    local PP, Matches = ns.PersonPlate, ns.Matches
+    local guid = tester.guid
+    local before = PP.Pick(guid)
+    Check(before and before.t and not before.fallback, "setup: their plate shows a moment")
+    Eq(Matches.Around(before.t, ns.ownGUID), nil, "setup: the moment already in a match")
+    local function Pick(start, length)
+        local m = Matches.New({ test = true, me = ns.ownGUID, map = 489, mapName = "Warsong Gulch",
+            startedAt = start, endedAt = start + length, duration = length, faction = 0, state = "complete" })
+        ns.Touch()
+        local pick = PP.Pick(guid)
+        Matches.Remove(m.id)
+        ns.Touch()
+        return pick, m
+    end
+    -- In the match: the plate shows something else, never a moment in it.
+    local inside, m = Pick(before.t - 300, 600)
+    Check(not inside or inside.t ~= before.t, "a moment inside a match still has its spot")
+    -- (only the moment's own spot is promised away: the route's pools and
+    -- stays round it are real places, and may fall in the window)
+    if inside then
+        Check(not (inside.t >= m.startedAt - Matches.JOIN and inside.t <= m.endedAt),
+            "the plate moved onto another moment inside the match")
+    end
+    -- In the raid forming as you enter (a minute before the match opened):
+    -- no spot either.
+    local forming = Pick(before.t + 60, 600)
+    Check(not forming or forming.t ~= before.t, "a moment a minute before a match opened still has its spot")
+    -- Opened more than JOIN s after it, or ended before it: the moment is
+    -- its own. (Short matches, so they cover nothing else of theirs.)
+    local early = Pick(before.t + Matches.JOIN + 5, 1)
+    Eq(early and early.t, before.t, "a match opened after the raid's minute took its spot")
+    local after = Pick(before.t - 3, 1)
+    Eq(after and after.t, before.t, "a match that ended before the moment took its spot")
+end
+
+-- (testdata's matches back, as they were)
+for _, m in ipairs(held) do ns.db.matches[m.id] = m end
+ns.Touch()

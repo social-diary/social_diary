@@ -14,7 +14,6 @@ ns.Locale.Add("zhTW", {
     ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "已自動將|cffffffff%1$s|r加入日記：%2$s。",
     ["minutes in a row##autounit"] = "分鐘（連續）",
     ["Where##autooption"] = "地點",
-    ["Battlegrounds never count."] = "戰場一律不算。",
     ["Open world##autoplace"] = "野外",
     ["Dungeons##autoplace"] = "地城",
     ["Raids##autoplace"] = "團隊副本",

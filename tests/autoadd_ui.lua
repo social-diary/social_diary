@@ -226,19 +226,26 @@ plain:Nudge(1)
 Eq(nudged, 4, "a number without a ladder no longer counts by one")
 
 --------------------------------------------------------------------------
-Section("places: three ticks, the last stays ticked")
+Section("places: four ticks, the last stays ticked")
 
+-- (battlegrounds the fourth place since Jan's round, 30 Nov 2026; a new
+-- rule has every place ticked)
 local it = Items("form")
-for _, value in ipairs({ "world", "dungeon" }) do it["option:" .. value].frame:Click() end
+Check(it["option:battleground"], "no battlegrounds tick")
+Eq(Rule().option.battleground, true, "a new rule without battlegrounds ticked")
+Eq(A.Describe(Rule()), "grouped with you for 5 minutes", "every place ticked names a place")
+for _, value in ipairs({ "world", "dungeon", "raid" }) do it["option:" .. value].frame:Click() end
 Eq(Rule().option.world, nil, "world not unticked")
 Eq(Rule().option.dungeon, nil, "dungeon not unticked")
-Items("form")["option:raid"].frame:Click()
-Eq(Rule().option.raid, true, "the last place was unticked")
-Check(Items("form")["option:raid"].frame:GetChecked(), "the last box moved")
+Eq(Rule().option.raid, nil, "raid not unticked")
+Items("form")["option:battleground"].frame:Click()
+Eq(Rule().option.battleground, true, "the last place was unticked")
+Check(Items("form")["option:battleground"].frame:GetChecked(), "the last box moved")
 Items("form")["option:world"].frame:Click()
 Eq(Rule().option.world, true, "a place not ticked again")
-Check(view.note:IsShown(), "no small print under the places")
-Eq(A.Describe(Rule()), "grouped with you for 5 minutes in the open world and raids", "the words after the ticks")
+-- ("Battlegrounds never count." is gone with them counting)
+Check(not view.note:IsShown(), "small print under the places")
+Eq(A.Describe(Rule()), "grouped with you for 5 minutes in the open world and battlegrounds", "the words after the ticks")
 
 --------------------------------------------------------------------------
 Section("radios: one of three, the one on stays on")

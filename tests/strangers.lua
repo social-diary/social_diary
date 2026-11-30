@@ -111,6 +111,16 @@ Round("a summary", Record(G, { sightingSummary = { first = T0 - 40 * DAY, last =
     levelMax = 26, hostile = 2, days = 4, lastDay = T0 - 31 * DAY - 500, zones = { [1412] = 5, ["The Deeprun"] = 2 } } }),
     { Row() })
 Round("a summary of nothing", Record(G, { sightingSummary = {} }), nil)
+-- A battleground board's row (Capture/Matches.lua BoardSightings, 30 Nov
+-- 2026): the zone alone, no map id, no place, no subzone, no level; on
+-- the other side; src "board". Beside a nameplate's row, both kept.
+Round("a board's row", Record(G), {
+    Row(),
+    Row({ time = T0 + 5400, mapID = NONE, x = NONE, y = NONE, subZone = NONE, level = NONE,
+        zone = "Arathi Basin", hostile = true, src = "board" }),
+})
+Round("a board's row alone", Record(G), { Row({ mapID = NONE, x = NONE, y = NONE, subZone = NONE, level = NONE,
+    zone = "Warsong Gulch", hostile = true, src = "board" }) })
 
 -- What a line cannot say exactly is not written, and stays a table.
 local function Refused(what, record, rows)
@@ -920,9 +930,10 @@ local HANDED = {
     -- Hinge and Why: asked by GUID (2); FirstSightings' guard, its walk
     -- listed above; the two ctx tables the plates and the recap build.
     ["Core/JourneyRecap.lua"] = 4,
-    -- Record: ListFor asks by GUID; Forget(nil): wipe, with DropRows;
+    -- Record and RecordAt (a board's sighting after the match, 30 Nov
+    -- 2026): ListFor asks by GUID; Forget(nil): wipe, with DropRows;
     -- Rollup: UnpackThose.
-    ["Core/Sightings.lua"] = 3,
+    ["Core/Sightings.lua"] = 4,
     -- Note.Guid: rawget by GUID (a table already), else Strangers.Packed,
     -- so a card's person is never unpacked.
     ["Features/Note/Kind.lua"] = 1,

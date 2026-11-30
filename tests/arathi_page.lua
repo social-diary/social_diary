@@ -86,7 +86,14 @@ Section("the plan: each base's marks")
 
 local bases = AP.Bases(story, function() return 60 end)
 do
-    Eq(#bases, 5, "five bases")
+    -- The five bases, then the halls (story.bases 6 and 7, Matches.HALLS:
+    -- you rez there, Jan 30 Nov 2026), laid as a base is.
+    Eq(#bases, 7, "five bases and two halls")
+    Check(bases[6].hall and bases[6].key == "trollbane", "Trollbane Hall not the sixth place")
+    Check(bases[7].hall and bases[7].key == "den", "the Defiler's Den not the seventh")
+    Check(bases[6].label.x > bases[6].x, "Trollbane Hall's name not to its ring's right")
+    Check(bases[7].label.x < bases[7].x, "the Den's name not to its ring's left")
+    Eq(#bases[6].pennants + #bases[7].pennants, 0, "a pennant at a hall")
     local B = {}
     for b, base in ipairs(Matches.BASES) do B[base.key] = bases[b] end
     Eq(#B.lumbermill.crosses, 7, "the Lumber Mill's crosses")
@@ -131,35 +138,48 @@ end
 --------------------------------------------------------------------------
 Section("the plan: the strips, clear of everything, near their pins")
 
-local function Placed(list, halls)
+-- Every strip on the page, clear of the head, every place's marks, the
+-- halls, the road stretches' marks and each other; a pinned one with its
+-- leader ending just short of its pin; a free one (no pin: a blow at no
+-- base, Jan 30 Nov 2026) with neither leader nor pin.
+local function Placed(list, halls, stretches, on)
+    on = on or bases
     for k, q in ipairs(list) do
         local b = q.box
         Check(b.x >= 0 and b.x + b.w <= W and b.y >= AP.HEAD.top and b.y + b.h <= H, "a strip off the page or over the head")
-        for _, base in ipairs(bases) do Check(not Meet(b, base.box), "a strip over a base's marks") end
+        for _, base in pairs(on) do Check(not Meet(b, base.box), "a strip over a place's marks") end
         for _, h in ipairs(halls) do Check(not Meet(b, h), "a strip over a hall") end
+        for _, st in ipairs(stretches or {}) do Check(not Meet(b, st.box), "a strip over a road's marks") end
         for j = 1, k - 1 do Check(not Meet(b, list[j].box), "two strips meet") end
-        Check(#q.leader >= 4, "a strip with no leader")
-        local d = math.sqrt((q.ex - q.to.x) ^ 2 + (q.ey - q.to.y) ^ 2)
-        Check(math.abs(d - q.to.stop) < 0.5, "a leader not ending just short of its pin")
+        if q.free then
+            Check(q.to == nil and q.leader == nil, "a free strip with a pin or a leader")
+        else
+            Check(q.leader and #q.leader >= 4, "a strip with no leader")
+            local d = math.sqrt((q.ex - q.to.x) ^ 2 + (q.ey - q.to.y) ^ 2)
+            Check(math.abs(d - q.to.stop) < 0.5, "a leader not ending just short of its pin")
+        end
     end
 end
 
 do
     local halls = AP.Halls()
+    local stretches = AP.Stretches(story, bases, ns.UI.ArathiMapData.roads, halls)
     local list = {}
     for _, s in ipairs(story.strips) do list[#list + 1] = { s = s, w = AP.STRIP.w[s.kind], h = 70 } end
-    local placed = AP.Strips(list, bases, halls)
+    local placed = AP.Strips(list, bases, halls, stretches)
     Eq(#placed, 4, "the four strips not all placed")
-    Placed(placed, halls)
-    -- Each pinned to its own: the friend's crosses, the revenge's skull.
+    Placed(placed, halls, stretches)
+    -- Each pinned to its own: the friend's crosses, the revenge's skull,
+    -- where you fell its crosses.
     for _, q in ipairs(placed) do
         local base = bases[q.s.b]
+        Check(not q.free, "a strip of the test data's left with no pin")
         if q.s.kind == "revenge" then
             local hit
             for _, k in ipairs(base.skulls) do if k.x == q.to.x and k.y == q.to.y then hit = k end end
             Check(hit and hit.blow.who == "Nils Broadleaf", "the revenge not pinned to Nils's skull")
-        elseif q.s.kind == "friend" then
-            Check(q.to.y > base.y + 10, "the friend's strip not pinned to their crosses")
+        elseif q.s.kind == "friend" or q.s.kind == "fell" then
+            Check(q.to.y > base.y + 10, "the " .. q.s.kind .. " strip not pinned to its crosses")
         else
             Eq(q.to.x .. "," .. q.to.y, base.x .. "," .. base.y, "a strip not pinned to its ring")
         end
@@ -171,7 +191,7 @@ do
             local s = story.strips[(seed + i) % #story.strips + 1]
             many[i] = { s = s, w = AP.STRIP.w[s.kind], h = 40 + (seed * 13 + i * 17) % 70 }
         end
-        Placed(AP.Strips(many, bases, halls), halls)
+        Placed(AP.Strips(many, bases, halls, stretches), halls, stretches)
     end
 end
 
@@ -182,6 +202,14 @@ do
     local Text = ns.UI.JourneyText
     local by = {}
     for _, s in ipairs(story.strips) do by[s.kind] = Text.ArathiStrip(s, story) end
+    -- (where you fell is a candidate the four leave out, under the
+    -- hardest place: its words from the candidates)
+    local hardest = story.strips[4]
+    Eq(hardest.kind, "hardest", "setup: the hardest place the fourth strip")
+    local fell
+    for _, s in ipairs(story.candidates) do if s.kind == "fell" then fell = s end end
+    Check(fell, "setup: where you fell a candidate")
+    by.fell = Text.ArathiStrip(fell, story)
     Eq(by.friend.head, "Tester killed you twice", "the friend's head")
     Eq(by.nemesis.head, "Pell killed you four times", "the nemesis's head")
     Eq(by.nemesis.print, "10:21 to 17:44", "the nemesis's clocks")
@@ -189,10 +217,13 @@ do
     Eq(by.revenge.head, "You killed Nils", "the revenge's head")
     Eq(by.revenge.print, "8:45", "the revenge's clock")
     Eq(by.revenge.graphite, "26\194\160s after they killed you", "the revenge's graphite")
-    Eq(by.hardest.head, "Most of your kills were at the Blacksmith", "the hardest place's head")
+    Eq(by.hardest.head, "You fought hardest at the Blacksmith", "the hardest place's head")
     Eq(by.hardest.print, "19 Alliance dead", "the hardest place's print")
     Eq(by.hardest.graphite, "and you were there when we won", "the hardest place's graphite")
-    local title, lines = Text.ArathiRingTip(story, 2, story.strips[4])
+    Eq(by.fell.head, "You died seven times at the Lumber Mill", "where you fell, its head")
+    Eq(by.fell.print, "5:57 to 15:42", "where you fell, its clocks")
+    Eq(by.fell.graphite, "out of nineteen in all", "where you fell, of all your deaths")
+    local title, lines = Text.ArathiRingTip(story, 2, hardest)
     Eq(title, "Blacksmith", "the ring's title")
     Eq(lines[1], "19 Alliance dead here, 2 by your blow", "the ring's dead")
     Eq(lines[2], "Died here 6 times", "the ring's deaths")
@@ -315,10 +346,27 @@ for _, hit in ipairs(map.marks) do
     local k = hit.pad.key:match("^mark:(%a+)")
     kinds[k] = (kinds[k] or 0) + 1
 end
+-- (a hall's ring only where something of yours happened there: nothing in
+-- the test data; the road stretches laid have their crosses, skulls and
+-- tallies as marks too, and a stop of their own)
+local laid = bg.arathiStretches or {}
+local roadCrosses, roadSkulls, roadTallies = 0, 0, 0
+for _, q in ipairs(laid) do
+    roadCrosses, roadSkulls = roadCrosses + #q.crosses, roadSkulls + #q.skulls
+    if q.tally then roadTallies = roadTallies + 1 end
+end
+Check(#laid >= 1, "no road stretch laid on the map")
 Eq(kinds.ring, 5, "a ring a base")
-Eq(kinds.death, 16, "a cross a death at a base")
-Eq(kinds.blow, 3, "a skull a blow at a base")
-Eq(kinds.tally, 3, "a tally where the enemy died")
+Eq(kinds.death, 16 + roadCrosses, "a cross a death at a base or on a road")
+Eq(kinds.blow, 3 + roadSkulls, "a skull a blow at a base or on a road")
+Eq(kinds.tally, 3 + roadTallies, "a tally where the enemy died")
+Eq(kinds.road or 0, #laid, "a stop a road stretch")
+for k, q in ipairs(laid) do
+    Check(q.a > 0 and q.b > 0, "a stretch with an unknown end laid")
+    OnPage({ { q.box.x, q.box.y }, { q.box.x + q.box.w, q.box.y + q.box.h } }, "a road's marks")
+    for _, base in pairs(bg.arathiBases) do Check(not Meet(q.box, base.box), "a road's marks over a place's") end
+    for j = 1, k - 1 do Check(not Meet(q.box, laid[j].box), "two roads' marks meet") end
+end
 Check((kinds.stain or 0) >= 3 and (kinds.seen or 0) >= 1, "no stains or pennants")
 Eq(kinds.did, nil, "a mark of what you never did")
 Check(Used("storyStain") + Used("storyStainDisc") > 30, "the stains not drawn")
@@ -327,7 +375,8 @@ Eq(#map.strips, 4, "the four strips")
 for k, st in ipairs(map.strips) do
     OnPage(st.strip:Focus().corners, "a strip")
     for j = 1, k - 1 do Check(not Meet(st.box, map.strips[j].box), "two strips meet") end
-    for _, base in ipairs(bg.arathiBases) do Check(not Meet(st.box, base.box), "a strip over a base's marks") end
+    for _, base in pairs(bg.arathiBases) do Check(not Meet(st.box, base.box), "a strip over a base's marks") end
+    for _, q in ipairs(laid) do Check(not Meet(st.box, q.box), "a strip over a road's marks") end
 end
 local textures, words = Shown()
 print(("        the page: %d textures shown (the art %d), %d font strings"):format(textures, bg.artTextures, words))
@@ -636,3 +685,144 @@ mock.pad.ui = false
 mock.fire("GAME_PAD_ACTIVE_CHANGED", false)
 Pad.Refresh()
 Check(not catcher:IsGamePadButtonEnabled(), "the book takes the pad with the Gamepad UI off")
+
+--------------------------------------------------------------------------
+Section("the plan, made up: what you did, the halls, the roads, free strips")
+
+do
+    -- A story as ArathiStory builds one, by hand (the plan reads nothing
+    -- else). No `stretches`: an older story, or none ridden.
+    local function Place(o)
+        o = o or {}
+        return { fights = o.fights or {}, deaths = o.deaths or {}, blows = o.blows or {}, dead = o.dead or 0,
+            seen = o.seen or {}, did = o.did or {} }
+    end
+    local made = { faction = 0, t0 = 0, T = 900, bases = {} }
+    for b, base in ipairs(Matches.BASES) do made.bases[b] = Place() made.bases[b].key = base.key end
+    for i, h in ipairs(Matches.HALLS) do
+        local p = Place()
+        p.key, p.hall = h.key, true
+        made.bases[#Matches.BASES + i] = p
+    end
+    -- At the Stables four things you did: a claim that took, an assault
+    -- they beat off, a defence, a claim still open at the end; at the
+    -- Farm one claim still open.
+    made.bases[1].did = { { t = 10, verb = "c", b = 1, outcome = "took", at = 70, held = 330 },
+        { t = 420, verb = "a", b = 1, outcome = "lost", at = 460 }, { t = 600, verb = "d", b = 1 },
+        { t = 700, verb = "c", b = 1 } }
+    made.bases[5].did = { { t = 50, verb = "c", b = 5 } }
+    -- Two deaths and a fight at the Den, one at Trollbane Hall.
+    made.bases[7].deaths = { { t = 100, killer = "Odo Fenn", against = {}, n = 1, b = 7 },
+        { t = 300, killer = "Bram Redfen", against = {}, n = 1, b = 7 } }
+    made.bases[7].fights = { { t = 95, dur = 9 } }
+    made.bases[6].deaths = { { t = 200, killer = "Corwen Hale", against = {}, n = 1, b = 6 } }
+
+    local laidOut = AP.Bases(made)
+    -- One pennant a thing you did, its outcome in it; three at most, the
+    -- last holding the rest.
+    local did = laidOut[1].did
+    Eq(did and #did, 3, "the Stables' four things in three pennants")
+    Eq(did[1].outcome, "took", "the first pennant: took")
+    Eq(did[2].outcome, "lost", "the second: lost")
+    Eq(did[3].verb, "d", "the third: the defence")
+    Eq(#did[3].list, 2, "the last pennant holds the rest")
+    Eq(#did[1].list + #did[2].list, 2, "one thing a pennant before the last")
+    Check(did[2].x > did[1].x and did[3].x > did[2].x, "the pennants not planted left to right")
+    Eq(laidOut[5].did and #laidOut[5].did, 1, "the Farm's one claim")
+    Eq(laidOut[5].did[1].outcome, nil, "an open claim's pennant: no outcome")
+    Eq(laidOut[2].did, nil, "a pennant where you did nothing")
+    -- The halls: your deaths and fights laid as a base's.
+    Eq(#laidOut[7].crosses, 2, "the Den's crosses")
+    Check(laidOut[7].stain and #laidOut[7].stain.blots == 1, "the Den's fight")
+    Eq(#laidOut[6].crosses, 1, "Trollbane Hall's cross")
+    for _, c in ipairs(laidOut[7].crosses) do Check(c.y > laidOut[7].y + 10, "a cross not under the Den's ring") end
+
+    -- No stretches: nothing laid, nothing pinned, nothing errors.
+    local halls = AP.Halls()
+    Eq(#AP.Stretches(made, laidOut, ns.UI.ArathiMapData.roads, halls), 0, "stretches laid from none")
+    local roadStrip = { kind = "road", b = 0, road = "road:2:5", from = 5, to = 2, rides = 3, fights = 2, deaths = {},
+        t = 500 }
+    Eq(AP.Pin(roadStrip, laidOut, nil), nil, "a road strip pinned with no stretches")
+    local free = AP.Strips({ { s = roadStrip, w = AP.STRIP.w.road, h = 60 } }, laidOut, halls, nil)
+    Eq(#free, 1, "a strip of no stretch not placed")
+    Check(free[1].free, "a strip of no stretch not free")
+    Placed(free, halls, nil, laidOut)
+    local Text = ns.UI.JourneyText
+    Eq(Text.ArathiPlace(made, 0, "road:2:5", 30), "on the road", "a road with no stretches, in words")
+    Check(Text.ArathiStrip(roadStrip, made).head, "the road strip's words with no stretches")
+
+    -- The roads: a way along the drawn roads for every pair of places,
+    -- from one's ring to the other's, the same way back.
+    local roads = ns.UI.ArathiMapData.roads
+    for a = 1, 7 do
+        for b = a + 1, 7 do
+            local path = AP.Road(roads, a, b)
+            Check(path and #path >= 3, ("no road from %d to %d"):format(a, b))
+            local _, _, ax, ay = AP.PlaceAt(a)
+            local _, _, bx, by = AP.PlaceAt(b)
+            Check(path[1][1] == ax and path[1][2] == ay, ("the road from %d not from its ring"):format(a))
+            Check(path[#path][1] == bx and path[#path][2] == by, ("the road to %d not to its ring"):format(b))
+            local back = AP.Road(roads, b, a)
+            Check(back[1][1] == bx and back[#back][1] == ax, ("the road from %d to %d not the same way back"):format(b, a))
+        end
+    end
+    Eq(AP.Road(roads, 2, 2), nil, "a road from a place to itself")
+
+    -- Road stretches, laid: Farm to Blacksmith (a death, a blow, a fight),
+    -- Den to Farm, round the Blacksmith; one with an unknown end and one
+    -- with nothing on it are not laid.
+    local function Stretch(key, a, b, o)
+        local st = Place(o)
+        st.key, st.a, st.b, st.from, st.to, st.road = key, a, b, b, a, true
+        st.rides = { { t = 10, from = b, to = a } }
+        return st
+    end
+    local death = { t = 12, killer = "Odo Fenn", against = {}, n = 1, b = 0, road = "road:2:5" }
+    local blow = { t = 15, who = "Bram Redfen", b = 0, road = "road:2:5" }
+    made.stretches = {
+        Stretch("road:2:5", 2, 5, { fights = { { t = 10, dur = 8 } }, deaths = { death }, blows = { blow }, dead = 2 }),
+        Stretch("road:5:7", 5, 7, { fights = { { t = 40, dur = 5 } }, dead = 1 }),
+        Stretch("road:2:2", 2, 2, { fights = { { t = 60, dur = 6 } } }),
+        Stretch("road:0:2", 0, 2, { fights = { { t = 80, dur = 6 } } }),
+        Stretch("road:1:3", 1, 3),
+    }
+    local laid = AP.Stretches(made, laidOut, roads, halls)
+    local by = {}
+    for _, q in ipairs(laid) do by[q.key] = q end
+    Check(by["road:2:5"] and by["road:5:7"], "a road between two places not laid")
+    Check(by["road:2:2"] and by["road:2:2"].round, "round the Blacksmith not laid as round it")
+    Check(not by["road:0:2"], "a road with an unknown end laid")
+    Check(not by["road:1:3"], "a road with nothing on it laid")
+    for k, q in ipairs(laid) do
+        for _, base in pairs(laidOut) do Check(not Meet(q.box, base.box), "a road's marks over a place's: " .. q.key) end
+        for _, h in ipairs(halls) do Check(not Meet(q.box, h), "a road's marks over a hall: " .. q.key) end
+        for j = 1, k - 1 do Check(not Meet(q.box, laid[j].box), "two roads' marks meet") end
+    end
+    local q = by["road:2:5"]
+    Eq(#q.crosses .. "/" .. #q.skulls, "1/1", "the road's cross and skull")
+    Check(q.tally and q.tally.n == 2, "the road's tally")
+
+    -- Strips pinned to their stretch: the road strip to its marks' middle,
+    -- the revenge to its skull, a friend's to their cross there.
+    local x, y = AP.Pin(roadStrip, laidOut, laid)
+    Check(x == q.x and y == q.y, "the road strip not pinned to its stretch")
+    local revenge = { kind = "revenge", b = 0, road = "road:2:5", t = 15, name = "Bram Redfen" }
+    x, y = AP.Pin(revenge, laidOut, laid)
+    Check(x == q.skulls[1].x and y == q.skulls[1].y, "the revenge not pinned to its skull on the road")
+    local friend = { kind = "friend", b = 0, deaths = { death }, name = "Odo Fenn", count = 1, t = 12 }
+    x, y = AP.Pin(friend, laidOut, laid)
+    Check(x == q.crosses[1].x and y == q.crosses[1].y, "a friend's strip not pinned to their cross on the road")
+    -- A blow at no base and on no stretch: free.
+    local loose = { kind = "revenge", b = 0, t = 99, name = "Hesk Morrow" }
+    Eq(AP.Pin(loose, laidOut, laid), nil, "a strip of no place pinned")
+    local list = { { s = loose, w = AP.STRIP.w.revenge, h = 60 }, { s = roadStrip, w = AP.STRIP.w.road, h = 60 },
+        { s = revenge, w = AP.STRIP.w.revenge, h = 60 } }
+    local placed = AP.Strips(list, laidOut, halls, laid)
+    Eq(#placed, 3, "the strips not all placed")
+    Check(not placed[1].free and not placed[2].free and placed[3].free, "the pinned not placed before the free")
+    Eq(placed[3].s, loose, "the free strip")
+    Placed(placed, halls, laid, laidOut)
+    for _, p in ipairs(placed) do
+        if not p.free then Check(p.to.x == (p.s == roadStrip and q.x or q.skulls[1].x), "a strip not pinned to its road") end
+    end
+end

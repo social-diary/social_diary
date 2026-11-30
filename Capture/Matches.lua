@@ -271,11 +271,11 @@ local function RecapKiller(recapID)
     if not ok or type(events) ~= "table" or ns.IsSecret(events) then return nil end
     local killer
     for _, e in ipairs(events) do
-        local okE, overkill, name, guid = pcall(function() return e.overkill, e.sourceName, e.sourceGUID end)
-        -- (never you: your own damage is in a recap too, Killer below)
-        if okE and type(P(overkill)) == "number" and P(overkill) > 0 and P(guid) ~= ns.ownGUID then
-            killer = Matches.Name(P(name))
-        end
+        -- (your own GUID is kept here: on an enemy's death it is your
+        -- killing blow, Matches.Blows; your own death goes through Killer,
+        -- which skips it, and Blows leaves your death out)
+        local okE, overkill, name = pcall(function() return e.overkill, e.sourceName end)
+        if okE and type(P(overkill)) == "number" and P(overkill) > 0 then killer = Matches.Name(P(name)) end
     end
     return killer
 end
@@ -870,6 +870,9 @@ local function BoardSightings(match, past)
                 local hostile
                 if p.side ~= nil and match.faction ~= nil then hostile = p.side ~= match.faction end
                 local result = ns.Sightings.RecordAt(guid, { hostile = hostile, source = "board" }, where, at)
+                -- (their last seen, as a sighting sets it: "Not seen nearby
+                -- yet" on a board-only stranger's page, 30 Nov 2026)
+                if result then ns.Characters.SeenFromSightings(guid) end
                 if result == "new" then
                     written = written + 1
                     -- Auto-Add's "seen" trigger, woken as Capture/Sightings.lua wakes it.

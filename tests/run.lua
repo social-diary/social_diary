@@ -38,6 +38,8 @@ local FILES = {
     "match_story",
     "arathi_story",
     "arathi_page",
+    "match_capture",
+    "match_rows",
     "battleground_story_ui",
     "battleground_page",
     "battleground_social",

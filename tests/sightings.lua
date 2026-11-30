@@ -222,14 +222,79 @@ mock.fire("CHAT_MSG_TEXT_EMOTE", "x", "Nobody", "", "", "", "", 0, 0, "", 0, 83,
 Eq(fired, 1, "a handler ran twice or not at all after the city round trips")
 ns.Off("CHAT_MSG_TEXT_EMOTE", probe)
 
--- SIG-6: instances, and the switch.
+-- SIG-6 lifted (Jan, 30 Nov 2026: "Recently nearby should not exclude BGs
+-- and dungeons at all"): an instance is no pause; a city still is.
+while Capture.QueueLength() > 0 do Drain() end
 mock.inInstance = true
 mock.fire("PLAYER_ENTERING_WORLD", false, false)
-Eq((Capture.State()), "instance", "listening in an instance")
-Check(not mock.registered.CHAT_MSG_TEXT_EMOTE, "SIG-6: a source still registered in an instance")
+Eq((Capture.State()), "active", "not listening in an instance")
+Check(mock.registered.CHAT_MSG_TEXT_EMOTE, "a source unregistered in an instance")
+Check(mock.registered.NAME_PLATE_UNIT_ADDED, "nameplates unregistered in an instance")
+do
+    -- Someone met in the instance: a row, zone only (the instance's name).
+    local DELVER = F.Player{ guid = "Player-4620-00DD0061", "Orla", "Brackwater", level = 21, faction = "Horde" }
+    mock.SetUnit("nameplate7", DELVER)
+    mock.fire("NAME_PLATE_UNIT_ADDED", "nameplate7")
+    Eq(Capture.QueueLength(), 1, "a nameplate in an instance not queued")
+    Drain()
+    local inside = ns.db.sightings[DELVER.guid]
+    Check(inside and #inside == 1, "no sighting in an instance")
+    Eq(inside and inside[1].zone, mock.instanceName, "an instance's row not by its name")
+    Eq(inside and inside[1].mapID, nil, "an instance's row has a map id")
+    Eq(inside and inside[1].x, nil, "an instance's row has a position")
+    mock.SetUnit("nameplate7", nil)
+    -- (gone again, so the reads below see only what they saw before)
+    ns.Characters.Forget(DELVER.guid)
+end
+-- A city still pauses, instances or not.
 mock.inInstance = false
+mock.mapID = 1454
 mock.fire("PLAYER_ENTERING_WORLD", false, false)
-Eq((Capture.State()), "active", "not listening again after the instance")
+Eq((Capture.State()), "city", "a city no longer pauses")
+Check(not mock.registered.CHAT_MSG_TEXT_EMOTE, "SIG-5: a source still registered in a city")
+mock.mapID = 1412
+mock.fire("PLAYER_ENTERING_WORLD", false, false)
+Eq((Capture.State()), "active", "not listening again after the city")
+
+-- A nameless unit (its name secret, as some enemies' are in a
+-- battleground) is no sighting and no record: nobody can be named.
+do
+    local VEILED = F.Like(F.Player{ guid = "Player-4620-00DD0062", "Sable", "Weir", level = 22, faction = "Alliance" },
+        { name = { mock.secret("Sable"), mock.secret("Weir") }, fullName = { mock.secret("Sable"), mock.secret("Weir") } })
+    mock.SetUnit("nameplate8", VEILED)
+    mock.fire("NAME_PLATE_UNIT_ADDED", "nameplate8")
+    while Capture.QueueLength() > 0 do Drain() end
+    Eq(ns.db.sightings[VEILED.guid], nil, "a sighting of someone whose name was secret")
+    Eq(ns.db.characters[VEILED.guid], nil, "a record of someone whose name was secret")
+    mock.SetUnit("nameplate8", nil)
+end
+
+-- Through a loading screen what waited in the queue is dropped, not filed
+-- under the place on the other side; its throttle stamp goes with it.
+do
+    local PASSER = F.Player{ guid = "Player-4620-00DD0063", "Hale", "Corrow", level = 23, faction = "Horde" }
+    while Capture.QueueLength() > 0 do Drain() end
+    mock.SetUnit("nameplate9", PASSER)
+    mock.fire("NAME_PLATE_UNIT_ADDED", "nameplate9")
+    Eq(Capture.QueueLength(), 1, "setup: queued before the loading screen")
+    mock.SetUnit("nameplate9", nil)
+    mock.inInstance = true
+    mock.fire("PLAYER_ENTERING_WORLD", false, false)
+    Eq(Capture.QueueLength(), 0, "the queue carried through a loading screen")
+    while Capture.QueueLength() > 0 do Drain() end
+    Eq(ns.db.sightings[PASSER.guid], nil, "a sighting filed on the other side of a loading screen")
+    -- (seen again here: queued again, the dropped stamp no hold)
+    mock.SetUnit("nameplate9", PASSER)
+    mock.fire("NAME_PLATE_UNIT_ADDED", "nameplate9")
+    Eq(Capture.QueueLength(), 1, "the dropped one's throttle stamp kept")
+    while Capture.QueueLength() > 0 do Drain() end
+    Eq(ns.db.sightings[PASSER.guid] and ns.db.sightings[PASSER.guid][1].zone, mock.instanceName,
+        "seen again inside, not filed there")
+    mock.SetUnit("nameplate9", nil)
+    ns.Characters.Forget(PASSER.guid)
+    mock.inInstance = false
+    mock.fire("PLAYER_ENTERING_WORLD", false, false)
+end
 
 SlashCmdList.SOCIALDIARY("sightings off")
 Eq((Capture.State()), "off", "/sd sightings off")
@@ -783,4 +848,61 @@ do
     Drain()
     Eq(ns.db.sightings[LOST.guid][1].hostile, true, "a duel never ended kept them friendly for good")
     mock.SetUnit("target", nil)
+end
+
+--------------------------------------------------------------------------
+Section("a sighting known after the fact (Sightings.RecordAt, a board's)")
+
+do
+    -- A battleground's board names its players at the match's end, or a
+    -- login later (Capture/Matches.lua BoardSightings); the row is dated
+    -- then, so it can fall before rows already kept.
+    local G = "Player-4620-00DD0070"
+    local AB = { zone = "Arathi Basin" }
+    local MUL = { mapID = 1412, x = 0.4, y = 0.6, zone = "Mulgore" }
+    local t0 = mock.now
+    ns.Characters.Observe(G, { first = "Ysmay", surname = "Coldbrook" })
+    ns.Sightings.Record(G, { source = "plate" }, MUL, t0)
+    ns.Sightings.Record(G, { source = "plate" }, MUL, t0 + 5 * 3600)
+    local list = ns.db.sightings[G]
+    Eq(#list, 2, "setup: two rows")
+
+    -- Between the two, hours from either: a row of its own, in its place.
+    Eq((ns.Sightings.RecordAt(G, { hostile = true, source = "board" }, AB, t0 + 2 * 3600)), "new",
+        "a board's sighting not a new row")
+    Eq(#list, 3, "the board's row not kept")
+    Eq(list[2].time, t0 + 2 * 3600, "the board's row not in its place in time")
+    Eq(list[2].src, "board", "the board's row's source")
+    Eq(list[2].zone, "Arathi Basin", "the board's row's zone")
+    Eq(list[2].hostile, true, "the board's row not hostile")
+    Eq(list[2].mapID, nil, "the board's row has a map id")
+    for i = 2, #list do Check(list[i - 1].time <= list[i].time, "the rows out of time order") end
+
+    -- Before everything kept: first.
+    Eq((ns.Sightings.RecordAt(G, { source = "board" }, AB, t0 - 3 * 3600)), "new", "an earlier board not new")
+    Eq(list[1].time, t0 - 3 * 3600, "an earlier board's row not first")
+    Eq(#list, 4, "setup: four rows")
+
+    -- The same place within the hour either side: folded, no new row.
+    Eq((ns.Sightings.RecordAt(G, { source = "board" }, AB, t0 + 2 * 3600 + 50 * 60)), "updated",
+        "a board 50 min after a row there not folded")
+    Eq((ns.Sightings.RecordAt(G, { source = "board" }, AB, t0 + 2 * 3600 - 50 * 60)), "updated",
+        "a board 50 min before a row there not folded")
+    Eq(#list, 4, "a row a board within the hour")
+    Eq(list[3].last, t0 + 2 * 3600 + 50 * 60, "the folded row's last seen not moved on")
+    -- Another place inside that hour is a row of its own.
+    Eq((ns.Sightings.RecordAt(G, { source = "board" }, { zone = "Warsong Gulch" }, t0 + 2 * 3600 + 10 * 60)), "new",
+        "another place folded into the board's row")
+    Eq(#list, 5, "another place's row not kept")
+    -- And the same place past the hour: a new row again.
+    Eq((ns.Sightings.RecordAt(G, { source = "board" }, AB, t0 + 2 * 3600 + 61 * 60)), "new",
+        "a board past the hour folded")
+    Eq(#list, 6, "the row past the hour not kept")
+    for i = 2, #list do Check(list[i - 1].time <= list[i].time, "the rows out of time order at the end") end
+
+    -- No time, no GUID: nothing.
+    Eq(ns.Sightings.RecordAt(G, { source = "board" }, AB, nil), nil, "a board's sighting with no time")
+    Eq(ns.Sightings.RecordAt(nil, { source = "board" }, AB, t0), nil, "a board's sighting with no GUID")
+    Eq(#list, 6, "a row with no time or GUID")
+    ns.Characters.Forget(G)
 end

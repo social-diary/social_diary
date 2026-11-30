@@ -58,7 +58,6 @@ ns.Locale.Add("deDE", {
     ["Grouped with you"] = "War mit dir in der Gruppe",
     -- Core/AutoAdd.lua
     ["minutes in a row##autounit"] = "Minuten am Stück",
-    ["Battlegrounds never count."] = "Schlachtfelder zählen nie.",
     ["Where##autooption"] = "Wo",
     ["Dungeons##autoplace"] = "Dungeons",
     ["Open world##autoplace"] = "Offene Welt",

@@ -406,6 +406,26 @@ Check(not GroupedIn("party", { world = true }), "world: added in a dungeon")
 Check(not GroupedIn("raid", { dungeon = true }), "dungeon: added in a raid")
 Check(not GroupedIn("none", {}), "no places: added")
 
+-- Battlegrounds count since Jan's round, 30 Nov 2026, where the rule
+-- ticks them; a rule saved before (ALL above, no "battleground") goes on
+-- as it was. A new rule has them ticked.
+local WDRB = { world = true, dungeon = true, raid = true, battleground = true }
+Check(GroupedIn("pvp", WDRB), "battlegrounds ticked: not added in a battleground")
+Check(GroupedIn("pvp", { battleground = true }), "battlegrounds alone: not added in a battleground")
+Check(not GroupedIn("none", { battleground = true }), "battlegrounds alone: added in the world")
+Check(not GroupedIn("party", { battleground = true }), "battlegrounds alone: added in a dungeon")
+Check(GroupedIn("none", WDRB), "everywhere: not added in the world")
+mock.inInstance, mock.instanceType = true, "pvp"
+Eq(A.PlaceNow(), "battleground", "a battleground's place")
+mock.inInstance, mock.instanceType = true, "raid"
+Eq(A.PlaceNow(), "raid", "a raid's place")
+mock.inInstance, mock.instanceType = false, "party"
+Eq(A.PlaceNow(), "world", "the open world's place")
+do
+    local rule = Fresh({ { trigger = "grouped", amount = 5 } })[1]
+    Check(rule and rule.option and rule.option.battleground == true, "a new grouped rule without battlegrounds ticked")
+end
+
 -- Grouped rules wake only on the tick, never on a row.
 Fresh({ { trigger = "grouped", amount = 1, option = ALL } })
 ns.db.interactions[ALDA] = { { type = "group_join", time = mock.now - 600 } }
@@ -676,6 +696,16 @@ for _, spec in ipairs(A.Triggers()) do
 end
 Check(A.Describe({ trigger = "grouped", amount = 5, option = DR }):find("dungeons and raids", 1, true),
     "grouped's places in its words")
+-- Every place ticked says no place; a rule saved before battlegrounds
+-- counted names its three.
+local function Said(option) return A.Describe({ trigger = "grouped", amount = 5, option = option }) end
+Eq(Said({ world = true, dungeon = true, raid = true, battleground = true }), "grouped with you for 5 minutes",
+    "every place ticked, in words")
+Eq(Said({ world = true, dungeon = true, raid = true }), "grouped with you for 5 minutes in the open world, dungeons and raids",
+    "an old rule's places, in words")
+Eq(Said({ battleground = true }), "grouped with you for 5 minutes in battlegrounds", "battlegrounds alone, in words")
+Eq(Said({ world = true, battleground = true }), "grouped with you for 5 minutes in the open world and battlegrounds",
+    "the world and battlegrounds, in words")
 
 --------------------------------------------------------------------------
 -- The saved tables, logging in: last, as each login loads afresh.

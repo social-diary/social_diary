@@ -614,11 +614,14 @@ local function JoinedAt(guid)
 end
 
 -- Where the user is, as grouped's places say it: "world", "dungeon",
--- "raid", or nil (a battleground, an arena, a scenario: never).
+-- "raid", "battleground", or nil (a scenario: never; Forever has no arenas). Battlegrounds
+-- count since Jan's round, 30 Nov 2026 ("yes": a battleground's group may
+-- add someone); a rule saved before has no "battleground" ticked, so it
+-- goes on as it was until the player ticks it.
 local PLACES = { none = "world", party = "dungeon", raid = "raid" }
 
 local function PlaceNow()
-    if ns.InBattleground() then return nil end
+    if ns.InBattleground() then return "battleground" end
     return PLACES[ns.Where().instanceType or "none"]
 end
 
@@ -629,10 +632,10 @@ AutoAdd.RegisterTrigger("grouped", {
     label = L["Grouped with you"],
     amount = { min = 1, max = 60, default = 5, steps = { 1, 2, 3, 4, 5, 10, 15, 20, 30, 45, 60 },
         unit = L["minutes in a row##autounit"] },
-    option = { key = "places", multi = true, label = L["Where##autooption"], note = L["Battlegrounds never count."],
+    option = { key = "places", multi = true, label = L["Where##autooption"],
         choices = { { "world", L["Open world##autoplace"] }, { "dungeon", L["Dungeons##autoplace"] },
-            { "raid", L["Raids##autoplace"] } },
-        default = { world = true, dungeon = true, raid = true } },
+            { "raid", L["Raids##autoplace"] }, { "battleground", L["Battlegrounds##autoplace"] } },
+        default = { world = true, dungeon = true, raid = true, battleground = true } },
     kinds = {},
     backfill = false,
     source = "auto_group",
@@ -650,8 +653,9 @@ AutoAdd.RegisterTrigger("grouped", {
     describe = function(rule)
         local o = type(rule.option) == "table" and rule.option or {}
         local key = (o.world and "w" or "") .. (o.dungeon and "d" or "") .. (o.raid and "r" or "")
+            .. (o.battleground and "b" or "")
         local n = tonumber(rule.amount) or 0
-        if key == "wdr" then
+        if key == "wdrb" then
             return ns.Plural(n, L["grouped with you for %d minute|grouped with you for %d minutes##plural"])
         end
         local where = ({
@@ -661,6 +665,16 @@ AutoAdd.RegisterTrigger("grouped", {
             wd = L["in the open world and dungeons##autoplace"],
             wr = L["in the open world and raids##autoplace"],
             dr = L["in dungeons and raids##autoplace"],
+            -- (battlegrounds since 30 Nov 2026; a rule saved before reads
+            -- "wdr", its places named, not "everywhere")
+            wdr = L["in the open world, dungeons and raids##autoplace"],
+            b = L["in battlegrounds##autoplace"],
+            wb = L["in the open world and battlegrounds##autoplace"],
+            db = L["in dungeons and battlegrounds##autoplace"],
+            rb = L["in raids and battlegrounds##autoplace"],
+            wdb = L["in the open world, dungeons and battlegrounds##autoplace"],
+            wrb = L["in the open world, raids and battlegrounds##autoplace"],
+            drb = L["in dungeons, raids and battlegrounds##autoplace"],
         })[key] or L["nowhere##autoplace"]
         return ns.Plural(n, L["grouped with you for %1$d minute %2$s|grouped with you for %1$d minutes %2$s##plural"], n, where)
     end,
@@ -670,7 +684,7 @@ AutoAdd.RegisterTrigger("grouped", {
 -- Run on the together tick (Capture/Together.lua); returns how many it
 -- added.
 function AutoAdd.CheckGroup(now)
-    if not On() or ns.InBattleground() then return 0 end
+    if not On() then return 0 end
     local ctx = { now = now or ns.Now(), place = PlaceNow() }
     if not ctx.place then return 0 end
 

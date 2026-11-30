@@ -62,11 +62,12 @@ Story.KINDS = {
     { kind = "friend", est = 0.05 },   -- a diary person killed you
     { kind = "nemesis", est = 0.15 },  -- one enemy, `nemesis` times or more, never got back
     { kind = "revenge", est = 0.3 },   -- you killed someone who had killed you
+    -- (the hardest place just above where you fell: Jan, 30 Nov 2026)
+    { kind = "hardest", est = 0.33 },  -- where most of the enemy's dead you were in on fell
     { kind = "fell", est = 0.35 },     -- you died `fell` times or more at one base
     { kind = "person", est = 0.4 },    -- a diary person did something at a base
-    { kind = "road", est = 0.5 },      -- the road you kept riding, fighting on it
+    { kind = "road", est = 0.5 },      -- the road you kept pushing, fighting on it
     { kind = "did", est = 0.6 },       -- your own claim, assault or defence
-    { kind = "hardest", est = 0.8 },   -- where most of your kills were
 }
 local RANK = {}
 for i, k in ipairs(Story.KINDS) do RANK[k.kind] = i end

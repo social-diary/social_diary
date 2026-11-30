@@ -170,7 +170,6 @@ ns.Locale.Add("itIT", {
     ["Grouped with you"] = "Ha fatto gruppo con te",
     -- Core/AutoAdd.lua
     ["minutes in a row##autounit"] = "minuti di fila",
-    ["Battlegrounds never count."] = "I battleground non contano mai.",
     ["Where##autooption"] = "Dove",
     ["Dungeons##autoplace"] = "Dungeon",
     ["Open world##autoplace"] = "Mondo aperto",

@@ -209,6 +209,16 @@ end
 
 -- Every player of a match, unpacked, in the order kept. Built again on each
 -- call; the pages read a match once as they open.
+-- Was `guid` on match `match`'s board (either side)? Its packed lines
+-- start with the GUID; nothing is unpacked.
+function Matches.OnBoard(match, guid)
+    if not (match and guid) then return false end
+    for _, s in ipairs(match.players or {}) do
+        if type(s) == "string" and s:sub(1, #guid + 1) == guid .. ";" then return true end
+    end
+    return false
+end
+
 function Matches.Players(match)
     local list = {}
     for i, s in ipairs(match and match.players or {}) do

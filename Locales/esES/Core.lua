@@ -14,7 +14,6 @@ ns.Locale.Add("esES", {
     ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "se añadió |cffffffff%1$s|r al diario automáticamente: %2$s.",
     ["minutes in a row##autounit"] = "minutos seguidos",
     ["Where##autooption"] = "Dónde",
-    ["Battlegrounds never count."] = "Los campos de batalla nunca cuentan.",
     ["Open world##autoplace"] = "Mundo abierto",
     ["Dungeons##autoplace"] = "Mazmorras",
     ["Raids##autoplace"] = "Bandas",
