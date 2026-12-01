@@ -7,6 +7,23 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.1.1",
+        summary = "This update keeps your diary safer and more accurate: it warns you when a save file didn't load, and dungeon runs, boat rides, close calls as well as deaths by your own spells are recorded more faithfully.",
+        groups = {
+            { heading = "Changes", entries = {
+                { text = "The diary warns you in chat when a save file didn't load" },
+                { text = "A death to your own Hellfire, Demonic Rune or Sapper Charge now says so" },
+            } },
+            { heading = "Fixes", entries = {
+                { text = "A second dungeon clear is no longer merged into the first run" },
+                { text = "Time logged out no longer counts as time inside a dungeon" },
+                { text = "Boat and zeppelin rides no longer draw a road across the sea" },
+                { text = "_Close calls_ are no longer recorded for fights that never got low" },
+                { text = "Dying to your own spell no longer counts as a fight with a player" },
+            } },
+        },
+    },
+    {
         version = "5.1.0",
         summary = "This Update brings Arathi Basin into _Your Diary_: every match gets its own hand-drawn map, placing the fights where you likely fought them. The people you meet in battlegrounds now show up in _Recently Nearby_, so you'll spot the same opponents coming back more easily.",
         groups = {
@@ -69,18 +86,6 @@ ns.Changelog = {
             } },
             { heading = "Changes", entries = {
                 { text = "Strangers now take far less room in your save files" },
-            } },
-        },
-    },
-    {
-        version = "4.2.5",
-        summary = "This Update brings five more dungeons to the _Dungeon View_. A quest item everyone in your group loots, like a boss's head, no longer counts as a lucky drop in _Your Diary_.",
-        groups = {
-            { heading = "Changes", entries = {
-                { text = "_Dungeon View_ now knows five more dungeons and more default routes", sub = { { text = "Blackmaw Hold and The Shaper's Terrace maps are in beta" } } },
-            } },
-            { heading = "Fixes", entries = {
-                { text = "_Your Diary_ no longer calls quest items the whole group loots lucky" },
             } },
         },
     },

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [5.1.1]
+
+This update keeps your diary safer and more accurate: it warns you when a save file didn't load, and dungeon runs, boat rides, close calls as well as deaths by your own spells are recorded more faithfully.
+
+### Changes
+
+- The diary warns you in chat when a save file didn't load
+- A death to your own Hellfire, Demonic Rune or Sapper Charge now says so
+
+### Fixes
+
+- A second dungeon clear is no longer merged into the first run
+- Time logged out no longer counts as time inside a dungeon
+- Boat and zeppelin rides no longer draw a road across the sea
+- _Close calls_ are no longer recorded for fights that never got low
+- Dying to your own spell no longer counts as a fight with a player
+
 ## [5.1.0]
 
 This Update brings Arathi Basin into _Your Diary_: every match gets its own hand-drawn map, placing the fights where you likely fought them. The people you meet in battlegrounds now show up in _Recently Nearby_, so you'll spot the same opponents coming back more easily.
