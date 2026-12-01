@@ -275,8 +275,8 @@ end
 -- line unpacks into the record and rows it was made from, and whoever does
 -- not fit one stays as saved. Both shapes are read wherever they are found,
 -- so a diary that comes with a later number and its strangers still tables
--- (a build that numbered its own steps before this one) only waits for its
--- login.
+-- is read as it is; being a newer save, it is never written (save guard G2):
+-- the login packs only the session's copy.
 --
 -- Never in the way of loading: packing is a saving, not a repair. Should
 -- it fail, the error is reported and the diary loads as it is, its
@@ -396,11 +396,24 @@ ns._test.DiarySteps = STEPS.diary
 ns._test.CharacterSteps = STEPS.character
 ns._test.AccountSteps = STEPS.account
 
+-- An account file from before schema 4, when it was the one diary, every
+-- character's: it has the diary's own `diary` table at the top, which a
+-- later account file never has. Its `schema` is a diary's number (at most
+-- 3), not an account file's, so it is never read as one (Ahead, Behind).
+local function OldShape(account)
+    return type(account.diary) == "table" and account.shared == nil
+end
+
 -- Before schema 4 the account file was the one diary, every character's.
 -- It is kept as the shared diary rather than thrown away, so turning sharing
 -- on finds it again; each character's own diary starts empty.
+--
+-- It rearranges the whole file, so it is a migration like any step and
+-- runs only where a step may: on a copy (save guard G3, InitDB's Bring), or
+-- on the session's copies when a newer save is loaded (G2). Never on the
+-- table the client saves before every step has passed.
 local function KeepOldDiary(account)
-    if type(account.diary) ~= "table" or account.shared ~= nil then return end
+    if not OldShape(account) then return end
     local old = {}
     for key, value in pairs(account) do
         old[key] = value
@@ -413,8 +426,105 @@ local function KeepOldDiary(account)
 end
 
 -- What is loaded this login: the diary in use and the two settings tables,
--- set by InitDB.
+-- set by InitDB. Every function below reads these, never the globals
+-- (SocialDiaryDB, SocialDiaryCharDB): under the save guard they can differ.
 local account, character, diary
+
+-- Save guard (.claude/features/save-guard.md). A saved table is never
+-- changed until every step it needs has passed: the steps run on a copy
+-- (G3), and a save from a newer build is read but never written (G2).
+
+-- A deep copy of a saved table. Saved data is plain tables, strings,
+-- numbers and booleans, without cycles or shared subtables (the client
+-- could not write them), so a plain walk will do. `next` rather than
+-- `pairs`, so a metatable (none on a table as saved) is never asked.
+local function Copy(t)
+    local out = {}
+    for key, value in next, t do
+        if type(key) == "table" then key = Copy(key) end
+        if type(value) == "table" then value = Copy(value) end
+        out[key] = value
+    end
+    return out
+end
+
+-- Saved by a build that knows more steps than this one (G2).
+local function Ahead(t, current)
+    return type(t) == "table" and type(t.schema) == "number" and t.schema > current
+end
+
+-- Has steps to run (G3). A table with no number is new, so current. A
+-- number that is not a number at all (a hand-edited file) counts too: Migrate
+-- then fails on the copy, and the original stays as it was.
+local function Behind(t, current)
+    return type(t) == "table" and t.schema ~= nil and t.schema ~= current and not Ahead(t, current)
+end
+
+-- Whether the account file loads the shared diary, read off the file as
+-- saved. An old-shaped file never does: KeepOldDiary drops its settings
+-- (they were the old diary's, from before sharing existed).
+local function LoadsShared(account)
+    return not OldShape(account) and type(account.settings) == "table" and account.settings.shareDiary == true
+end
+
+-- Where the diary to be loaded lives: the table it sits in and its key.
+local function DiaryHome(account, character)
+    if LoadsShared(account) then return account, "shared" end
+    return character, "data"
+end
+
+-- G3: every step the account file, the character file and the diary in use
+-- need, run on copies. Raises when a step does; InitDB runs it in pcall,
+-- and nothing it did is kept then: the saved tables were never touched.
+-- `inPlace`: the tables are the session's copies already (G2), no need to
+-- copy again. Returns the account and character tables to use, and the
+-- diary to put at home[key] once all has passed (nil: none was migrated, or
+-- it was migrated where it sits, in a copy).
+--
+-- A table with nothing to run is not copied: a healthy load costs nothing.
+-- A copy is made once per table per schema bump, at the login after an
+-- update. The diary inside a copied account file (the shared diary) is
+-- migrated where it is, already a copy.
+local function Bring(acc, char, inPlace)
+    -- The tables that are copies, free to change.
+    local mine = {}
+    if inPlace then mine[acc], mine[char] = true, true end
+
+    if not mine[acc] and (OldShape(acc) or Behind(acc, ACCOUNT_SCHEMA)) then
+        acc = Copy(acc)
+        mine[acc] = true
+    end
+    -- An original reaches here only when it is neither old-shaped nor
+    -- behind: KeepOldDiary and Migrate do nothing to it then (Migrate is
+    -- only called when there are steps, so not even `schema` is stamped
+    -- before the commit).
+    KeepOldDiary(acc)
+    if Behind(acc, ACCOUNT_SCHEMA) then Migrate(acc, ACCOUNT_SCHEMA, STEPS.account) end
+
+    if not mine[char] and Behind(char, CHARACTER_SCHEMA) then
+        char = Copy(char)
+        mine[char] = true
+    end
+    if Behind(char, CHARACTER_SCHEMA) then Migrate(char, CHARACTER_SCHEMA, STEPS.character) end
+
+    -- The diary's steps read the account file in use: STEPS.diary[6]'s
+    -- Strangers.Pack asks ns.OwnCharacters() (the user's own characters
+    -- are never packed). So the module's `account` is this one while they
+    -- run; InitDB sets it again either way once Bring is done.
+    account = acc
+    local home, key = DiaryHome(acc, char)
+    local d = home[key]
+    if not Behind(d, SCHEMA_VERSION) then return acc, char, nil end
+    if mine[home] then
+        Migrate(d, SCHEMA_VERSION, STEPS.diary)
+        return acc, char, nil
+    end
+    d = Copy(d)
+    Migrate(d, SCHEMA_VERSION, STEPS.diary)
+    return acc, char, d
+end
+
+ns._test.Copy = Copy
 
 local function SettingsHome(key)
     return ACCOUNT_SETTINGS[key] ~= nil and account.settings or character.settings
@@ -431,6 +541,19 @@ local function View()
     return setmetatable({ settings = settings }, { __index = diary, __newindex = diary })
 end
 
+-- Whether each file came back with data this load, taken before anything
+-- is filled in (save guard G1, ns.CheckLostFiles): { account, character }.
+-- "With data" is any content at all rather than a `schema`: every file this
+-- addon has written since 11 Oct 2026 carries one (Migrate stamps it), so
+-- the two agree on a real save, and `next` also counts an account file
+-- older than that, which carries a diary's number or none (OldShape). It is
+-- the same test as ns.dbRestored's.
+local came
+
+-- The save guard's chat line for the session (ns.ReportSaveGuard) is given
+-- once per load.
+local reported
+
 -- Whether the client handed back saved data this load.
 --
 -- Session 2 found a beta build that did not restore SavedVariables across
@@ -438,18 +561,85 @@ end
 -- the next load. Fixed in the client since, but the flag stays: it is cheap,
 -- and the failure is invisible otherwise, since an empty database looks
 -- exactly like a first run. Core/Events.lua reports it with debug on.
+--
+-- The save guard (.claude/features/save-guard.md) decides what is kept:
+--
+--   healthy     the saved tables are used and written back, as always; a
+--               table with steps to run is migrated on a copy that then
+--               replaces it (G3).
+--   "newer"     a file or the diary in use was saved by a newer build (G2):
+--               the session runs on copies of both files, the globals keep
+--               the originals, untouched, for the client to write back.
+--   "migration" a step failed (G3): the globals keep the originals,
+--               untouched, and the session runs on fresh defaults, so
+--               nothing half-migrated is ever read or written.
+--
+-- ns.dbUnsaved says which (nil when healthy), ns.dbUnsavedError holds a
+-- failed step's error. Either way the module's `account`, `character` and
+-- `diary` are what the session uses; every function here reads those,
+-- never the globals.
 function ns.InitDB()
     local function Saved(t) return type(t) == "table" and next(t) ~= nil end
-    local restored = Saved(SocialDiaryDB) or Saved(SocialDiaryCharDB)
+    came = { account = Saved(SocialDiaryDB), character = Saved(SocialDiaryCharDB) }
+    local restored = came.account or came.character
+    ns.dbUnsaved, ns.dbUnsavedError, ns.dbLost, reported = nil, nil, nil, nil
 
     SocialDiaryDB = type(SocialDiaryDB) == "table" and SocialDiaryDB or {}
     SocialDiaryCharDB = type(SocialDiaryCharDB) == "table" and SocialDiaryCharDB or {}
-    account, character = SocialDiaryDB, SocialDiaryCharDB
-    KeepOldDiary(account)
+    local savedAccount, savedCharacter = SocialDiaryDB, SocialDiaryCharDB
 
+    -- G2, asked of the files as saved, before anything changes either. An
+    -- old-shaped account file is not ahead (its number is a diary's), and
+    -- the diary to be loaded is found the way InitDB finds it below.
+    -- KeepOldDiary comes after this, inside Bring: it rearranges the
+    -- account file, so when a newer save trips here it must run on the
+    -- copy, never on the original we promise to leave alone.
+    local homeTable, homeKey = DiaryHome(savedAccount, savedCharacter)
+    local newer = Ahead(savedAccount, ACCOUNT_SCHEMA) and not OldShape(savedAccount)
+        or Ahead(savedCharacter, CHARACTER_SCHEMA)
+        or Ahead(homeTable[homeKey], SCHEMA_VERSION)
+    if newer then
+        ns.dbUnsaved = "newer"
+        savedAccount, savedCharacter = Copy(savedAccount), Copy(savedCharacter)
+    end
+
+    -- G3: the steps, on copies. Only once every one has passed does a copy
+    -- replace what is saved.
+    local ok, a, c, migrated = pcall(Bring, savedAccount, savedCharacter, newer)
+    if ok then
+        account, character = a, c
+        if migrated then
+            local home, key = DiaryHome(account, character)
+            home[key] = migrated
+        end
+        if not newer then
+            SocialDiaryDB, SocialDiaryCharDB = account, character
+        end
+    else
+        -- Nothing is written back: the globals still hold the tables as
+        -- saved. The session runs on fresh tables of its own, all three,
+        -- so no half-migrated part of any is read. "newer" stays the
+        -- reason when it is one: updating the addon is what helps then.
+        ns.dbUnsaved = ns.dbUnsaved or "migration"
+        ns.dbUnsavedError = a
+        if geterrorhandler then geterrorhandler()(a) end
+        -- Fresh, but not a first run: the player has a diary, it just
+        -- could not be read. No welcome parcel or tour (introSeen), and
+        -- the language as saved, so Locale.Settle does not read the fresh
+        -- "auto" as a choice that came too late.
+        local saved = type(SocialDiaryDB) == "table" and type(SocialDiaryDB.settings) == "table"
+            and SocialDiaryDB.settings
+        local language = saved and type(saved.language) == "string" and saved.language or nil
+        account = { settings = { introSeen = true, language = language } }
+        character = {}
+    end
+
+    -- Stamps a new table's number; on any other, nothing is left to run.
     Migrate(account, ACCOUNT_SCHEMA, STEPS.account)
     Migrate(character, CHARACTER_SCHEMA, STEPS.character)
-    ApplyDefaults(account, { settings = ACCOUNT_SETTINGS, own = {}, hints = HINTS })
+    -- losses (G1, ns.CheckLostFiles): additive, an older file gets it empty
+    -- from here; no step, the account schema stays.
+    ApplyDefaults(account, { settings = ACCOUNT_SETTINGS, own = {}, hints = HINTS, losses = {} })
     ApplyDefaults(character, { settings = CHARACTER_SETTINGS })
 
     -- Read once: the diary in use stays the same until the next load.
@@ -470,6 +660,85 @@ function ns.InitDB()
     ns.dbRestored = restored
     ns.Touch()
     return ns.db
+end
+
+-- The save guard's one chat line when this session's diary is not saved
+-- (G2, G3). Not from InitDB: that runs at ADDON_LOADED, before the
+-- language is settled (Locale.Settle) and before the chat frame is sure to
+-- show it. Core/Events.lua calls it at PLAYER_LOGIN. Once per load.
+function ns.ReportSaveGuard()
+    if not ns.dbUnsaved or reported then return end
+    reported = true
+    if ns.dbUnsaved == "newer" then
+        -- A newer Social Diary saved it: this version leaves it alone and
+        -- writes nothing back until the player updates.
+        ns.Print(ns.L["your diary was saved by a newer version of Social Diary, so this one leaves it untouched. Nothing you do is written down until you update the addon."])
+    else
+        -- A migration step failed: the saved diary stays as it was, nothing
+        -- is written back; the report goes through the Feedback page's
+        -- GitHub link.
+        ns.Print(ns.L["your diary could not be updated to this version, so it is left exactly as it was and nothing you do now is written down. Please report this on GitHub: the link is on the Feedback page in the settings."])
+    end
+end
+
+-- How many of the lost files' records the account file keeps (G1).
+local LOSSES_KEPT = 10
+
+-- G1: a save file that did not come back. At PLAYER_LOGIN, before
+-- ns.TouchOwnCharacter stamps this character into `own` (Core/Events.lua):
+--
+--   "character"  the account file came back, knows this character (it has
+--                logged in with the diary before: `lastLogin`), and the
+--                character file came back empty.
+--   "account"    the character file came back with data and the account
+--                file empty. The parcel is not offered as to a first run
+--                (introSeen): the player has been here before.
+--
+-- Both empty is a first run, or both lost; nobody can tell (debug line only,
+-- Core/Events.lua). Not while ns.dbUnsaved is set: that session reads
+-- copies or fresh defaults, and its record would not be kept anyway.
+--
+-- On a detection: ns.dbLost, a record in the account file's `losses`
+-- (newest LOSSES_KEPT), and one chat line naming the game's .bak beside
+-- the file. Returns the case, or nil.
+function ns.CheckLostFiles()
+    if ns.dbUnsaved or not came or not account then return nil end
+    local guid = ns.Plain(UnitGUID("player"))
+    local case
+    if came.account and not came.character then
+        local mine = guid and type(account.own) == "table" and account.own[guid]
+        if type(mine) == "table" and mine.lastLogin ~= nil then case = "character" end
+    elseif came.character and not came.account then
+        case = "account"
+        account.settings.introSeen = true
+    end
+    if not case then return nil end
+
+    ns.dbLost = case
+    if type(account.losses) ~= "table" then account.losses = {} end
+    local losses = account.losses
+    losses[#losses + 1] = { t = ns.Now(), file = case, guid = guid }
+    while #losses > LOSSES_KEPT do table.remove(losses, 1) end
+
+    if case == "character" then
+        -- The character file did not load. With a shared diary it holds only
+        -- the character's settings, so the line names both. Logging out,
+        -- exiting or /reload is itself a save: the game turns the file on
+        -- disk into the .bak and writes this session's near-empty table as
+        -- the .lua. If the file on disk was intact and only the read failed,
+        -- the good save is the .bak after that; if the file on disk was
+        -- damaged, the good save is the .bak now, and the save overwrites
+        -- it. So both are copied away first, while the game is still open,
+        -- and the larger one (the one that holds the save) is put back
+        -- after exiting.
+        ns.Print(ns.L["this character's save file did not load: its settings are missing, and its diary too unless the diary is shared. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/<realm>/<character>/SavedVariables somewhere safe. Then exit the game and, before you log this character in again, put the larger of the two back as social_diary.lua."])
+    else
+        -- The account file did not load: the account's settings, and the
+        -- shared diary if there is one. Same remedy, in the account folder,
+        -- before any character logs in.
+        ns.Print(ns.L["the account's save file did not load: the settings for every character are missing, and the diary too if your characters share one. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/SavedVariables somewhere safe. Then exit the game and, before you log in again on any character, put the larger of the two back as social_diary.lua."])
+    end
+    return case
 end
 
 -- DAT-1: share one diary between all of the user's characters, or keep one

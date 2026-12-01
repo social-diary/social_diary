@@ -513,6 +513,11 @@ local asSaved = Copy(saved)
 
 _G.SocialDiaryCharDB = { schema = 2, settings = {}, data = saved }
 mock.fire("ADDON_LOADED", old.addonName)
+-- The steps run on a copy that then replaces what was saved (save guard
+-- G3, Core/DB.lua): the diary to check is the one the file now holds.
+Check(_G.SocialDiaryCharDB.data ~= saved, "the steps ran on the saved table itself, not a copy")
+Eq(saved.schema, 5, "the table as saved was changed by the steps")
+saved = _G.SocialDiaryCharDB.data
 -- STEPS.diary[6]: the strangers are packed as the diary loads, and only they.
 Eq(saved.schema, old._test.SchemaVersion, "the diary was not brought to the new schema")
 Eq(type(saved.strangers[R1]), "string", "the old stranger did not go into a line")
@@ -560,6 +565,8 @@ _G.SocialDiaryCharDB = { schema = 2, settings = {}, data = unpacked }
 mock.fire("ADDON_LOADED", failing.addonName)
 Eq(reported, 1, "a failed packing was not reported")
 Check(failing.db ~= nil, "a failed packing stopped the diary from loading")
+-- Migrated on a copy that replaced the saved one (save guard G3).
+unpacked = _G.SocialDiaryCharDB.data
 Eq(unpacked.schema, failing._test.SchemaVersion, "the diary's number after a failed packing")
 Eq(next(unpacked.strangers), nil, "a failed packing left lines")
 Same(asSaved.characters[R1], failing.Characters.Get(R1), "after a failed packing, the stranger as saved")
@@ -570,21 +577,24 @@ mock.fire("PLAYER_LOGIN")
 _G.geterrorhandler = handler
 Eq(type(unpacked.strangers[R1]), "string", "the login did not pack what the load could not")
 
--- A diary whose number is already past this step, its strangers still
--- tables (a build that numbered steps of its own first): the number is
--- left alone, the diary is read as it is, and the login puts them away.
+-- A diary whose number is past this build's (a newer build saved it, its
+-- strangers still tables): save guard G2 reads it from a copy and never
+-- writes it, so the saved table is left exactly as it was, login and all,
+-- while the session reads its strangers and packs its own copy.
 mock.Reset()
 local later = T.Load()
 mock.SetUnit("player", F.SELF)
 local ahead = Copy(asSaved)
 ahead.schema = later._test.SchemaVersion + 1
+local aheadAsSaved = Copy(ahead)
 _G.SocialDiaryCharDB = { schema = 2, settings = {}, data = ahead }
 mock.fire("ADDON_LOADED", later.addonName)
-Eq(ahead.schema, later._test.SchemaVersion + 1, "a later diary's number was moved")
-Eq(next(ahead.strangers), nil, "a later diary was converted as it loaded")
+Eq(later.dbUnsaved, "newer", "a later diary was not read as a newer save")
+Same(aheadAsSaved, ahead, "a later diary was changed as it loaded")
 Same(asSaved.characters[R1], later.Characters.Get(R1), "a later diary's stranger, read as saved")
 mock.fire("PLAYER_LOGIN")
-Eq(type(ahead.strangers[R1]), "string", "a later diary's stranger was not packed at the login")
+Same(aheadAsSaved, ahead, "a later diary was changed at the login")
+Eq(type(later.db.strangers[R1]), "string", "the session's copy was not packed at the login")
 Same(asSaved.sightings[R1], later.Sightings.For(R1), "a later diary's stranger's rows")
 
 --------------------------------------------------------------------------

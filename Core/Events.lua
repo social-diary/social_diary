@@ -522,10 +522,13 @@ ns.On("PLAYER_LOGIN", function()
     -- the rows that held on to it have, and Auto-Add's declined list after
     -- the records (it keeps whoever still has one).
     -- Last, the strangers still tables are packed (Core/Strangers.lua):
-    -- those the roll-up unpacked and kept, a diary whose number is past
-    -- STEPS.diary[6] without having run it, or a save that never heard
-    -- the logout.
-    for _, step in ipairs({ ns.Strangers.Attach, ns.TouchOwnCharacter, ns.Interactions.Prune, ns.Diary.FillSeen,
+    -- those the roll-up unpacked and kept, or a save that never heard the
+    -- logout. (A diary whose number is past this build's is a newer save:
+    -- only the session's copy is packed, never written; Core/DB.lua G2.)
+    -- The save guard (Core/DB.lua, .claude/features/save-guard.md) first:
+    -- a session that saves nothing says so, and a file that did not come
+    -- back is told before TouchOwnCharacter stamps this character as known.
+    for _, step in ipairs({ ns.ReportSaveGuard, ns.CheckLostFiles, ns.Strangers.Attach, ns.TouchOwnCharacter, ns.Interactions.Prune, ns.Diary.FillSeen,
         ns.Sightings.Rollup, ns.Characters.Prune, function() ns.AutoAdd.PruneDeclined() end, ns.Reunions.Prune,
         function() ns.Matches.Expire() ns.Matches.Rollup() end,
         function()
