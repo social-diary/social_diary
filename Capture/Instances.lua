@@ -20,6 +20,14 @@
 --
 -- After Capture/Group.lua in the TOC: on a zone change into a dungeon the
 -- group is scanned straight after the run opens, so its members are in it.
+-- That order also matters back in within GAP: Enter notes the re-entry, and
+-- the scan straight after it (Instances.Roster) says whether the group is a
+-- new one (.claude/features/run-split.md S2).
+--
+-- The last moment inside (run-split S3): `seen` is stamped on the 30-second
+-- ticker and at logout, and the first check after loading ends a span a
+-- logout or a crash left open there (Instances.Login). Not before that
+-- check: a stamp first would overwrite the moment the last session ended.
 
 local addonName, ns = ...
 
@@ -44,11 +52,21 @@ local function Here()
         difficultyID = ns.Plain(difficultyID), difficulty = ns.Plain(difficulty) }
 end
 
-local function Check()
+-- Whether the first check since loading has run (Instances.Login).
+local loggedIn = false
+
+-- `login`: the check a moment after entering the world. Only the first of
+-- those since loading looks at the time offline (Instances.Login); a zone
+-- change that happens to come before it is an ordinary check.
+local function Check(login)
     if not ns.ownGUID then return end
     local now = ns.Now()
-    Instances.Expire(now)
     local info = Here()
+    if login == true and not loggedIn then
+        loggedIn = true
+        Instances.Login(info, now)
+    end
+    Instances.Expire(now)
     if info then
         Instances.Enter(info, now)
         if ns.Group and ns.Group.Scan then ns.Group.Scan() end
@@ -60,13 +78,27 @@ ns._test.InstancesCheck = Check
 
 ns.On("PLAYER_ENTERING_WORLD", function()
     -- GetInstanceInfo can still name the last map for a moment.
-    ns.After(1, Check)
+    ns.After(1, function() Check(true) end)
 end)
-ns.On("ZONE_CHANGED_NEW_AREA", Check)
+-- Not before the login check: an early zone change would close an open
+-- span at the login time, and the offline time would count as inside.
+-- The login check comes a second after entering the world either way.
+ns.On("ZONE_CHANGED_NEW_AREA", function()
+    if loggedIn then Check() end
+end)
 
 -- A run left behind ends GAP after the last time out, even when nothing
--- else happens.
-ns.Every(30, function() Instances.Expire() end)
+-- else happens; inside, the user is seen.
+ns.Every(30, function()
+    Instances.Expire()
+    if loggedIn then Instances.Seen() end
+end)
+
+-- PLAYER_LOGOUT comes on a /reload as well; the login check after it finds
+-- `seen` moments old and leaves the span open.
+ns.On("PLAYER_LOGOUT", function()
+    if loggedIn then Instances.Seen() end
+end)
 
 --------------------------------------------------------------------------
 -- Pulls (INS-28)

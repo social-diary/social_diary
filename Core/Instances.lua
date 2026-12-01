@@ -13,7 +13,8 @@
 -- said }, winner, winRoll, winNeed } } (group loot rolls, Need only),
 -- pauses = { { from, to } } (the user's stretches out of combat inside,
 -- between two fights, PAUSE.least seconds or longer; Combat), fighting
--- (true in a fight), calm (when the user's last fight ended) }.
+-- (true in a fight), calm (when the user's last fight ended), seen (the
+-- last moment the user was known inside: .claude/features/run-split.md S3) }.
 --
 -- Capture/Instances.lua tells this file what the client says (in, out, the
 -- group, pulls, loot), and the deaths' capture tells it who died. The open
@@ -44,6 +45,26 @@ local PAUSE = { least = 30, most = 200 }
 Instances.PAUSE = PAUSE
 
 Instances.GAP = GAP
+
+-- Gone longer than this between the last stamp of `seen` (every 30 s
+-- inside, and at logout) and the next login, and the time between was
+-- offline, not inside (run-split S3). A /reload comes back well within it.
+local OFFLINE = 90
+Instances.OFFLINE = OFFLINE
+
+-- Back in the same dungeon within GAP: the first complete scan of the
+-- group this soon after the re-entry decides whether it is a new group
+-- (run-split S2). Later, a roster change is people coming and going in
+-- the run, not a new one.
+local RECHECK = 10
+
+-- The re-entry waiting for that scan: { id = visit id, at = the span's
+-- start }. Kept here, not on the run: a /reload loses it, and nothing new
+-- is saved for it.
+local recheck
+
+-- Splits a run in two at a time (run-split S1, S2); below, with the pulls.
+local Split
 
 -- Stores a new visit under the next id and returns it. The caller's table is
 -- kept, not copied: it is the record.
@@ -142,18 +163,16 @@ local function Kept(visit, now)
 end
 Instances.Kept = Kept
 
--- The run is over: it ends at the last time out, and a run not worth
--- keeping goes (the route keeps its dungeon segment either way).
-function Instances.Close(now)
-    local visit = Instances.Current()
-    ns.db.meta.openVisit = nil
-    if not visit then return nil end
-    now = now or ns.Now()
+-- A run ends: at the last time out, and one not worth keeping goes (the
+-- route keeps its dungeon segment either way). meta.openVisit is the
+-- caller's: a split closes the old run with the new one already open.
+local function Finish(visit, now)
     local span = Span(visit)
     if span and not span.to then span.to = now end
     visit.endedAt = span and span.to or now
     visit.pull = nil
     visit.calm, visit.fighting = nil, nil
+    if recheck and recheck.id == visit.id then recheck = nil end
     if not Kept(visit, now) then
         ns.db.instances[visit.id] = nil
         ns.Debug("visit %d to %s: not kept (alone, no kill, short)", visit.id, tostring(visit.name))
@@ -161,6 +180,14 @@ function Instances.Close(now)
     end
     ns.Touch()
     return visit
+end
+
+-- The run is over.
+function Instances.Close(now)
+    local visit = Instances.Current()
+    ns.db.meta.openVisit = nil
+    if not visit then return nil end
+    return Finish(visit, now or ns.Now())
 end
 
 -- In a party or raid instance (INS-6). The same one within GAP of leaving
@@ -173,11 +200,16 @@ function Instances.Enter(info, now)
     if visit and visit.instanceID == info.instanceID then
         if span and not span.to then return visit end
         if span and now - span.to <= GAP then
+            -- The group scan that follows (Capture/Instances.lua's Check)
+            -- says whether this is the same group (S2). Not when the last
+            -- span had to be reopened: there is no re-entry to cut at.
             if #visit.spans < MAX_SPANS then
                 visit.spans[#visit.spans + 1] = { from = now }
+                recheck = { id = visit.id, at = now }
             else
                 span.to = nil
             end
+            visit.seen = now
             ns.Touch()
             return visit
         end
@@ -190,6 +222,7 @@ function Instances.Enter(info, now)
         startedAt = now, members = {}, bossesKilled = {}, deaths = 0, wipes = 0,
         spans = { { from = now } }, pulls = {}, deathLog = {}, loot = {}, sessionIds = {},
         bossTotal = ns.Dungeons and ns.Dungeons.BossTotal(info.instanceID, info.difficultyID) or nil,
+        seen = now,
     })
     ns.db.meta.openVisit = visit.id
     local session = ns.Sessions.Current and ns.Sessions.Current()
@@ -250,6 +283,43 @@ function Instances.Expire(now)
     if span and span.to and now - span.to > GAP then Instances.Close(span.to) end
 end
 
+-- The user is still inside (run-split S3): stamped by the 30-second ticker
+-- and at logout, so a login can tell where the time inside ended. Not a
+-- change to the diary, so no Touch.
+function Instances.Seen(now)
+    local inside, visit = Instances.Inside()
+    if inside then visit.seen = now or ns.Now() end
+end
+
+-- The first check after loading (run-split S3), before Expire and Enter.
+-- A span left open by a logout or a crash ends where the user was last
+-- seen inside, when that was more than OFFLINE ago (a /reload is not): the
+-- time offline is not time inside, and outside, GAP runs from then. Back
+-- in the same dungeon (`info`, as Enter has it), the copy survived: the
+-- run carries on with a new span from now, whatever the gap. A run saved
+-- before `seen` existed is left as it was.
+function Instances.Login(info, now)
+    now = now or ns.Now()
+    local visit = Instances.Current()
+    local span = visit and Span(visit)
+    if not span or span.to then return end
+    local seen = visit.seen
+    if type(seen) ~= "number" or now - seen <= OFFLINE then return end
+    seen = math.max(seen, span.from or seen)
+    span.to = seen
+    visit.endedAt = seen
+    if visit.fighting then visit.fighting, visit.calm = nil, seen end
+    if info and info.instanceID == visit.instanceID then
+        if #visit.spans < MAX_SPANS then
+            visit.spans[#visit.spans + 1] = { from = now }
+        else
+            span.to = nil
+        end
+        visit.seen = now
+    end
+    ns.Touch()
+end
+
 -- The game reset the instance: the next time in is a new run (INS-8).
 function Instances.Reset(now)
     local inside = Instances.Inside()
@@ -259,10 +329,31 @@ end
 -- Who is in the group now, inside (INS-12): `group` is { [guid] = true }
 -- for every readable member but the user. New ones join; the missing ones
 -- leave, only when the scan was `complete` (a secret GUID is not a leave).
+--
+-- The first complete scan after a re-entry within GAP (S2): when the run
+-- had others with it and none of them is in the group now, this is a new
+-- group in a new copy, and the run splits at the re-entry. Only the
+-- members who had not left count: a run whose group left it while inside
+-- was the user's alone by then, and a re-kill (S1) is its signal.
 function Instances.Roster(group, complete, now)
     local inside, visit = Instances.Inside()
     if not inside then return end
     now = now or ns.Now()
+    if recheck and (recheck.id ~= visit.id or now - recheck.at > RECHECK) then recheck = nil end
+    if recheck and complete then
+        local at = recheck.at
+        recheck = nil
+        -- Only who was there before the re-entry: an incomplete scan in
+        -- the window has already let readable newcomers join.
+        local others, stayed = false, false
+        for _, m in ipairs(visit.members) do
+            if m.guid ~= visit.me and not m.left and (m.joined or 0) < at then
+                others = true
+                if group[m.guid] then stayed = true end
+            end
+        end
+        if others and not stayed then visit = Split(visit, at, now, group) end
+    end
     for guid in pairs(group) do
         local m = Member(visit, guid)
         local first, surname = ns.Characters.Name(guid)
@@ -315,13 +406,67 @@ local function BossName(visit, id, name)
     return boss and boss.name
 end
 
+-- One boss, by the pull's id when both have one, else by name. Names can
+-- differ between the client and the data (see Killed): the id is the
+-- surer of the two.
+local function Same(id, name, otherId, otherName)
+    if id and otherId then return id == otherId end
+    return name ~= nil and name == otherName
+end
+
+-- Where a second copy began: the latest re-entry that did not follow a
+-- ghost's exit, after `kill`. A corpse run is not a reset: a span begun
+-- by running back is the same copy as the one before it, so the cut goes
+-- back to the re-entry that began that copy. nil when there is none.
+local function CopyStart(visit, killedAt)
+    local spans = visit.spans
+    for i = #spans, 2, -1 do
+        local from = spans[i].from
+        if not from or from <= killedAt then return nil end
+        if not spans[i - 1].ghost then return from end
+    end
+    return nil
+end
+
+-- The last kill of this boss before `from` (S1), by a pull: its time, or
+-- nil. Not a kill only loot told of: an item on two bosses' tables names
+-- the first (ns.Dungeons.LootBoss), so the loot may not be that boss's.
+local function LastKill(visit, id, name, from)
+    local at
+    for _, p in ipairs(visit.pulls) do
+        if p.killed and p.stop and p.stop < from and Same(id, name, p.id, p.name) then
+            if not at or p.stop > at then at = p.stop end
+        end
+    end
+    return at
+end
+
+-- A boss cannot die twice in one copy (S1). Pulled, or killed, again after
+-- a re-entry when the run killed it before that re-entry: the dungeon was
+-- reset while the user was out, and the run splits where the new copy
+-- began (CopyStart; failing that, the current span's start). Within one
+-- span it is the same kill told twice (ENCOUNTER_END and BOSS_KILL), and
+-- nothing changes. Returns the run to record in.
+local function Again(visit, id, name, now)
+    local span = Span(visit)
+    if not (span and span.from) or not (id or name) then return visit end
+    local killedAt = LastKill(visit, id, name, span.from)
+    if not killedAt then return visit end
+    local cut = CopyStart(visit, killedAt) or span.from
+    ns.Debug("visit %d to %s: %s again, a new run", visit.id, tostring(visit.name), tostring(name or id))
+    return Split(visit, cut, now)
+end
+
 -- A boss was pulled. `id` and `name` are nil when the client kept them
 -- secret, and `secret` says so.
 function Instances.Pull(id, name, secret, now)
     local inside, visit = Instances.Inside()
     if not inside then return nil end
+    now = now or ns.Now()
+    name = BossName(visit, id, name)
+    visit = Again(visit, id, name, now)
     if #visit.pulls >= MAX_PULLS then return nil end
-    local pull = { id = id, name = BossName(visit, id, name), start = now or ns.Now(), secret = secret or nil }
+    local pull = { id = id, name = name, start = now, secret = secret or nil }
     visit.pulls[#visit.pulls + 1] = pull
     visit.pull = #visit.pulls
     ns.Touch()
@@ -361,6 +506,159 @@ local function Wiped(visit, pull)
     return n > 0 and ns.DungeonRun and n >= ns.DungeonRun.Half(visit)
 end
 
+-- Whether a kill the run holds is backed by `pulls` or `loot` (one of the
+-- two halves of a split): a killed pull under that name, or, for a kill
+-- only loot told of, an item off that boss's table.
+local function Backed(visit, name, pulls, loot)
+    for _, p in ipairs(pulls) do
+        if p.killed and p.name == name then return true end
+    end
+    if not (visit.inferred and visit.inferred[name] and ns.Dungeons) then return false end
+    for _, e in ipairs(loot) do
+        local boss = ns.Dungeons.LootBoss(visit.instanceID, e.itemID)
+        if boss and boss.name == name then return true end
+    end
+    return false
+end
+
+-- Two clears in one run (run-split S1, S2): the run splits at `at`, the
+-- re-entry. A new run opens there, through New, with the same dungeon,
+-- and takes everything timed at or after it: the spans, the pulls (by
+-- start), the deaths, the loot, the rolls, the pauses. The members with
+-- the user now come along, joined at the re-entry: `group` ({ [guid] =
+-- true }, S2) names them, else everyone who had not left. The drawn route,
+-- the sessions, the notes and anything keyed by the run's id stay with
+-- the old run, which ends at its last time out and is closed as Close
+-- closes one (Kept). The kills, the wipes and the deaths are counted again
+-- from what each holds. Returns the new run, open now.
+Split = function(visit, at, now, group)
+    local fresh = Instances.New({
+        me = visit.me,
+        instanceID = visit.instanceID, name = visit.name, instanceType = visit.instanceType,
+        difficultyID = visit.difficultyID, difficulty = visit.difficulty,
+        startedAt = at, members = {}, bossesKilled = {}, deaths = 0, wipes = 0,
+        spans = {}, pulls = {}, deathLog = {}, loot = {}, sessionIds = {},
+        bossTotal = ns.Dungeons and ns.Dungeons.BossTotal(visit.instanceID, visit.difficultyID) or nil,
+    })
+
+    -- Each list in two, in order; `when` is the field that times an entry.
+    local function Part(list, when)
+        local stay, moved = {}, {}
+        for _, x in ipairs(list or {}) do
+            if (x[when] or at) >= at then moved[#moved + 1] = x else stay[#stay + 1] = x end
+        end
+        return stay, moved
+    end
+
+    -- The pulls, with where each index went, for the deaths' `pull` and
+    -- the open pull.
+    local stayIndex, freshIndex = {}, {}
+    local stayPulls = {}
+    for i, p in ipairs(visit.pulls or {}) do
+        if (p.start or at) >= at then
+            fresh.pulls[#fresh.pulls + 1] = p
+            freshIndex[i] = #fresh.pulls
+        else
+            stayPulls[#stayPulls + 1] = p
+            stayIndex[i] = #stayPulls
+        end
+    end
+    fresh.pull = visit.pull and freshIndex[visit.pull] or nil
+
+    local stayDeaths, movedDeaths = Part(visit.deathLog, "time")
+    for _, d in ipairs(stayDeaths) do d.pull = d.pull and stayIndex[d.pull] or nil end
+    for _, d in ipairs(movedDeaths) do d.pull = d.pull and freshIndex[d.pull] or nil end
+
+    local stayLoot, movedLoot = Part(visit.loot, "time")
+    local staySpans, movedSpans = Part(visit.spans, "from")
+    local stayRolls, movedRolls = Part(visit.rolls, "time")
+    local stayPauses, movedPauses = Part(visit.pauses, "from")
+
+    -- The kills, in the order they fell: each stays unless only what moved
+    -- backs it (a kill after the re-entry of a boss the old run never
+    -- killed). One backed by neither (made-up data, a pull past MAX_PULLS)
+    -- stays where it was.
+    local stayKills = {}
+    local inferred = visit.inferred
+    for _, name in ipairs(visit.bossesKilled or {}) do
+        if not Backed(visit, name, stayPulls, stayLoot) and Backed(visit, name, fresh.pulls, movedLoot) then
+            local dataName
+            for _, p in ipairs(fresh.pulls) do
+                if p.killed and p.name == name and p.id and ns.Dungeons then
+                    local boss = ns.Dungeons.Boss(visit.instanceID, p.id)
+                    dataName = boss and boss.name
+                    break
+                end
+            end
+            Killed(fresh, name, at, dataName)
+            if inferred and inferred[name] then
+                fresh.inferred = fresh.inferred or {}
+                fresh.inferred[name] = inferred[name]
+                inferred[name] = nil
+            end
+        else
+            stayKills[#stayKills + 1] = name
+        end
+    end
+    if inferred and next(inferred) == nil then visit.inferred = nil end
+
+    visit.pulls, visit.deathLog, visit.loot, visit.spans = stayPulls, stayDeaths, stayLoot, staySpans
+    visit.bossesKilled = stayKills
+    fresh.deathLog, fresh.loot, fresh.spans = movedDeaths, movedLoot, movedSpans
+    if visit.rolls then
+        visit.rolls = stayRolls
+        if #movedRolls > 0 then fresh.rolls = movedRolls end
+    end
+    if visit.pauses then
+        visit.pauses = stayPauses
+        if #movedPauses > 0 then fresh.pauses = movedPauses end
+    end
+    -- The run can have reopened its last span at MAX_SPANS; the caller cuts
+    -- only at a span's start, so a span always moves. Should none have,
+    -- the new run is inside from the cut.
+    if #fresh.spans == 0 then fresh.spans[1] = { from = at } end
+
+    -- Who is with the user now. Someone who joined after the re-entry was
+    -- never in the old copy: they leave the old run's list.
+    local stayMembers = {}
+    for _, m in ipairs(visit.members or {}) do
+        local mine = m.guid == visit.me
+        local along
+        if group then along = group[m.guid] else along = not m.left end
+        if mine or along then
+            fresh.members[#fresh.members + 1] = { guid = m.guid, first = m.first, surname = m.surname,
+                class = m.class, role = m.role, level = m.level, joined = math.max(m.joined or at, at) }
+        end
+        if mine or (m.joined or at) < at then stayMembers[#stayMembers + 1] = m end
+    end
+    visit.members = stayMembers
+
+    -- The counts, from what each now holds. Deaths past MAX_DEATHS were
+    -- counted without a line: they stay with the old run's count.
+    fresh.deaths = #movedDeaths
+    visit.deaths = math.max((visit.deaths or 0) - #movedDeaths, #stayDeaths)
+    for _, v in ipairs({ visit, fresh }) do
+        v.wipes = 0
+        for _, p in ipairs(v.pulls) do
+            if p.stop and not p.killed and Wiped(v, p) then v.wipes = v.wipes + 1 end
+        end
+    end
+
+    -- What is going on now goes on in the new run.
+    -- A calm begun before the cut (out of a fight, then out of the
+    -- dungeon) would make a pause across the time outside: it is dropped.
+    fresh.fighting = visit.fighting
+    fresh.calm = visit.calm and visit.calm >= at and visit.calm or nil
+    fresh.seen = now
+    local session = ns.Sessions.Current and ns.Sessions.Current()
+    if session then fresh.sessionIds[1] = session.id end
+
+    ns.db.meta.openVisit = fresh.id
+    Finish(visit, at)
+    ns.Touch()
+    return fresh
+end
+
 -- A pull ended: killed, or not (a wipe, a reset). Matches the open pull,
 -- else the last one of that boss, else starts and ends one (a kill the
 -- start of which was missed, BOSS_KILL alone).
@@ -369,6 +667,7 @@ function Instances.PullEnd(id, name, killed, secret, now)
     if not inside then return nil end
     now = now or ns.Now()
     name = BossName(visit, id, name)
+    if killed then visit = Again(visit, id, name, now) end
     local pull = visit.pull and visit.pulls[visit.pull]
     if pull and pull.stop then pull = nil end
     if not pull then
@@ -449,7 +748,10 @@ function Instances.Loot(guid, link, now)
     local entry = { guid = guid, item = link, itemID = itemID, time = now or ns.Now() }
     visit.loot[#visit.loot + 1] = entry
     -- Loot off a boss's table proves the kill, also one the pull events
-    -- missed (a loading screen, a /reload in the fight): MAP-16.
+    -- missed (a loading screen, a /reload in the fight): MAP-16. Loot off
+    -- a boss the run already killed never splits it (S1 is the pulls'):
+    -- a corpse is looted late, after a ghost run back in or by a slow
+    -- master looter, so its line proves nothing about the copy.
     local boss = ns.Dungeons and ns.Dungeons.LootBoss(visit.instanceID, itemID)
     if boss and not ns.Dungeons.IsTrash(boss) then
         local known
