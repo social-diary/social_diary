@@ -246,6 +246,9 @@ ns.Locale.Add("ruRU", {
     ["Lava"] = "Лава",
     ["Slime"] = "Слизь",
     ["Killed you here"] = "Здесь убили тебя",
+    -- The same, a death cross's line (Features/Deaths/Text.lua)
+    ["Your own %s"] = "%s — <you:сам виноват/сама виновата>",
+    ["Your own handiwork"] = "<you:Сам виноват/Сама виновата>",
     ["Killed you here %s"] = "Здесь убили тебя %s",
     ["The last time %s"] = "В последний раз: %s",
     ["As near as the diary could tell"] = "Насколько дневник мог судить",

@@ -79,21 +79,45 @@ end
 -- `killedBy`: one mark tells all the inserted deaths on its spot); deaths
 -- from before they were kept have none, and add only to the count.
 -- (9 Nov: inserted deaths on one spot each said "Died here" again.)
+-- A death by your own damage (the route's record `self`, the recap's
+-- killing blow your own: Hellfire, a Sapper Charge) is a line per spell,
+-- "Your own Hellfire, twice", or "Your own handiwork" with none readable;
+-- counted and ordered with the others. (self-kill.md D3, D4.)
 local KILLERS = 3
+
+-- A death cross's tooltip line, where the killing blow was your own:
+-- the spell or item that did it (%s, the client's name: Hellfire, Goblin
+-- Sapper Charge, Demonic Rune), in the place a creature's name stands;
+-- a count may follow (", twice"). The spell's gender is unknown, so a
+-- translation whose possessive agrees with its noun rephrases round it.
+-- (self-kill.md D3; copywriter 1 Dec 2026.)
+local OWN = L["Your own %s"]
+-- The same where the death recap gave no spell: your own doing, said
+-- lightly ("handiwork", not "by your own hand", which reads as suicide).
+local OWN_HAND = L["Your own handiwork"]
 
 function Deaths.DeathCross(count, deaths, now)
     local lines, at = {}, {}
     for _, d in ipairs(deaths or {}) do
-        local key = d.name or (d.environment and ("world:" .. d.environment:upper()))
+        local spell = d.spell ~= "" and d.spell or nil
+        local key = (d.self and ("self:" .. (spell or ""))) or d.name
+            or (d.environment and ("world:" .. d.environment:upper()))
         if key then
             local line = at[key]
             if not line then
-                line = { n = 0, first = #lines + 1, name = d.name or WORLD[d.environment:upper()] or L["The world"] }
+                local name
+                if d.self then
+                    name = spell and Fmt(OWN, spell) or OWN_HAND
+                else
+                    name = d.name or WORLD[d.environment:upper()] or L["The world"]
+                end
+                line = { n = 0, first = #lines + 1, name = name, own = d.self }
                 at[key] = line
                 lines[#lines + 1] = line
             end
             line.n = line.n + 1
-            line.spell = d.spell or line.spell
+            -- Your own spell is the line's name already, not "with" it.
+            if not line.own then line.spell = d.spell or line.spell end
         end
     end
     table.sort(lines, function(a, b)

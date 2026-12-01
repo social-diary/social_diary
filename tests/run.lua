@@ -34,6 +34,7 @@ local FILES = {
     "autoadd_rules",
     "autoadd_ui",
     "deaths",
+    "self_kill",
     "pvp",
     "battlegrounds",
     "matches",

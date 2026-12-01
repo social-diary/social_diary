@@ -375,6 +375,9 @@ ns.Locale.Add("zhCN", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$s次",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s，以及其他%2$s个",
     ["you died to %s"] = "你被%s击杀",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "你死于自己的%s",
+    ["you died to your own handiwork"] = "你死于自己的失误",
     ["you died"] = "你阵亡了",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "还有%s个你没留下",
     ["and %d other|and %d others##plural"] = "以及其他%d个",

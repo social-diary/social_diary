@@ -244,6 +244,9 @@ ns.Locale.Add("esES", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$s vez|%1$s %2$s veces",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s y otro más|%1$s y %2$s más",
     ["you died to %s"] = "moriste a manos de %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "moriste por %s, obra propia",
+    ["you died to your own handiwork"] = "moriste por obra propia",
     ["you died"] = "moriste",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "y uno que no guardaste|y %s que no guardaste",
     ["and %d other|and %d others##plural"] = "y otro más|y %d más",

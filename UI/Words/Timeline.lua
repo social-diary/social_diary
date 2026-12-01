@@ -106,6 +106,18 @@ local DIED = {
             near = L["%1$s died to %2$s %3$s##zone"] },
         probably = { alone = L["%1$s died, probably to %2$s"], there = L["%1$s died, probably to %2$s there"],
             near = L["%1$s died, probably to %2$s %3$s##zone"] },
+        -- Someone else (%1$s, by name) killed by their own spell or item
+        -- (%2$s, the client's name: Hellfire, Goblin Sapper Charge), the
+        -- death recap's killing blow theirs; then "there", then the place
+        -- (%3$s, "near Red Cloud Mesa"). The victim's sex is noted for
+        -- "<1:his/her>". The spell's gender is unknown: a translation whose
+        -- possessive agrees with its noun rephrases round it.
+        own = { alone = L["%1$s died to their own %2$s"], there = L["%1$s died to their own %2$s there"],
+            near = L["%1$s died to their own %2$s %3$s##zone"] },
+        -- The same, no spell readable: their own doing ("handiwork",
+        -- light; never "by their own hand", which reads as suicide).
+        hand = { alone = L["%s died to their own handiwork"], there = L["%s died to their own handiwork there"],
+            near = L["%1$s died to their own handiwork %2$s##zone"] },
     },
     you = {
         plain = { alone = L["{You} died"], there = L["{You} died there"], near = L["{You} died %s##zone"] },
@@ -115,6 +127,15 @@ local DIED = {
             near = L["{You} died to %1$s %2$s##zone"] },
         probably = { alone = L["{You} died, probably to %s"], there = L["{You} died, probably to %s there"],
             near = L["{You} died, probably to %1$s %2$s##zone"] },
+        -- The user (or, in a shared diary, their character: "{You}" and
+        -- "{your}" become "Bram" and "Bram's", Format.You) killed by their own
+        -- spell or item (%s, Hellfire); then "there", then the place ("near
+        -- Red Cloud Mesa").
+        own = { alone = L["{You} died to {your} own %s"], there = L["{You} died to {your} own %s there"],
+            near = L["{You} died to {your} own %1$s %2$s##zone"] },
+        -- The same, no spell readable.
+        hand = { alone = L["{You} died to {your} own handiwork"], there = L["{You} died to {your} own handiwork there"],
+            near = L["{You} died to {your} own handiwork %s##zone"] },
     },
 }
 
@@ -122,7 +143,16 @@ local function DeathText(death, guid, there)
     local how, what = "plain", nil
     local killer = death.killer
     local name = killer and (killer.player and killer.guid and ns.Characters.FullName(killer.guid) or killer.name)
-    if killer and killer.environment and not name then
+    if killer and killer.self then
+        -- Their own damage (the recap's killing blow was the victim's own:
+        -- Hellfire, a Sapper Charge): "died to their own Hellfire", or
+        -- "their own handiwork" where the spell was not readable.
+        if killer.spell and killer.spell ~= "" then
+            how, what = "own", killer.spell
+        else
+            how = "hand"
+        end
+    elseif killer and killer.environment and not name then
         local env = killer.environment:lower()
         how, what = "env", ENVIRONMENT[env] or env
     elseif name then
@@ -147,7 +177,12 @@ local function DeathText(death, guid, there)
     -- The values in order: the name (theirs), what, the place.
     local values = {}
     local theirs = death.guid == guid
-    if theirs then values[1] = ns.Characters.Name(guid) or L["They"] end
+    if theirs then
+        values[1] = ns.Characters.Name(guid) or L["They"]
+        -- A locale's "<1:his/her>" ("their own Hellfire") by who died.
+        local record = ns.Locale.gendered and ns.Characters.Get(guid)
+        if record then ns.Locale.Says(values[1], record.sex) end
+    end
     if what then values[#values + 1] = what end
     if zone then values[#values + 1] = zone end
     local template = DIED[theirs and "theirs" or "you"][how][where]

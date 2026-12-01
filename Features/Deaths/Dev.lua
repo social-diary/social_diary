@@ -30,6 +30,20 @@ TestData.Register("route", function(c)
     -- and could not save you (the witness card, helped, in the row under
     -- the plate).
     Death(c.Stop(10, "Razor Hill").to - 700, DUROTAR, 0.44, 0.57, 3123, "Bloodtalon Scythemaw", { spell = "Rend" })
+    -- Three deaths by the user's own hand (.claude/features/self-kill.md):
+    -- no creature, `self` and the spell, as Kind.lua's Killer keeps them.
+    -- All three on the crag at level 12, a line each on one cross. (Not in
+    -- the Barrens: the pad's walk over the full zone page and the campfire
+    -- and duel tests read the Barrens' marks and level 15's words, which
+    -- more deaths there would change.) The stop counts three deaths in
+    -- Dev/TestData.lua's route (act.deaths), or no cross would hold them.
+    local crag = c.Stop(12, "Windshear Crag").to
+    -- A Demonic Rune taken once too often,
+    Death(crag - 900, STONETALON, 0.71, 0.60, nil, nil, { self = true, spell = "Demonic Rune" })
+    -- a Hellfire channelled too long,
+    Death(crag - 600, STONETALON, 0.71, 0.60, nil, nil, { self = true, spell = "Hellfire" })
+    -- and a Goblin Sapper Charge in the middle of it all.
+    Death(crag - 300, STONETALON, 0.71, 0.60, nil, nil, { self = true, spell = "Goblin Sapper Charge" })
     -- Level 13: a centaur raid on the Crossroads, and Corvin watched you die
     -- (the watched card in the 176 px column, L).
     Death(c.Stop(13, "The Crossroads").to - 450, BARRENS, 0.51, 0.31, 3274, "Kolkar Pack Runner",

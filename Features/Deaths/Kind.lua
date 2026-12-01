@@ -67,7 +67,10 @@ local L, Fmt = ns.L, ns.Fmt
 --
 -- A player who killed you is a fight (marks), where whom stays under the
 -- diary's rules; here that death keeps no killer. Nothing here names a
--- person, so forgetting has nothing to take.
+-- person, so forgetting has nothing to take. A death by your own hand
+-- (.claude/features/self-kill.md) keeps `self = true` and the spell that
+-- did it, and no creature: a field added, read as absent on older records,
+-- so no migration (D4).
 --
 -- j.deaths, oldest first, the newest 500 kept a character. `named`: a
 -- recap's made-up surname on a killer is put right once the creature's
@@ -81,7 +84,7 @@ local LIST = "deaths"
 ns.Journey.RegisterList(LIST, { cap = 500, named = true,
     import = { lookUp = function(rec) if Deaths.LookUp then Deaths.LookUp(rec) end end } })
 
-local KILLER = { "npcID", "name", "spell", "display", "environment", "rank", "probable" }
+local KILLER = { "npcID", "name", "spell", "display", "environment", "rank", "probable", "self" }
 
 -- A death of the user's, here and now (`where` in ns.Where's shape, as
 -- Journey.Fought takes it). Returns the record Killer and Display fill in,
@@ -90,15 +93,17 @@ function Deaths.Died(t, where)
     return ns.Journey.Append(ns.Journey.Kept(), LIST, { t = t or ns.Now() }, where)
 end
 
--- What killed `death`: Capture.lua's killer, a creature or the world; a
--- player or nothing leaves it without one. A display already read stays
--- while the creature is the same.
+-- What killed `death`: Capture.lua's killer, a creature, the world or the
+-- user's own hand (`self`, with its spell); a player or nothing leaves it
+-- without one. A display already read stays while the creature is the same.
 function Deaths.Killer(death, killer)
     if not death then return end
     local display = death.display
     local same = killer and killer.npcID and killer.npcID == death.npcID
     for _, key in ipairs(KILLER) do death[key] = nil end
-    if killer and not killer.player then
+    if killer and killer.self then
+        death.self, death.spell = true, killer.spell
+    elseif killer and not killer.player then
         death.npcID, death.name, death.spell = killer.npcID, killer.name, killer.spell
         death.environment, death.rank = killer.environment, killer.rank
         death.probable = killer.source ~= "recap" or nil

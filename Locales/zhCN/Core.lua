@@ -61,6 +61,11 @@ ns.Locale.Add("zhCN", {
     -- Core/DB.lua
     ["group##autotag"] = "队友",
     ["seen##autotag"] = "熟面孔",
+    -- The save guard's chat lines (Core/DB.lua)
+    ["your diary was saved by a newer version of Social Diary, so this one leaves it untouched. Nothing you do is written down until you update the addon."] = "你的日记由更新版本的 Social Diary 保存，所以这个版本不会动它。在你更新插件之前，你做的任何事都不会被记下。",
+    ["your diary could not be updated to this version, so it is left exactly as it was and nothing you do now is written down. Please report this on GitHub: the link is on the Feedback page in the settings."] = "你的日记无法升级到这个版本，所以它保持原样，你现在做的任何事都不会被记下。请在 GitHub 上报告：链接在设置的“反馈”页里。",
+    ["this character's save file did not load: its settings are missing, and its diary too unless the diary is shared. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/<realm>/<character>/SavedVariables somewhere safe. Then exit the game and, before you log this character in again, put the larger of the two back as social_diary.lua."] = "这个角色的存档文件没有加载：它的设置丢失了，如果日记不是共享的，日记也一样。不要登出或重载，先把 WTF/Account/<账号>/<服务器>/<角色>/SavedVariables 里的 social_diary.lua 和 social_diary.lua.bak 复制到安全的地方。然后退出游戏，在再次登录这个角色之前，把两者中较大的那个放回去，命名为 social_diary.lua。",
+    ["the account's save file did not load: the settings for every character are missing, and the diary too if your characters share one. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/SavedVariables somewhere safe. Then exit the game and, before you log in again on any character, put the larger of the two back as social_diary.lua."] = "账号的存档文件没有加载：所有角色的设置都丢失了，如果你的角色共享一本日记，日记也一样。不要登出或重载，先把 WTF/Account/<账号>/SavedVariables 里的 social_diary.lua 和 social_diary.lua.bak 复制到安全的地方。然后退出游戏，在用任何角色再次登录之前，把两者中较大的那个放回去，命名为 social_diary.lua。",
     -- Core/Diary.lua
     ["friend##tag"] = "朋友",
     ["helper##tag"] = "乐于助人",

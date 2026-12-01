@@ -247,6 +247,9 @@ ns.Locale.Add("frFR", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s une fois|%1$s %2$s fois|%1$s %2$s fois",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s et un autre|%1$s et %2$s autre|%1$s et %2$s autres",
     ["you died to %s"] = "tu as été <you:tué/tuée> par %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "tu as été <you:tué/tuée> par %s, sans l’aide de personne",
+    ["you died to your own handiwork"] = "tu es <you:mort/morte> sans l’aide de personne",
     ["you died"] = "tu es <you:mort/morte>",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "et une personne dont le nom n’a pas été gardé|et %s personne dont le nom n’a pas été gardé|et %s personnes dont le nom n’a pas été gardé",
     ["and %d other|and %d others##plural"] = "et %d autre|et %d autre|et %d autres",

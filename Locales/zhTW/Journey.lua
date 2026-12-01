@@ -375,6 +375,9 @@ ns.Locale.Add("zhTW", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$s次",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s，以及其他%2$s個",
     ["you died to %s"] = "你死於%s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "你死於自己的%s",
+    ["you died to your own handiwork"] = "你死於自己的失誤",
     ["you died"] = "你死亡了",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "還有%s個你沒留下",
     ["and %d other|and %d others##plural"] = "以及其他%d個",

@@ -242,6 +242,9 @@ ns.Locale.Add("itIT", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$s volta|%1$s %2$s volte",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s e un altro|%1$s e altri %2$s",
     ["you died to %s"] = "sei <you:morto/morta> per mano di %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "sei <you:morto/morta> per %s, colpa tua",
+    ["you died to your own handiwork"] = "sei <you:morto/morta> per colpa tua",
     ["you died"] = "sei <you:morto/morta>",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "e uno che non hai conservato|e %s che non hai conservato",
     ["and %d other|and %d others##plural"] = "e un altro|e altri %d",

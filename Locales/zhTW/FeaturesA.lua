@@ -246,6 +246,9 @@ ns.Locale.Add("zhTW", {
     ["Lava"] = "熔岩",
     ["Slime"] = "泥漿",
     ["Killed you here"] = "在這裡殺了你",
+    -- The same, a death cross's line (Features/Deaths/Text.lua)
+    ["Your own %s"] = "自己的%s",
+    ["Your own handiwork"] = "自己的失誤",
     ["Killed you here %s"] = "在這裡殺了你%s",
     ["The last time %s"] = "最後一次是%s",
     ["As near as the diary could tell"] = "據日記所能判斷",

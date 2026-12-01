@@ -11,6 +11,11 @@ ns.Locale.Add("zhTW", {
     ["group##autotag"] = "隊伍",
     ["dungeon##autotag"] = "地城",
     ["seen##autotag"] = "見過",
+    -- The save guard's chat lines (Core/DB.lua)
+    ["your diary was saved by a newer version of Social Diary, so this one leaves it untouched. Nothing you do is written down until you update the addon."] = "你的日記由較新版本的 Social Diary 儲存，所以這個版本不會動它。在你更新插件之前，你做的任何事都不會被記下。",
+    ["your diary could not be updated to this version, so it is left exactly as it was and nothing you do now is written down. Please report this on GitHub: the link is on the Feedback page in the settings."] = "你的日記無法升級到這個版本，所以它保持原樣，你現在做的任何事都不會被記下。請在 GitHub 上回報：連結在設定的「意見回饋」頁裡。",
+    ["this character's save file did not load: its settings are missing, and its diary too unless the diary is shared. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/<realm>/<character>/SavedVariables somewhere safe. Then exit the game and, before you log this character in again, put the larger of the two back as social_diary.lua."] = "這個角色的存檔沒有載入：它的設定遺失了，如果日記不是共用的，日記也一樣。不要登出或重新載入，先把 WTF/Account/<帳號>/<伺服器>/<角色>/SavedVariables 裡的 social_diary.lua 和 social_diary.lua.bak 複製到安全的地方。然後退出遊戲，在再次登入這個角色之前，把兩者中較大的那個放回去，命名為 social_diary.lua。",
+    ["the account's save file did not load: the settings for every character are missing, and the diary too if your characters share one. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/SavedVariables somewhere safe. Then exit the game and, before you log in again on any character, put the larger of the two back as social_diary.lua."] = "帳號的存檔沒有載入：所有角色的設定都遺失了，如果你的角色共用一本日記，日記也一樣。不要登出或重新載入，先把 WTF/Account/<帳號>/SavedVariables 裡的 social_diary.lua 和 social_diary.lua.bak 複製到安全的地方。然後退出遊戲，在用任何角色再次登入之前，把兩者中較大的那個放回去，命名為 social_diary.lua。",
     ["added |cffffffff%1$s|r to the diary automatically: %2$s."] = "已自動將|cffffffff%1$s|r加入日記：%2$s。",
     ["minutes in a row##autounit"] = "分鐘（連續）",
     ["Where##autooption"] = "地點",

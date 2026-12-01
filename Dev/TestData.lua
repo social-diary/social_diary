@@ -242,7 +242,7 @@ function TestData.WriteJourney(now)
     Road(600, BARRENS, { 0.30, 0.28, 0.22, 0.25, 0.14, 0.22, 0.05, 0.20 })
     t = start + 2 * DAY + 20 * HOUR
     Road(900, STONETALON, { 0.90, 0.80, 0.82, 0.74, 0.76, 0.66, 0.73, 0.60 })
-    Stop(1500, STONETALON, 0.72, 0.60, 55, { combat = 900, questsOut = 1 }, "Windshear Crag")
+    Stop(1500, STONETALON, 0.72, 0.60, 55, { combat = 900, questsOut = 1, deaths = 3 }, "Windshear Crag")
     Ding(STONETALON, 0.72, 0.60, "Windshear Crag")
 
     -- Level 13: back to The Barrens and into the Wailing Caverns.

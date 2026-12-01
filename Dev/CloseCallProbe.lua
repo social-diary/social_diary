@@ -158,7 +158,7 @@ ns.On("PLAYER_REGEN_DISABLED", function()
 end)
 
 --------------------------------------------------------------------------
--- The game's low-health warning (the Muddy Boots comparison, 1 Dec 2026)
+-- The game's low-health warning (1 Dec 2026)
 --------------------------------------------------------------------------
 --
 -- Whether the client's own red low-health flash (LowHealthFrame) can tell

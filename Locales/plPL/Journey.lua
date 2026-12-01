@@ -261,6 +261,9 @@ ns.Locale.Add("plPL", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$s raz|%1$s %2$s razy|%1$s %2$s razy",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s i jeszcze %2$s<f> osoba|%1$s i jeszcze %2$s<f> osoby|%1$s i jeszcze %2$s<f> osób",
     ["you died to %s"] = "Śmierć. Przyczyna: %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "Śmierć. Przyczyna: %s (na własne życzenie)",
+    ["you died to your own handiwork"] = "Śmierć na własne życzenie",
     ["you died"] = "śmierć twojej postaci",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "i jeszcze jedna osoba spoza dziennika|i jeszcze %s<f> osoby spoza dziennika|i jeszcze %s<f> osób spoza dziennika",
     ["and %d other|and %d others##plural"] = "i %d inna osoba|i %d inne osoby|i %d innych osób",

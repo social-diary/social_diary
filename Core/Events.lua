@@ -110,7 +110,9 @@
 --                              by it), `killer` the recap's ({ player,
 --                              guid, spell } or a creature's { npcID,
 --                              name, spell, ... } or the world's
---                              { environment }). Fired by the same
+--                              { environment }, or the user's own hand
+--                              { self, spell }: a Hellfire, a Sapper
+--                              Charge). Fired by the same
 --                              feature once combat is over, before the
 --                              death it keeps takes its killer; never
 --                              when no recap came.
@@ -441,8 +443,8 @@ end
 --
 -- The client tells one death more than once: PLAYER_DEAD twice at the
 -- moment, with one death recap behind both, again when the spirit is
--- released, and once more just after a resurrection (Muddy Boots' probe
--- runs on WoW Forever). Each told the deaths' capture of a new death: a
+-- released, and once more just after a resurrection (probe runs on WoW
+-- Forever). Each told the deaths' capture of a new death: a
 -- second fight with the same player, a second cross on the route (#74:
 -- "Lost to ... twice", two cards). So a PLAYER_DEAD is a repeat when
 --   - the user still reads dead or a ghost and no revive has been seen

@@ -720,7 +720,10 @@ ns.UI.JourneyPlate.RegisterPass("killer", {
                 -- on a copy, so nothing is written to the saved record.
                 local said = {}
                 for i, d in ipairs(told) do
+                    -- `self`: a death by one's own hand (self-kill.md), unless
+                    -- the player has since named a killer on its card.
                     said[i] = { name = d.name, spell = d.spell, environment = d.environment, t = d.t,
+                        self = d.self and not d.name or nil,
                         level = type(d.t) == "number" and ns.JourneyRecap.LevelAt(j, d.t) or nil }
                 end
                 c.HoverCross(cross, function() return c.Tip(ns.Deaths.DeathCross(cross.count, said, c.now)) end)

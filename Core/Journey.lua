@@ -52,7 +52,7 @@ local T = {
     -- zeppelin: no mount goes that fast (an epic one 14, a run 7), and a
     -- ride at 20-30 would be inked as a road out to sea. The road ends at
     -- the pier and the next begins at the far one, nothing drawn between
-    -- (1 Dec 2026, from the Muddy Boots comparison: theirs is 15).
+    -- (1 Dec 2026).
     sail = 18,
     points = 64,        -- at most this many points a road
     crumbs = 200,       -- a road this long in breadcrumbs is cut, and carries on

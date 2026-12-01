@@ -199,17 +199,34 @@ function Deaths.FromRecap(events, victim, at)
 
     local killer = { source = "recap" }
     local source = Field(blow, "sourceGUID", "string")
-    if source then Identify(killer, source) end
     killer.spell = Field(blow, "spellName", "string")
     killer.environment = Field(blow, "environmentalType", "string")
+    -- A death by the victim's own hand (a Hellfire, a Goblin Sapper Charge,
+    -- a Demonic Rune: .claude/features/self-kill.md, D1): the killing blow's
+    -- source is the victim. Not a player killer, or the victim would be put
+    -- down as their own (a "killed you" row and a lost fight against
+    -- themselves, World PvP's); no GUID, no name, only the spell that did it
+    -- (D2). The world's damage stays the world's, should the recap ever give
+    -- it the victim as its source (unproved: the client must confirm).
+    -- Either way the victim's GUID is no killer's: dropped, so neither
+    -- Identify nor the names below can take the victim for their own killer.
+    if source and source == victim then
+        if not killer.environment then killer.self = true end
+        source = nil
+    elseif source then
+        Identify(killer, source)
+    end
 
-    -- Everyone who hit in the recap, and every name the killer went by.
+    -- Everyone who hit in the recap, and every name the killer went by. For
+    -- a self-kill the victim is among the attackers (the count stays as the
+    -- recap has it), but their names are no killer's.
     local attackers, names = {}, {}
     for _, event in ipairs(plain) do
         local from = Field(event, "sourceGUID", "string")
         if from then attackers[from] = true end
         local name = Field(event, "sourceName", "string")
-        if name and from and (from == source or (killer.npcID and ns.NpcID(from) == killer.npcID)) then
+        if name and from and not killer.self
+            and (from == source or (killer.npcID and ns.NpcID(from) == killer.npcID)) then
             names[#names + 1] = name
         end
     end
@@ -220,7 +237,8 @@ function Deaths.FromRecap(events, victim, at)
         killer.name = CommonName(names)
     end
 
-    if not (killer.name or killer.environment) then return nil end
+    -- A self-kill is settled without a name: the recap said whose hand it was.
+    if not (killer.name or killer.environment or killer.self) then return nil end
     return killer
 end
 
@@ -401,7 +419,9 @@ local function Try()
         item.tries = item.tries + 1
 
         if killer then
-            -- The nameplate's name beats the recap's, for the same mob.
+            -- The nameplate's name beats the recap's, for the same mob. A
+            -- self-kill has no npcID, so neither branch touches it, and the
+            -- recap replaces the guess wherever it was kept (D2).
             local guess = item.guess
             -- Else its kind's name as read off a unit, for a recap that
             -- gave it a surname (CreatureNames.Clean).
@@ -417,7 +437,8 @@ local function Try()
                 Deaths.Killer(item.slain, Ranked(killer, item.ranks))
                 Deaths.LookUp(item.slain)
             end
-            ns.Debug("death of %s: killed by %s (death recap)", item.guid, tostring(killer.name or killer.environment))
+            ns.Debug("death of %s: killed by %s (death recap)", item.guid,
+                killer.self and ("own hand, " .. tostring(killer.spell)) or tostring(killer.name or killer.environment))
             table.remove(pending, i)
         elseif item.tries >= MAX_TRIES or now - item.time > DEADLINE then
             ns.Debug("death of %s: no death recap, keeping %s", item.guid,

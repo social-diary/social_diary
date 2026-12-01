@@ -269,6 +269,9 @@ ns.Locale.Add("deDE", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$smal|%1$s %2$smal",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s und %2$s weiterer|%1$s und %2$s weitere",
     ["you died to %s"] = "du starbst durch %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "du starbst durch %s, dein eigenes Werk",
+    ["you died to your own handiwork"] = "du starbst durch dein eigenes Werk",
     ["you died"] = "du starbst",
     ["and one you didn't keep|and %s you didn't keep##plural"] =
         "und einer, den du nicht eingetragen hast|und %s, die du nicht eingetragen hast",

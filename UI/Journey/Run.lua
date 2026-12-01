@@ -46,6 +46,7 @@ local YourDiary = ns.UI.YourDiary
 local Text = ns.UI.JourneyText
 local Surface = ns.UI.Surface
 local RUN = ns.RunPage.RUN
+local L, Fmt = ns.L, ns.Fmt
 
 -- The look, beside the plan's places (Core/RunPage.lua's RUN):
 --   paper     the stocks: a keepsake's (the lucky card's fresher tag),
@@ -103,6 +104,31 @@ local TURNED = { room = 4 }
 --------------------------------------------------------------------------
 -- What the page says
 --------------------------------------------------------------------------
+
+-- A death by one's own damage in the fallen note's tooltip (the recap's
+-- killing blow the victim's own, `killer.self`: Hellfire, a Sapper
+-- Charge): "you died to your own Hellfire", "Grimble died to their own
+-- Goblin Sapper Charge", or "... own handiwork" with no spell readable. `me`:
+-- the death is the user's ("you" takes its own verb, as Text.RunDiedTo's).
+-- The victim's sex is noted for a locale's "<1:his/her>".
+local function DiedByOwn(me, who, guid, spell)
+    if spell == "" then spell = nil end
+    if me then
+        -- The user killed by their own spell or item (%s, Hellfire), lower
+        -- case like "you died to %s" (capitalised as a tooltip line).
+        if spell then return Fmt(L["you died to your own %s"], spell) end
+        -- The same, no spell readable ("handiwork", never "by your own
+        -- hand", which reads as suicide).
+        return L["you died to your own handiwork"]
+    end
+    local record = ns.Locale.gendered and guid and ns.Characters.Get(guid)
+    if record then ns.Locale.Says(who, record.sex) end
+    -- A group member (%1$s, first name) killed by their own spell or
+    -- item (%2$s, Goblin Sapper Charge). Same key as the dungeon sheet's.
+    if spell then return Fmt(L["%1$s died to their own %2$s"], who, spell) end
+    -- The same, no spell readable.
+    return Fmt(L["%s died to their own handiwork"], who)
+end
 
 -- A member's first name in the run, else the client's, else "someone".
 local function NameOf(visit, guid)
@@ -933,8 +959,13 @@ function YourDiary.DrawRun(e, visit)
             table.sort(all, function(a, b) return (a.d.time or 0) < (b.d.time or 0) end)
             for _, x in ipairs(all) do
                 local who = x.f.me and Text.RUN.you or (x.f.first or NameOf(visit, x.f.guid))
-                local killer = x.d.killer and x.d.killer.name
-                local line = Text.RunDiedTo(who, killer)
+                local k = x.d.killer
+                local line
+                if k and k.self then
+                    line = DiedByOwn(x.f.me, who, x.f.guid, k.spell)
+                else
+                    line = Text.RunDiedTo(who, k and k.name)
+                end
                 GameTooltip:AddLine(Text.Capital(line), 1, 1, 1)
             end
             GameTooltip:Show()

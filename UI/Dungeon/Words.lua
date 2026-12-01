@@ -159,11 +159,28 @@ end
 --
 -- A sentence each, as German conjugates the verb by who died: the page's
 -- own in "{You}" (Format.You), anyone else by name.
+--
+-- A death by one's own damage (the recap's killing blow the victim's own,
+-- `killer.self`: Hellfire, a Sapper Charge) is "own" with its spell, else
+-- "hand".
 local DIED = {
     you = { bare = L["{You} died"], to = L["{You} died to %s"], probably = L["{You} died, probably to %s"],
-        world = L["{You} died (%s)"] },
+        world = L["{You} died (%s)"],
+        -- The user (or their character: "{You}", "{your}" as "Bram's")
+        -- killed by their own spell or item (%s, Hellfire) in a dungeon; a
+        -- death cross's tooltip. Same key as the timeline's.
+        own = L["{You} died to {your} own %s"],
+        -- The same, no spell readable ("handiwork": light, and never
+        -- "by your own hand", which reads as suicide).
+        hand = L["{You} died to {your} own handiwork"] },
     other = { bare = L["%s died"], to = L["%1$s died to %2$s"], probably = L["%1$s died, probably to %2$s"],
-        world = L["%1$s died (%2$s)"] },
+        world = L["%1$s died (%2$s)"],
+        -- A group member (%1$s, first name) killed by their own spell or
+        -- item (%2$s, Goblin Sapper Charge); "<1:his/her>" can follow them.
+        -- Same key as the timeline's and the run page's.
+        own = L["%1$s died to their own %2$s"],
+        -- The same, no spell readable.
+        hand = L["%s died to their own handiwork"] },
 }
 -- The death recap's environmental kinds, as the sentence says them.
 local WORLD = { falling = L["falling"], drowning = L["drowning"], fatigue = L["fatigue"], fire = L["fire"],
@@ -172,7 +189,9 @@ local WORLD = { falling = L["falling"], drowning = L["drowning"], fatigue = L["f
 function Words.Death(visit, death)
     local k = death.killer
     local how, what = "bare", nil
-    if k and k.name and k.name ~= "" then
+    if k and k.self then
+        if k.spell and k.spell ~= "" then how, what = "own", k.spell else how = "hand" end
+    elseif k and k.name and k.name ~= "" then
         how, what = k.source == "recap" and "to" or "probably", Killer(visit, k)
     elseif k and k.environment then
         local kind = k.environment:lower()
@@ -184,7 +203,7 @@ function Words.Death(visit, death)
         return Fmt(text, what)
     end
     local who = Capital(Whose(visit, death.guid))
-    if not what then return Fmt(DIED.other.bare, who) end
+    if not what then return Fmt(DIED.other[how == "hand" and "hand" or "bare"], who) end
     return Fmt(DIED.other[how], who, what)
 end
 
@@ -207,12 +226,15 @@ end
 -- plates' "Two deaths, to a Sunscale Lashtail."): the data knows the kind,
 -- not how many of them there were, so the diary guesses no plural. `wipe`
 -- is one of ns.DungeonRun.Notes(visit).wipes; nil when no death says.
+-- A death to one's own handiwork (`killer.self`, no name) names no killer of the
+-- wipe: the group fell to what was there, and a Sapper Charge is the
+-- death's own story (its cross says it); a wipe of those alone says none.
 Words.WAY_WIPE = L["Wiped on the way"]
 function Words.WipedTo(visit, wipe)
     local names, seen = {}, {}
     for _, death in ipairs(wipe and wipe.deaths or {}) do
         local k = death.killer
-        local name = k and k.name and k.name ~= "" and Killer(visit, k)
+        local name = k and not k.self and k.name and k.name ~= "" and Killer(visit, k)
         if name and not seen[name] then
             seen[name] = true
             names[#names + 1] = name

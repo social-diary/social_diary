@@ -383,6 +383,9 @@ ns.Locale.Add("ptBR", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s %2$s vez|%1$s %2$s vezes",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s, e mais %2$s outro|%1$s, e mais %2$s outros",
     ["you died to %s"] = "você morreu para %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "você morreu para %s, obra própria",
+    ["you died to your own handiwork"] = "você morreu por obra própria",
     ["you died"] = "você morreu",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "e um sem nome|e %s sem nome",
     ["and %d other|and %d others##plural"] = "e mais %d outro|e mais %d outros",

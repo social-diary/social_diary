@@ -378,6 +378,9 @@ ns.Locale.Add("ruRU", {
     ["%1$s %2$s time|%1$s %2$s times##plural"] = "%1$s — %2$s раз|%1$s — %2$s раза|%1$s — %2$s раз",
     ["%1$s, and %2$s other|%1$s, and %2$s others##plural"] = "%1$s и ещё %2$s|%1$s и ещё %2$s|%1$s и ещё %2$s",
     ["you died to %s"] = "Ты <you:погиб/погибла>, виновник — %s",
+    -- The same, the run page's fallen note (UI/Journey/Run.lua)
+    ["you died to your own %s"] = "Ты <you:погиб/погибла> от %s — <you:сам виноват/сама виновата>",
+    ["you died to your own handiwork"] = "Ты <you:погиб/погибла> — <you:сам виноват/сама виновата>",
     ["you died"] = "Ты <you:погиб/погибла>",
     ["and one you didn't keep|and %s you didn't keep##plural"] = "и ещё %s без имени|и ещё %s без имени|и ещё %s без имени",
     ["and %d other|and %d others##plural"] = "и ещё %d|и ещё %d|и ещё %d",

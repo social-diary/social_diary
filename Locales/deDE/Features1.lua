@@ -158,6 +158,9 @@ ns.Locale.Add("deDE", {
     ["Lava"] = "Lava",
     ["Slime"] = "Schleim",
     ["Killed you here"] = "Hat dich hier getötet",
+    -- The same, a death cross's line (Features/Deaths/Text.lua)
+    ["Your own %s"] = "%s, dein eigenes Werk",
+    ["Your own handiwork"] = "Dein eigenes Werk",
     ["Killed you here %s"] = "Hat dich hier %s getötet",
     ["The last time %s"] = "Zuletzt %s",
     ["As near as the diary could tell"] = "Soweit das Tagebuch es sagen konnte",
