@@ -48,6 +48,12 @@ local T = {
     step = 25,          -- a breadcrumb once this far from the last kept one (JRN-4)
     tolerance = 15,     -- Douglas-Peucker, when a road closes
     teleport = 200,     -- a jump this long ends the road, with no line across it
+    -- Faster than this, yards a second, between two samples is a boat or a
+    -- zeppelin: no mount goes that fast (an epic one 14, a run 7), and a
+    -- ride at 20-30 would be inked as a road out to sea. The road ends at
+    -- the pier and the next begins at the far one, nothing drawn between
+    -- (1 Dec 2026, from the Muddy Boots comparison: theirs is 15).
+    sail = 18,
     points = 64,        -- at most this many points a road
     crumbs = 200,       -- a road this long in breadcrumbs is cut, and carries on
     mergeGap = 600,     -- two stops on one spot this close in time are one
@@ -845,6 +851,14 @@ function Journey.Step(j, o, s, sample)
     if prev and (not Comparable(prev, s) or Dist(prev, s) > T.teleport) then
         Settle(j)
         prev = nil
+    end
+    -- On a boat (T.sail): what was open ends, and nothing is built while
+    -- it sails; the first sample at walking pace starts the next road.
+    if prev and s.t > prev.t and Dist(prev, s) / (s.t - prev.t) > T.sail then
+        Settle(j)
+        o.prev = s
+        o.seen = { t = s.t, mapID = s.mapID, x = s.x, y = s.y }
+        return
     end
     local w = prev and math.min(math.max(s.t - prev.t, 0), T.gap) or 1
     o.prev = s

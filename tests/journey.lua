@@ -153,6 +153,44 @@ for i, r in ipairs(Of(j, "road")) do
 end
 
 --------------------------------------------------------------------------
+Section("a boat ride is no road: it ends at one pier and starts at the other")
+
+j = Fresh()
+t = 3100000
+-- Walking to the pier, along y = 500.
+for i = 0, 20 do
+    J.Feed(j, S(t, 500 + i * 30, 500))
+    t = t + 5
+end
+-- Sailing: 125 yards a tick (25 a second), under the teleport's 200.
+for i = 1, 16 do
+    J.Feed(j, S(t, 1100 + i * 125, 500 + i * 60))
+    t = t + 5
+end
+-- Off at the far pier, walking on.
+for i = 1, 20 do
+    J.Feed(j, S(t, 3100 + i * 30, 1460))
+    t = t + 5
+end
+J.Settle(j)
+Eq(Kinds(j, "road"), 2, "the boat ride was not cut out of the road")
+for i, r in ipairs(Of(j, "road")) do
+    for _, p in ipairs(Yards(r)) do
+        Check((i == 1 and p[1] <= 1101) or (i == 2 and p[1] >= 3100), "a road runs out over the water")
+    end
+end
+
+-- An epic mount (14 yards a second) is still a road.
+j = Fresh()
+t = 3200000
+for i = 0, 30 do
+    J.Feed(j, S(t, 500 + i * 70, 500))
+    t = t + 5
+end
+J.Settle(j)
+Eq(Kinds(j, "road"), 1, "a fast mount was taken for a boat")
+
+--------------------------------------------------------------------------
 Section("a tick long after the last pauses (JRN-2)")
 
 j = Fresh()
