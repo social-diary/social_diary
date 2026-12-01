@@ -53,6 +53,7 @@ local FILES = {
     "skills",
     "skills_ui",
     "combat",
+    "close_call_flash",
     "questie",
     "journal_ui",
     "pad",

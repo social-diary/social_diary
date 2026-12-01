@@ -56,8 +56,85 @@ local function Name(unit)
 end
 
 -- The fight under way: { started, seen = { [guid] = true }, foes, kinds =
--- { [npcID] = { n, name, rank } } }.
+-- { [npcID] = { n, name, rank } }, low, blind }.
 local fight
+
+--------------------------------------------------------------------------
+-- The game's low-health warning, a check on the meter (1 Dec 2026)
+--------------------------------------------------------------------------
+--
+-- The client's own red flash (LowHealthFrame, Blizzard_FrameXML's
+-- LowHealthFrame.lua) shows in combat once health is at 35% or under
+-- (lowHealthPercentStart), and hides above it. Health is secret; whether
+-- the frame shows is not. So a fight it never showed in never went below
+-- 35%: the meter's sum, which takes the fight to have begun at full
+-- health, cannot say it left the user under 10% (a close call) or 20% (a
+-- witness's rescue). Proven in the client on a test character (probe, 1
+-- Dec): the flash came at every dip under a third and at no other time.
+--
+-- Only ever read: its OnShow hooked (after Blizzard's own), and IsShown
+-- asked at the start of a fight and on each change of the user's health.
+-- The check stands down (`blind`) wherever the flash could stay hidden at
+-- low health: no such frame, the "flash at low health" setting off
+-- (doNotFlashLowHealthWarning), or a fullscreen panel open in the fight
+-- (the flash then follows the panel, not the health). Then the meter
+-- alone decides, as it did before.
+local NEVER_BELOW = 0.35
+
+local function Warning()
+    local f = _G.LowHealthFrame
+    if type(f) == "table" and type(f.IsShown) == "function" then return f end
+    return nil
+end
+
+local function Flashing()
+    local f = Warning()
+    return f ~= nil and ns.Plain(f:IsShown()) == true
+end
+
+-- Whether the flash can be trusted to show at low health right now.
+local function Blind()
+    if not Warning() then return true end
+    local get = C_CVar and C_CVar.GetCVarBool or (GetCVarBool)
+    if get and ns.Plain(get("doNotFlashLowHealthWarning")) == true then return true end
+    if GetUIPanel and GetUIPanel("fullscreen") ~= nil then return true end
+    return false
+end
+
+-- Looks at the fight under way: the flash showing, or the check blinded.
+local function Watch()
+    if not fight then return end
+    if Flashing() then fight.low = true end
+    if Blind() then fight.blind = true end
+end
+
+local hooked
+local function Hook()
+    local f = Warning()
+    if hooked or not f or type(f.HookScript) ~= "function" then return end
+    hooked = true
+    f:HookScript("OnShow", Watch)
+end
+
+local health = CreateFrame("Frame")
+health:SetScript("OnEvent", function()
+    if fight then Watch() end
+end)
+if health.RegisterUnitEvent then health:RegisterUnitEvent("UNIT_HEALTH", "player") end
+
+-- The meter's damage, held to what the flash allows: a fight it never
+-- showed in left the user above NEVER_BELOW of their health.
+local function Bounded(f, taken, max)
+    if f.low or f.blind then return taken end
+    local most = math.floor(max * (1 - NEVER_BELOW))
+    if taken > most then
+        ns.Debug("close call: the meter says %d of %d, but the low-health flash never showed: held to %d",
+            taken, max, most)
+        return most
+    end
+    return taken
+end
+CloseCalls._Bounded = Bounded
 
 local function Foe(unit)
     if not fight or not ns.Plain(UnitExists(unit)) or not ns.Plain(UnitCanAttack("player", unit)) then return end
@@ -254,6 +331,8 @@ local function Judge(f, now, tries)
     end
     ns.Debug("close call: %d damage taken, %d healing received", taken, healed)
     taken = math.max(0, taken - healed)
+    -- Checked against the game's low-health flash (above).
+    taken = Bounded(f, taken, max)
     local npcID, kind = Main(f.kinds)
     -- Told to whoever keeps who pulled them through it (SD_FIGHT_SURVIVED,
     -- Core/Events.lua's header), before the close call is kept.
@@ -274,6 +353,8 @@ end
 ns.On("PLAYER_REGEN_DISABLED", function()
     if not Journey.Kept() or ns.InBattleground() then return end
     fight = { started = ns.Now(), seen = {}, foes = 0, kinds = {} }
+    Hook()
+    Watch()
     Foe("target")
 end)
 
@@ -290,6 +371,8 @@ ns.On("SD_DUEL_FINISHED", function()
 end)
 
 ns.On("PLAYER_REGEN_ENABLED", function()
+    -- The flash hides as combat ends: a last look before it does.
+    Watch()
     local f = fight
     fight = nil
     if f and ns.Duelling() then f.duel = true end
