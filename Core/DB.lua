@@ -638,8 +638,9 @@ function ns.InitDB()
     Migrate(account, ACCOUNT_SCHEMA, STEPS.account)
     Migrate(character, CHARACTER_SCHEMA, STEPS.character)
     -- losses (G1, ns.CheckLostFiles): additive, an older file gets it empty
-    -- from here; no step, the account schema stays.
-    ApplyDefaults(account, { settings = ACCOUNT_SETTINGS, own = {}, hints = HINTS, losses = {} })
+    -- from here; no step, the account schema stays. trims (the save budget,
+    -- ns.OpenTrim below) the same way.
+    ApplyDefaults(account, { settings = ACCOUNT_SETTINGS, own = {}, hints = HINTS, losses = {}, trims = {} })
     ApplyDefaults(character, { settings = CHARACTER_SETTINGS })
 
     -- Read once: the diary in use stays the same until the next load.
@@ -684,6 +685,29 @@ end
 -- How many of the lost files' records the account file keeps (G1).
 local LOSSES_KEPT = 10
 
+-- The save budget's newest record about the diary in use (`trims`, below),
+-- and its place in the list: a shared diary's records (`shared`) while the
+-- diary is shared, else this character's own. Another character's record
+-- is about another file, so it is neither told here nor carried on (review
+-- 2 Dec 2026: an alt was told to copy its own small file, and the
+-- character whose file was at risk never heard).
+local function LastTrim()
+    local trims = account and account.trims
+    if type(trims) ~= "table" then return nil end
+    local guid = ns.Plain(UnitGUID("player"))
+    for i = #trims, 1, -1 do
+        local rec = trims[i]
+        if type(rec) == "table" then
+            if ns.diaryShared then
+                if rec.shared == true then return rec, i end
+            elseif not rec.shared and guid ~= nil and rec.guid == guid then
+                return rec, i
+            end
+        end
+    end
+    return nil
+end
+
 -- G1: a save file that did not come back. At PLAYER_LOGIN, before
 -- ns.TouchOwnCharacter stamps this character into `own` (Core/Events.lua):
 --
@@ -701,6 +725,15 @@ local LOSSES_KEPT = 10
 -- On a detection: ns.dbLost, a record in the account file's `losses`
 -- (newest LOSSES_KEPT), and one chat line naming the game's .bak beside
 -- the file. Returns the case, or nil.
+--
+-- A character's own diary that was over the save budget at its last logout
+-- (the save budget's record, below) is taken to be the file the client
+-- refused for its size: the line says so instead, because the .lua and the
+-- .bak it would name are that same file, and putting it back loses it
+-- again. The loss's record takes the count (`constants`) and the budget's
+-- record goes: it was about a file that is no longer the one in use. A
+-- shared diary cannot be told this way, its record is in the file that did
+-- not come back.
 function ns.CheckLostFiles()
     if ns.dbUnsaved or not came or not account then return nil end
     local guid = ns.Plain(UnitGUID("player"))
@@ -717,10 +750,27 @@ function ns.CheckLostFiles()
     ns.dbLost = case
     if type(account.losses) ~= "table" then account.losses = {} end
     local losses = account.losses
-    losses[#losses + 1] = { t = ns.Now(), file = case, guid = guid }
+    local loss = { t = ns.Now(), file = case, guid = guid }
+    losses[#losses + 1] = loss
     while #losses > LOSSES_KEPT do table.remove(losses, 1) end
 
-    if case == "character" then
+    local last, at
+    if case == "character" and not ns.diaryShared then last, at = LastTrim() end
+    if last and last.over then
+        loss.constants = last.constants
+        table.remove(account.trims, at)
+        -- The character's save file did not load, and at its last logout it
+        -- was over the size the game can load, so that is almost certainly
+        -- why (an inference: the line says "most likely"). The diary is
+        -- still in the file on disk (social_diary.lua, and
+        -- social_diary.lua.bak once the game saves), but the game cannot
+        -- read it, so the ordinary remedy below, putting the larger file
+        -- back, would fail the same way and the line says so. Logging out
+        -- or reloading writes this near-empty session over it, so both
+        -- files are copied away first. Then a report on GitHub (the
+        -- Feedback page's link), where the file can be made to fit.
+        ns.Print(ns.L["this character's save file did not load, most likely because its diary has grown too large for the game to load. The diary is still in the file, but the next save would write over it. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/<realm>/<character>/SavedVariables somewhere safe. Putting the file back as it is will not help, because the game would fail to load it again. Please report this on GitHub so the file can be made to fit: the link is on the Feedback page in the settings."])
+    elseif case == "character" then
         -- The character file did not load. With a shared diary it holds only
         -- the character's settings, so the line names both. Logging out,
         -- exiting or /reload is itself a save: the game turns the file on
@@ -739,6 +789,143 @@ function ns.CheckLostFiles()
         ns.Print(ns.L["the account's save file did not load: the settings for every character are missing, and the diary too if your characters share one. Without logging out or reloading, copy social_diary.lua and social_diary.lua.bak from WTF/Account/<account>/SavedVariables somewhere safe. Then exit the game and, before you log in again on any character, put the larger of the two back as social_diary.lua."])
     end
     return case
+end
+
+--------------------------------------------------------------------------
+-- The save budget (.claude/features/save-budget.md)
+--------------------------------------------------------------------------
+--
+-- The client compiles a save file as one Lua chunk, and a chunk holds at
+-- most 262,144 constants: every distinct string and every distinct number
+-- in the file, keys and values alike, and the variable's name. Past that
+-- the file is refused whole ("constant table overflow", a line in Logs/ and
+-- nothing else), the addon is handed nil, starts fresh, and the next save
+-- writes the empty diary over the file. Seen in the client on 2 Dec 2026:
+-- a file with 200,000 distinct numbers loaded whole, one with 300,000 came
+-- back nil.
+--
+-- So the file is counted at logout, and over the budget the strangers seen
+-- longest ago are forgotten (ns.Strangers.Budget, Core/Strangers.lua).
+-- The budget is the count that was seen to load, not the limit itself.
+ns.CONSTANT_LIMIT = 262144
+ns.CONSTANT_BUDGET = 200000
+
+-- The count's one set: every string, number and table met so far. A string
+-- and a number that print alike are two keys of it, as they are two
+-- constants. Module locals rather than a closure a call: the walk makes
+-- nothing but this set, however many values it passes.
+local met, constants
+
+local function Met(v)
+    local kind = type(v)
+    if kind == "string" then
+        if not met[v] then met[v], constants = true, constants + 1 end
+    elseif kind == "number" then
+        -- One that is not equal to itself cannot be a key, and is no
+        -- constant the others are not.
+        if v == v and not met[v] then met[v], constants = true, constants + 1 end
+    elseif kind == "table" and not met[v] then
+        -- Once each: a table saved in two places is written twice, with the
+        -- same constants both times, and one inside itself would never end.
+        met[v] = true
+        -- next, never pairs or an index: a table's metatable is not asked.
+        -- The diary's `characters` and `sightings` may still unpack a
+        -- stranger asked for by GUID when this runs (Core/Strangers.lua);
+        -- walked this way nobody is unpacked, and nobody is missed either:
+        -- who is packed is a key and a line in `strangers`, under the same
+        -- root.
+        for key, value in next, v do
+            Met(key)
+            Met(value)
+        end
+    end
+end
+
+-- How many constants the client needs to load `root` saved as the variable
+-- `name`: the distinct strings plus the distinct numbers anywhere under it,
+-- as a key or as a value, plus the name. More than the client's own count
+-- wherever it can only guess: a list's positions count as numbers though
+-- the client writes most of them as a comment, and two numbers the file
+-- would spell alike count as two. true, false and whatever cannot be saved
+-- are not counted, nor is a number that is not equal to itself.
+--
+-- So it can come out a few below the client's, three or so at most (review
+-- 2 Dec 2026): stock Lua 5.1 can put true and false among the constants
+-- (as a field's value while the table has under 256 of them), and the
+-- client writes a number that is not one as a word. The budget's margin
+-- under the limit, 62,144, covers that many times over.
+function ns.CountConstants(root, name)
+    met, constants = {}, 0
+    local ok, err = pcall(Met, root)
+    if ok and type(name) == "string" then Met(name) end
+    local n = constants
+    met, constants = nil, nil
+    if not ok then error(err, 0) end
+    return n
+end
+
+-- The saved variable the diary in use is written inside, and its name: the
+-- account's while the diary is shared, else this character's.
+function ns.SavedRoot()
+    if ns.diaryShared then return SocialDiaryDB, "SocialDiaryDB" end
+    return SocialDiaryCharDB, "SocialDiaryCharDB"
+end
+
+-- How many of the budget's records the account file keeps.
+local TRIMS_KEPT = 10
+
+-- A new record of a logout that found the diary over the budget, for
+-- ns.Strangers.Budget to fill in: appended to the account file's `trims`
+-- (newest TRIMS_KEPT), `{ t, guid = this character, dropped = 0, over =
+-- true }`, and `shared = true` when the diary counted is the shared one.
+-- Budget sets `dropped` and `constants`, and takes `over` off again once
+-- the count is under; ns.ReportTrim sets `told`. It is opened before the
+-- last count because, with a shared diary, it is in the file being counted.
+--
+-- A diary that stays over opens one at every logout. The new record then
+-- takes the place of the one before it about the same diary (LastTrim) and
+-- keeps its `told`: the player hears once while it stays over, not at
+-- every login, and one diary's records do not push another's out of the
+-- list (review 2 Dec 2026).
+--
+-- PRV: `guid` is one of the user's own characters, as in `losses` and
+-- `own`; nobody else's is kept here, so there is nobody to forget.
+function ns.OpenTrim()
+    if ns.dbUnsaved or not account then return nil end
+    if type(account.trims) ~= "table" then account.trims = {} end
+    local trims = account.trims
+    local record = { t = ns.Now(), guid = ns.Plain(UnitGUID("player")), dropped = 0, over = true }
+    if ns.diaryShared then record.shared = true end
+    local last, at = LastTrim()
+    if last and last.over then
+        record.told = last.told
+        table.remove(trims, at)
+    end
+    trims[#trims + 1] = record
+    while #trims > TRIMS_KEPT do table.remove(trims, 1) end
+    return record
+end
+
+-- PLAYER_LOGIN (Core/Events.lua), after ns.CheckLostFiles: the last logout
+-- of the diary in use (LastTrim: never another character's own) ended over
+-- the budget, forgetting strangers did not make the diary small enough
+-- (none were left, or the rounds ran out: the record does not say which).
+-- Said once while it stays over (`told`, which ns.OpenTrim carries on).
+-- Not while ns.dbUnsaved is set: `told` would not be kept, and the line
+-- would come at every login. A file lost to its size has no record left
+-- by now (ns.CheckLostFiles), so "nothing is lost yet" is never said
+-- beside it.
+function ns.ReportTrim()
+    if ns.dbUnsaved or not account then return end
+    local last = LastTrim()
+    if not last or not last.over or last.told then return end
+    -- The line says only that forgetting strangers was not enough, never
+    -- that every stranger is gone: the record does not tell which. One
+    -- line for a shared diary and a character's own, so it names both
+    -- folders. The copy comes first: it is what keeps the diary if the
+    -- next load fails.
+    ns.Print(ns.L["your diary has grown so large that the game may soon fail to load it, and forgetting the strangers seen longest ago did not make it small enough. Nothing is lost yet. Make a copy of social_diary.lua now: it is in WTF/Account/<account>/SavedVariables if your characters share one diary, and in WTF/Account/<account>/<realm>/<character>/SavedVariables if they do not. Then please report this on GitHub, because it is not meant to happen: the link is on the Feedback page in the settings."])
+    last.told = true
 end
 
 -- DAT-1: share one diary between all of the user's characters, or keep one

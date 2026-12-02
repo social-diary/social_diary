@@ -530,7 +530,10 @@ ns.On("PLAYER_LOGIN", function()
     -- The save guard (Core/DB.lua, .claude/features/save-guard.md) first:
     -- a session that saves nothing says so, and a file that did not come
     -- back is told before TouchOwnCharacter stamps this character as known.
-    for _, step in ipairs({ ns.ReportSaveGuard, ns.CheckLostFiles, ns.Strangers.Attach, ns.TouchOwnCharacter, ns.Interactions.Prune, ns.Diary.FillSeen,
+    -- Then the save budget's line, if the last logout ended over it:
+    -- forgetting strangers did not make the diary small enough
+    -- (.claude/features/save-budget.md).
+    for _, step in ipairs({ ns.ReportSaveGuard, ns.CheckLostFiles, ns.ReportTrim, ns.Strangers.Attach, ns.TouchOwnCharacter, ns.Interactions.Prune, ns.Diary.FillSeen,
         ns.Sightings.Rollup, ns.Characters.Prune, function() ns.AutoAdd.PruneDeclined() end, ns.Reunions.Prune,
         function() ns.Matches.Expire() ns.Matches.Rollup() end,
         function()

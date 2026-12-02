@@ -18,6 +18,7 @@ local here = (arg and arg[0] or "tests/run.lua"):match("^(.*)[/\\]") or "."
 local FILES = {
     "identity",
     "save_guard",
+    "save_budget",
     "run_split",
     "changelog",
     "interactions",

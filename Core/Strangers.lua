@@ -46,7 +46,7 @@ local Strangers = {}
 ns.Strangers = Strangers
 
 local find, sub, match, byte = string.find, string.sub, string.match, string.byte
-local floor, concat = math.floor, table.concat
+local floor, ceil, concat = math.floor, math.ceil, table.concat
 
 --------------------------------------------------------------------------
 -- The words a line shortens
@@ -616,7 +616,14 @@ function Strangers.Close()
     Strangers.Attach()
     local n = 0
     if held then Strangers.UnpackAll() else n = Strangers.Pack() end
+    -- The save budget, last of all that changes the diary in a logout: the
+    -- count is of the diary as it will be written. Guarded: whatever
+    -- happens in it, the stores are left plain, and before the error is
+    -- handed on (review 2 Dec 2026: a handler that throws itself must not
+    -- come between).
+    local ok, err = pcall(Strangers.Budget)
     Detach()
+    if not ok and geterrorhandler then geterrorhandler()(err) end
     return n
 end
 
@@ -857,6 +864,36 @@ function Strangers.Prune(cutoff)
     return dropped
 end
 
+-- The strangers Strangers.Limit counts, in either saved shape: how many,
+-- and into `guids` and `seen` (when given) who and when each was last seen.
+-- Budget asks for the number alone, to turn "forget k" into a limit.
+local function Limited(d, guids, seen)
+    local lines, own = Lines(d), ns.OwnCharacters() or {}
+    local n = 0
+    for guid, line in NextLine, lines do
+        local last = LastSeen(line)
+        if last and rawget(d.characters, guid) == nil and not Stays(d, guid, LINE, own) then
+            n = n + 1
+            if guids then guids[n], seen[n] = guid, last end
+        end
+    end
+    for guid, record in pairs(d.characters) do
+        if ns.SafeGUID(guid) and type(record) == "table" and not Stays(d, guid, record, own) then
+            n = n + 1
+            if guids then
+                -- A time that is no number (a damaged save) counts as the
+                -- oldest: Limit sorts and compares these, and must not
+                -- raise on saved data (review 2 Dec 2026: one such record
+                -- stopped every trim).
+                local last = record.lastSeen or record.firstSeen
+                if type(last) ~= "number" or last ~= last then last = 0 end
+                guids[n], seen[n] = guid, last
+            end
+        end
+    end
+    return n
+end
+
 -- The other bound beside bufferDays (the setting `strangerLimit`): at most
 -- `limit` strangers are kept, and past it those seen longest ago go, record
 -- and sightings, whichever shape they are saved in. A stranger here is who
@@ -867,22 +904,10 @@ function Strangers.Limit(limit)
     local d = ns.db
     if not d then return 0 end
     limit = limit or ns.PositiveSetting("strangerLimit")
-    local lines, own = Lines(d), ns.OwnCharacters() or {}
+    local lines = Lines(d)
 
-    local guids, seen, n = {}, {}, 0
-    for guid, line in NextLine, lines do
-        local last = LastSeen(line)
-        if last and rawget(d.characters, guid) == nil and not Stays(d, guid, LINE, own) then
-            n = n + 1
-            guids[n], seen[n] = guid, last
-        end
-    end
-    for guid, record in pairs(d.characters) do
-        if ns.SafeGUID(guid) and type(record) == "table" and not Stays(d, guid, record, own) then
-            n = n + 1
-            guids[n], seen[n] = guid, record.lastSeen or record.firstSeen or 0
-        end
-    end
+    local guids, seen = {}, {}
+    local n = Limited(d, guids, seen)
 
     local over = n - limit
     if over <= 0 then return 0 end
@@ -914,6 +939,102 @@ function Strangers.Limit(limit)
         end
     end
     return dropped
+end
+
+-- The save budget (.claude/features/save-budget.md; the why is at
+-- ns.CountConstants, Core/DB.lua): at logout, a diary whose save file holds
+-- more constants than `budget` forgets the strangers seen longest ago until
+-- it is under, through Limit, so nobody Limit spares is touched and nothing
+-- but strangers ever goes. Returns how many went and the count it ended at.
+--
+-- The first round forgets as many as half the overshoot, rounded up: a
+-- packed stranger is two constants, a GUID and a line. Whoever that leaves
+-- over (the count after is exact, not a sum) is met by the rounds after
+-- it, one stranger a constant still over, each round forgetting at least
+-- one. BUDGET_ROUNDS of them at most: each is a walk of the whole file.
+--
+-- The record (ns.OpenTrim, the account file's `trims`) is opened as soon
+-- as the first count is over: from there either someone goes or the diary
+-- stays over, and both are written down. With a shared diary the record is
+-- in the file being counted, so the count it holds counts itself (Measure).
+-- `over` left on it means no stranger was left to forget, or the rounds
+-- ran out; ns.ReportTrim tells the player at the next login.
+--
+-- Nothing without a diary, or in a session that is never written
+-- (ns.dbUnsaved): returns 0.
+local BUDGET_ROUNDS = 6
+
+-- The count, written into `record` (the record is nil when the account
+-- file would not take one).
+--
+-- With a diary per character the record is in the account file and the
+-- count is of the character's: nothing written into the record can change
+-- it, so it is counted once, or not at all when `known` is the count
+-- already taken since anything went (review 2 Dec 2026: each count is a
+-- walk of the whole file, and a trimming logout came to some twenty).
+--
+-- With a shared diary the record is under `root`, and its own number is a
+-- constant of the file like any other: counted first with a number that is
+-- there anyway in its place, then with the count itself. When that makes
+-- one more, the record says the one more: right, or one too many, never
+-- too few.
+local function Measure(record, root, name, known)
+    if not record then return known or ns.CountConstants(root, name) end
+    if root ~= SocialDiaryDB then
+        local count = known or ns.CountConstants(root, name)
+        record.constants = count
+        return count
+    end
+    record.constants = record.t
+    local count = ns.CountConstants(root, name)
+    record.constants = count
+    if ns.CountConstants(root, name) ~= count then
+        count = count + 1
+        record.constants = count
+    end
+    return count
+end
+
+function Strangers.Budget(budget)
+    local d = ns.db
+    if not d or ns.dbUnsaved then return 0 end
+    budget = budget or ns.CONSTANT_BUDGET
+    local root, name = ns.SavedRoot()
+    local constants = ns.CountConstants(root, name)
+    if constants <= budget then return 0, constants end
+
+    local record = ns.OpenTrim()
+    local dropped = 0
+    for round = 1, BUDGET_ROUNDS do
+        local strangers = Limited(d)
+        if strangers == 0 then break end
+        local over = constants - budget
+        local go = round == 1 and ceil(over / 2) or over
+        if go > strangers then go = strangers end
+        local went = Strangers.Limit(strangers - go)
+        if went == 0 then break end
+        dropped = dropped + went
+        if record then record.dropped = dropped end
+        constants = Measure(record, root, name)
+        if constants <= budget then break end
+    end
+    if dropped > 0 then Unswept() end
+
+    if record then
+        -- `constants` is passed as the count already known: it stands
+        -- where the record is not in the file counted.
+        if constants <= budget then
+            -- `over` was a constant too, while it stood; so was a `told`
+            -- carried on from the logout before (ns.OpenTrim), and it was
+            -- about a diary that stayed over.
+            record.over, record.told = nil, nil
+            constants = Measure(record, root, name, constants)
+        elseif dropped == 0 then
+            -- Nobody to forget: the count with the record in it.
+            constants = Measure(record, root, name, constants)
+        end
+    end
+    return dropped, constants
 end
 
 -- Sightings.Forget(nil) for the packed: the rows and the summaries go,
