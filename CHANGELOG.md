@@ -2,13 +2,17 @@
 
 ## [Unreleased]
 
+## [5.1.2]
+
+A small Update: a very large diary now forgets its oldest strangers when you log out, so the game can always load it, and place names read more naturally in Brazilian Portuguese.
+
 ### Changes
 
 - Zone and dungeon names now read with their article in Brazilian Portuguese
 
 ### Fixes
 
-- A very large diary now forgets its oldest strangers when you log out, so the game can still load it
+- A very large diary no longer grows too big to load
 
 ## [5.1.1]
 

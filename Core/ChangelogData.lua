@@ -7,6 +7,18 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.1.2",
+        summary = "A small Update: a very large diary now forgets its oldest strangers when you log out, so the game can always load it, and place names read more naturally in Brazilian Portuguese.",
+        groups = {
+            { heading = "Changes", entries = {
+                { text = "Zone and dungeon names now read with their article in Brazilian Portuguese" },
+            } },
+            { heading = "Fixes", entries = {
+                { text = "A very large diary no longer grows too big to load" },
+            } },
+        },
+    },
+    {
         version = "5.1.1",
         summary = "This update keeps your diary safer and more accurate: it warns you when a save file didn't load, and dungeon runs, boat rides, close calls as well as deaths by your own spells are recorded more faithfully.",
         groups = {
@@ -74,18 +86,6 @@ ns.Changelog = {
             { heading = "Fixes", entries = {
                 { text = "Lucky and unlucky quest drops in _Your Diary_ are judged fairly now" },
                 { text = "A death to another player is no longer written down twice (#74)" },
-            } },
-        },
-    },
-    {
-        version = "4.2.6",
-        summary = "This Update makes your save files around 60 to 80% smaller, and a new _Memory_ setting caps how many strangers the diary keeps.",
-        groups = {
-            { heading = "Shiny new Things", entries = {
-                { text = "_Memory_ settings can now cap how many strangers are kept" },
-            } },
-            { heading = "Changes", entries = {
-                { text = "Strangers now take far less room in your save files" },
             } },
         },
     },
