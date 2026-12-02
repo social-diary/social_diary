@@ -5,7 +5,7 @@ if not ns.Locale.Is("ptBR") then return end
 
 ns.Locale.Add("ptBR", {
     -- UI/Journey/Caption.lua
-    ["Nothing of this level's road was kept."] = "Nada da estrada deste nível foi mantido.",
+    ["Nothing of this level's road was kept."] = "Nada da estrada deste nível foi mantida.",
     -- UI/Journey/CardPad.lua
     ["Go to the names"] = "Ir para os nomes",
     ["Put the card away"] = "Colocar o cartão de lado",
@@ -262,7 +262,7 @@ ns.Locale.Add("ptBR", {
     ["%s fight|%s fights##plural"] = "%s<f> luta|%s<f> lutas",
     ["Where the diary began"] = "Onde o diário começou",
     ["Into a new zone for the first time"] = "Numa nova zona pela primeira vez",
-    ["%s for the first time##zone"] = "Pela primeira vez %s",
+    ["%s for the first time##zone"] = "%s pela primeira vez",
     ["The way into a dungeon"] = "Entrada de masmorra",
     ["The way %s##zone"] = "Entrada %s",
     ["A long stay"] = "Uma estadia longa",
@@ -304,7 +304,7 @@ ns.Locale.Add("ptBR", {
     ["once|%s times##spoken##plural"] = "uma vez|%s vezes",
     ["killed you, then fell to you"] = "te matou, depois morreu para você",
     ["fell to you, then killed you"] = "morreu para você, depois te matou",
-    ["%1$s. You killed them %2$s.##fight, then the score"] = "%1$s. Você <they:o/a> matou %2$s.",
+    ["%1$s. You killed them %2$s.##fight, then the score"] = "%1$s. Você <they:o/ela> matou %2$s.",
     ["%1$s. They killed you %2$s.##fight, then the score"] = "%1$s. Matou você %2$s.",
     ["%1$s, then %2$s##company, then fight"] = "%1$s, depois %2$s",
     ["you'd meet again"] = "vocês se encontrariam novamente",
@@ -326,7 +326,7 @@ ns.Locale.Add("ptBR", {
     ["Reached on %1$s %2$s, %3$s.##zone"] = "Chegou %2$s, %3$s, em %1$s.",
     ["Reached on %1$s %2$s.##zone"] = "Chegou %2$s, em %1$s.",
     ["Reached on %s."] = "Chegou em %s.",
-    ["%1$s of fighting %3$s.##zone"] = "%1$s de lutas %3$s.",
+    ["%1$s of fighting %3$s.##zone"] = "%1$s de luta %3$s.",
     ["%3$s kept you fighting for %2$s."] = "%3$s te fez lutar por %2$s.",
     ["%1$s of quests %3$s.##zone"] = "%1$s de missões %3$s.",
     ["Quests kept you %3$s for %2$s.##zone"] = "As missões te ocuparam %3$s por %2$s.",
@@ -387,7 +387,7 @@ ns.Locale.Add("ptBR", {
     ["you died to your own %s"] = "você morreu para %s, obra própria",
     ["you died to your own handiwork"] = "você morreu por obra própria",
     ["you died"] = "você morreu",
-    ["and one you didn't keep|and %s you didn't keep##plural"] = "e um sem nome|e %s sem nome",
+    ["and one you didn't keep|and %s you didn't keep##plural"] = "e um que você não anotou|e %s que você não anotou",
     ["and %d other|and %d others##plural"] = "e mais %d outro|e mais %d outros",
     ["Nobody fell."] = "Ninguém caiu.",
     ["No noteworthy drops."] = "Nenhum item digno de nota.",

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changes
+
+- Zone and dungeon names now read with their article in Brazilian Portuguese
+
 ## [5.1.1]
 
 This update keeps your diary safer and more accurate: it warns you when a save file didn't load, and dungeon runs, boat rides, close calls as well as deaths by your own spells are recorded more faithfully.

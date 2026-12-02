@@ -44,7 +44,7 @@ ns.Locale.Add("ptBR", {
     ["Won, %s"] = "Vencemos, %s",
     ["Lost, after %s"] = "Perdemos, depois de %s",
     ["Neither side won, %s"] = "Nenhum lado venceu, %s",
-    ["left early##match"] = " saída antecipada",
+    ["left early##match"] = "saiu antes",
     ["no score##match"] = "sem placar",
     ["won##match"] = "vencida",
     ["lost##match"] = "perdida",
