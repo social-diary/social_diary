@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changes
+
+- Zone and dungeon names now read with their article in Brazilian Portuguese
+
 ### Fixes
 
 - A very large diary now forgets its oldest strangers when you log out, so the game can still load it

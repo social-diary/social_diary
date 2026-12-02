@@ -130,7 +130,7 @@ ns.Locale.Add("ptBR", {
     -- Features/Note/Icons.lua
     ["A note"] = "Uma nota",
     ["A meeting"] = "Um encontro",
-    ["A friend"] = "Amizade",
+    ["A friend"] = "Um amigo",
     ["Home##note icon"] = "Lar",
     ["At the inn"] = "Na estalagem",
     ["A view"] = "Uma vista",

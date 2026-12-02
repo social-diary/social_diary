@@ -53,7 +53,7 @@ ns.Locale.Add("ptBR", {
     ["%1$s's %2$s"] = "%2$s de %1$s",
     ["%1$s (%2$d attacker)|%1$s (%2$d attackers)##plural"] = "%1$s (%2$d atacante)|%1$s (%2$d atacantes)",
     ["They"] = "Essa pessoa",
-    ["%s and around"] = "%s e ao redor",
+    ["%s and around"] = "%s e arredores",
     -- enUS line 1859: "%s together" - standalone version (not with ##duration)
     ["%s together"] = "%s juntos",
     ["a rare"] = "um raro",

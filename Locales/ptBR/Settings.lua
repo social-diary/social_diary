@@ -293,7 +293,7 @@ ns.Locale.Add("ptBR", {
     ["min"] = "minutos",
     ["Ignore toast cooldown for foes"] = "Ignorar o tempo de espera de alertas para adversários",
     ["For World PVP e.g."] = "Para JxJ no mundo, por exemplo.",
-    ["Nearby Toast Blacklist"] = "Lista negra dos alertas de proximidade",
+    ["Nearby Toast Blacklist"] = "Lista de bloqueio dos alertas de proximidade",
     ["Toasts can get annoying for people you play with all the time."] = "Alertas podem ficar irritantes para pessoas com quem você joga o tempo todo.",
     ["Toasts"] = "Alertas",
     ["Show toasts"] = "Mostrar alertas",

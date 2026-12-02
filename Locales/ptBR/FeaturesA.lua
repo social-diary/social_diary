@@ -71,7 +71,7 @@ ns.Locale.Add("ptBR", {
     ["Bought %1$s from %2$s"] = "Comprou %1$s de %2$s",
     ["Bought %1$s from %2$s for %3$s"] = "Comprou %1$s de %2$s por %3$s",
     ["Bought %1$s for %2$s"] = "Comprou %1$s por %2$s",
-    ["Put up %s##auction"] = "Pôs %s em leilão",
+    ["Put up %s##auction"] = "Colocou %s em leilão",
     ["Put up %1$s lot, most of them %2$s|Put up %1$s lots, most of them %2$s##plural"] = "Pôs %1$s lote em leilão, a maioria %2$s|Pôs %1$s lotes em leilão, a maioria %2$s",
     ["Also put up"] = "Também em leilão",
     ["Made %1$s thing, most of them %2$s|Made %1$s things, most of them %2$s##plural"] = "Fez %1$s<f> coisa, a maioria %2$s|Fez %1$s<f> coisas, a maioria %2$s",
