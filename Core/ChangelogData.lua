@@ -7,6 +7,22 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.1.3",
+        summary = "This small update brings Korean language support as well as a more clear interface for player heatmaps, as well as minor fixes.",
+        groups = {
+            { heading = "Shiny new Things", entries = {
+                { text = "Added Korean Language Support" },
+                { text = "Clicking a stranger in _Recently Nearby_ now opens up their preview diary page" },
+            } },
+            { heading = "Changes", entries = {
+                { text = "The Heatmap of a diary entry now lists available zones on a separate sheet" },
+            } },
+            { heading = "Fixes", entries = {
+                { text = "Margin cards in _Your Diary_ can no longer be drawn twice" },
+            } },
+        },
+    },
+    {
         version = "5.1.2",
         summary = "A small Update: a very large diary now forgets its oldest strangers when you log out, so the game can always load it, and place names read more naturally in Brazilian Portuguese.",
         groups = {
@@ -64,28 +80,6 @@ ns.Changelog = {
             } },
             { heading = "Fixes", entries = {
                 { text = "Chinese, Japanese, Korean and Thai first letters no longer show as boxes (#71, #79)" },
-            } },
-        },
-    },
-    {
-        version = "5.0.0",
-        summary = "v5 is Social Diary's biggest update yet! This is the _customization_ update. It allows you to finally choose what each page of _Your Diary_ shows! Just right-click the map and select `Choose what's on this page...` and you can select or deselect to your heart's content.\n\nAlso new is the option to design _your own Cards_. Again, right-click the map in _Your Diary_ and select `Add custom Event` and then choose `Other`. Now you can design the card exactly how you want to, to have it fit the memorable event you want to jot down.\n\nLastly, you can now design _Auto-Add Rules_ to automatically add players that fit certain criteria (trading, grouping, ...).\n\nUnrelated, but still really cool: The Diary now finds players that wear your crafted items and notifies you about that!\n\nComing in a later `5.x` Update: Note Pages for diary entries – a page where you can freely write about the player without it having to fit into some timeline or map.\n\nI hope you enjoy these new features! Thanks for all your warm words, and thanks to all contributors on GitHub!",
-        groups = {
-            { heading = "Shiny new Things", entries = {
-                { text = "You can now choose what each page of _Your Diary_ shows", sub = { { text = "Right-click a _Plate_ or a person to leave it out" } } },
-                { text = "Add or edit your own cards on _Your Diary_'s _Plates_", sub = { { text = "They also show on that person's page" }, { text = "Turn a note on someone's page into a card" } } },
-                { text = "_Auto-Add Players_ now follows rules you create yourself", sub = { { text = "A rule can also tag the people it adds" } } },
-                { text = "_Your Diary_ now remembers your city trips" },
-                { text = "_Your Diary_ notices people wearing gear you made them", sub = { { text = "It also remembers who gave or sold you your gear" } } },
-                { text = "_Toasts_ can now all be switched off at once" },
-                { text = "Write your own notes on a run's map in the _Dungeon View_", sub = { { text = "Notes can be pinned to a boss" }, { text = "Anyone you name on a note finds it on their timeline" } } },
-            } },
-            { heading = "Changes", entries = {
-                { text = "_Dungeon View_ maps and bosses are up to date with Dungeon Crawler Forever" },
-            } },
-            { heading = "Fixes", entries = {
-                { text = "Lucky and unlucky quest drops in _Your Diary_ are judged fairly now" },
-                { text = "A death to another player is no longer written down twice (#74)" },
             } },
         },
     },

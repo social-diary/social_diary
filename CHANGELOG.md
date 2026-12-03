@@ -2,9 +2,22 @@
 
 ## [Unreleased]
 
+## [5.1.3]
+
+This small update brings Korean language support as well as a more clear interface for player heatmaps, as well as minor fixes.
+
 ### Shiny new Things
 
 - Added Korean Language Support
+- Clicking a stranger in _Recently Nearby_ now opens up their preview diary page
+
+### Changes
+
+- The Heatmap of a diary entry now lists available zones on a separate sheet
+
+### Fixes
+
+- Margin cards in _Your Diary_ can no longer be drawn twice
 
 ## [5.1.2]
 
