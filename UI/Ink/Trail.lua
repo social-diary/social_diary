@@ -1,7 +1,7 @@
 -- Your Diary's map plates (JRN-14, JRN-21): the ink trail's arithmetic. The road
 -- and its stops are one trail of ink, as a pen would leave it following
 -- you across the map, built from the only two things the sheet draws them
--- with (UI/Journey/Plate.lua puts them on the paper):
+-- with (UI/Journey/Plate/ puts them on the paper):
 --   quad  a texture with its four corners moved (K.Quad), so a stroke is a
 --         chain of trapezoids that share their edges: no gaps, no overlaps,
 --         no beads of doubled ink at the joints
@@ -799,7 +799,7 @@ end
 -- py or nil, fullW, fullH, pxPerYard }. `opts`: points(road) -> its flat
 -- map points, kind(stop) -> its kind, pressure (a road's own, for the
 -- ladder in the checks), cap (a share of CAP, for a plate smaller than a
--- page: UI/Journey/Plate.lua). Returns the primitives in draw order (each
+-- page: UI/Journey/Plate/). Returns the primitives in draw order (each
 -- with `n`, its place as made, and `part`, "road" or "pool"), the counts
 -- { quads, dots, dabs, pools, droplets, stops, roads, step, length, brisk },
 -- and the pools, longest first: { seg, segs (every stop drawn as it, its

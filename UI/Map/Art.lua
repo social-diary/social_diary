@@ -1,5 +1,5 @@
 -- A zone's map art as the player's own world map shows it, for the sheets
--- and plates that print it (UI/Map/HeatSheet.lua, UI/Journey/Plate.lua).
+-- and plates that print it (UI/Map/HeatSheet.lua, UI/Journey/Plate/Print.lua).
 --
 -- A classic zone's base art is only its frame: the mountains round the
 -- edge and the neighbours' names, the inside plain parchment. What fills

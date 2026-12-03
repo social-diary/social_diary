@@ -32,7 +32,7 @@
 --     Core/Rows.lua's `witness` flag, which the three kinds here set, so
 --     the route never names them (the joining of a moment to its
 --     witnesses, At below, is this feature's);
---   - the death crosses the card's leader goes to (UI/Journey/Plate.lua),
+--   - the death crosses the card's leader goes to (UI/Journey/Plate/Marks.lua),
 --     or the close calls' marks (Features/CloseCalls/Mark.lua,
 --     plate.closeMarks), and
 --     the deaths matched to a cross (cross.deaths, Deaths' pass, which

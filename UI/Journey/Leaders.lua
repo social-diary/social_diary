@@ -123,7 +123,7 @@ local function Clamp(v, lo, hi)
 end
 
 -- A leader aimed at its mark as the plate shows it now: leaning in
--- (ZOOM, UI/Journey/Plate.lua), the picture grows about the card's middle,
+-- (ZOOM, UI/Journey/Plate/Interaction.lua), the picture grows about the card's middle,
 -- and the mark with it. From the edge of its strip nearest the mark, onto
 -- the plate over its edge nearest the strip, bowing a little, to a pencil
 -- dot a little short of the mark (LEADER); none while the mark is out of

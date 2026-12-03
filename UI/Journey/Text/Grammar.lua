@@ -3,7 +3,7 @@
 -- hindsight, the zone lines, and the plates' tooltips.
 --
 -- Pure functions over Core/JourneyRecap.lua's entries, no frames: the page
--- (UI/Journey/Page.lua) and the plates (UI/Journey/Plate.lua) lay them out.
+-- (UI/Journey/Page.lua) and the plates (UI/Journey/Plate/) lay them out.
 -- The journal's voice, as the profile and the timeline speak it: prose,
 -- relative dates, quiet. It recaps where you went and who you were with; it
 -- never counts quests or keeps a score.
@@ -30,7 +30,7 @@
 -- Its readers: Your Diary's page (UI/Journey/Left.lua, Caption.lua,
 -- Margin.lua, ...: UI/Journey/Look.lua lists them) and
 -- Features/<Name>/Text.lua load after these files and take what they need as they load; UI/Ink/Trail.lua,
--- UI/Journey/Plate.lua and UI/Words/Timeline.lua load before them and look
+-- UI/Journey/Plate/ and UI/Words/Timeline.lua load before them and look
 -- the words up when they draw. A sibling takes its helpers from the module
 -- as it loads (`local Capital = Text.Capital`), so it loads after the file
 -- that writes them.

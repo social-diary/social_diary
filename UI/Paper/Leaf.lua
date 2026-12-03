@@ -95,7 +95,7 @@ ns.UI.Leaf = Leaf
 --            paper's top, the torn fibre lighter (`fibre`) than the stock, a
 --            hairline of ink at `edge` along the tear. Where corners cannot
 --            move, and laid flat, it is cut square
---   lift     a corner come unstuck, as a print's (UI/Journey/Plate.lua's
+--   lift     a corner come unstuck, as a print's (UI/Journey/Plate/Print.lua's
 --            LIFT and SHADOW, the same numbers so it stands as high): its
 --            shadow cast `out` + `gain` x `height` px down and right under a
 --            `box` of the leaf at the corner, at `alpha`, and the paper at it

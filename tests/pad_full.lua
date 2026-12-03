@@ -1,5 +1,5 @@
 -- The whole zone map with the pad (UI/Journey/Pad.lua's group `full`,
--- plate:ZoomAt / Pan / PanTo / InView in UI/Journey/Plate.lua, the sticks in
+-- plate:ZoomAt / Pan / PanTo / InView in UI/Journey/Plate/Interaction.lua, the sticks in
 -- UI/Pad/Catcher.lua; .claude/controller-plan.md, step 4d): opened by X on a
 -- plate or by A on a ledger's zone row, the pad goes onto its marks, walked
 -- by where they lie on the map; A closer and X further, within the map's

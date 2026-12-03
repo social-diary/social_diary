@@ -1,5 +1,5 @@
 -- Custom cards on the page (UI/Journey/CardSheet.lua, plate:Right and
--- plate:MapAtCursor in UI/Journey/Plate.lua, strip:SetRight): the right click on
+-- plate:MapAtCursor in UI/Journey/Plate/Interaction.lua, strip:SetRight): the right click on
 -- a mark, a card and the empty map, the form, hide and bring back, reset, insert
 -- and remove, on a plate and on the full page, and the left button as it was.
 

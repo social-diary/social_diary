@@ -1,5 +1,5 @@
 -- A duel's mark on Your Diary's plates (Plate.RegisterMark,
--- UI/Journey/Plate.lua; .claude/ui-proposal/duels.md, variant A as signed
+-- UI/Journey/Plate/Plate.lua; .claude/ui-proposal/duels.md, variant A as signed
 -- 15 Oct), drawn on every plate and the full zone page through the plate's
 -- kit.
 

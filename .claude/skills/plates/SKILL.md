@@ -52,7 +52,7 @@ it). If you add or change words a player reads, hand the copy to the
 ## 1. The pipeline (data → page)
 
 ```
-Core/JourneyRecap.lua                       UI/Journey/*.lua (page)                   UI/Journey/Plate.lua
+Core/JourneyRecap.lua                       UI/Journey/*.lua (page)                   UI/Journey/Plate/*.lua
 Recap.Build(j) → entries (levels, weeks)
 Recap.Moments(j, e, ctx) → moments ───────► PlatesOf(e)
 Recap.Plates(j, e, ctx, cover) → plates ◄──   groups at SMALLEST[1..3] windows,
@@ -288,7 +288,18 @@ unstuck), cap = { x, y, w, limit, align }, notes = { x, y, w } }`. Variants:
   `ns.Witnesses.Name`, `Others`, `Look`, `Deed`, `Foe`, `Caption`, `Tip`).
   Changes there go through the copywriter skill.
 
-## 4. The plate itself (`UI/Journey/Plate.lua`, header comment = spec)
+## 4. The plate itself (`UI/Journey/Plate/`, `Plate.lua`'s header comment = spec)
+
+Four files, one module (`ns.UI.JourneyPlate`), loaded in this order:
+`Plate.lua` (the plate as an object: registries, windows, `New`, the pools
+and primitives, `Draw`, the pad's marks, `MarkKit`), `Print.lua` (the card
+as a thing on the page: shadow, thickness, corners, glue, lift, neat line,
+mat, vignette, the art), `Marks.lua` (what is drawn on the map: shapes,
+`Apart`, trail, flights, pins, `DrawMoments`, passes, tooltip accounts) and
+`Interaction.lua` (lean, zoom, pan, press, drag, right click, the pencil
+ring). `New` hands each of the other three one per-plate `shared` table
+(`Plate.Parts.Print/Marks/Interaction`); a look table lives in the file of
+its aspect and is published on `Plate` as before.
 
 The card is `ns.UI.LooseSheet(..., glued)`: everything is placed through its
 toolkit (`K.Place`, `K.Quad`, `K.PlaceText`, `K.Pool`) so it turns with the
@@ -359,7 +370,7 @@ The strip and the cards share the turned plane, `UI/Paper/Surface.lua`
 `Corners`/`Unbend` (a loose sheet's too), `Turned` (a point turned about
 another), `Width` (unbounded) and `Seed` (a string to a number: what a slip
 turns, tears and is penned by). Use them, don't copy them; the plate's
-own kit stays inside `Plate.lua`'s `New` for now. `Clamp` is the pen's
+own kit stays inside `Plate/Plate.lua`'s `New` for now. `Clamp` is the pen's
 (`ns.UI.Pen.Clamp`); the leaders keep their own (it differs where
 `lo` passes `hi`).
 

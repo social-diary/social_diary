@@ -187,7 +187,7 @@ end
 --------------------------------------------------------------------------
 --
 -- A death's moment is its segment (Recap.Moments' "death"), but its cross on a
--- stop is drawn from the route (the trail's pools, UI/Journey/Plate.lua) and
+-- stop is drawn from the route (the trail's pools, UI/Journey/Plate/Marks.lua) and
 -- its killer's card from the deaths' list (Features/Deaths/Card.lua's pass):
 -- both ask here, so a death left out is off the page whole, cross and card
 -- (the user's, 18 Nov: "off the page", as the menu's hide).

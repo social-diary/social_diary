@@ -14,7 +14,7 @@
 -- This file keeps the book: its geometry, the state its pages share, the
 -- ribbons and the entry points. The pages are files of their own: Your
 -- Diary, the user's own road (UI/Journey/Page.lua, with its map plates
--- in UI/Journey/Plate.lua), the People list (UI/Journal/People.lua), the profile (UI/Journal/Profile.lua)
+-- in UI/Journey/Plate/), the People list (UI/Journal/People.lua), the profile (UI/Journal/Profile.lua)
 -- with its timeline (UI/Journal/Timeline.lua, in the words of
 -- UI/Words/Timeline.lua), Recently nearby (UI/Journal/Nearby.lua) and the
 -- settings (UI/Settings/Page.lua). The book opens on Your Diary (JRN-16),

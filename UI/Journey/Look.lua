@@ -107,7 +107,7 @@ local ENTRY = { indent = 13, leading = 3, para = 10, later = 6, more = 2, title 
 -- at the right in faded ink, `right` px in from the row's end. A name
 -- never takes more than `nameMax` of the row. The dots are ink at
 -- `dotAlpha`. A dungeon's row has a doorway in the margin where a
--- rubric's paraph hangs: the plates' arch (UI/Journey/Plate.lua's DOOR, a
+-- rubric's paraph hangs: the plates' arch (UI/Journey/Plate/Marks.lua's DOOR, a
 -- round head on a square body), `size` px, in `ink` at `alpha`. In ink, not
 -- rubric: small and red, it read as a level's pin.
 -- (10 Oct, in the client: two posts and a lintel in red read as "⊓", a
@@ -360,7 +360,7 @@ LAYOUT.LLH = { Snap(14, 2, -1.8, FOUR, nil, { x = 16, y = 136, w = 200, limit = 
 -- (at 284 px three lines ran down onto it; 13 Oct, rasterised from the
 -- mock), and its lifted corner lies 14 px
 -- in from the page's edge, its shadow (9.9 px at most,
--- UI/Journey/Plate.lua's SHADOW) inside the page's margin and clear of the
+-- UI/Journey/Plate/Print.lua's SHADOW) inside the page's margin and clear of the
 -- caption under it.
 LAYOUT["F+L"] = { { x = 10, y = 37, w = 444, h = 278, t = -1.2, pad = 10, pc = 28, corners = FOUR,
         cap = { x = 16, y = -2, w = 434 }, row = { { x = 10, y = 333, w = 142 }, { x = 160, y = 333, w = 142 } },
@@ -406,7 +406,7 @@ local LEADER = { colour = { 0.27, 0.26, 0.24 }, alpha = 0.85, stop = 9, lean = 0
     pen = { width = 1.7, nib = { angle = 40, thin = 0.85, thick = 1.1 }, taper = { from = 0.55, over = 18 },
         step = 4, most = 24, curve = 24 } }
 -- Frame levels over the right page: the leaders over the plates (PLATE's
--- 5, UI/Journey/Plate.lua), the strips over both.
+-- 5, UI/Journey/Plate/), the strips over both.
 local LEADERS, STRIPS = { level = 20 }, { level = 25 }
 -- The line under the full page: its top, the gap between its parts, the
 -- second line's gap when it wraps, and under it all the hint, which says

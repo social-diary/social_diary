@@ -353,7 +353,7 @@ end
 -- `look.alpha`, the nib `look.nib` (Pen.Nib's). Seeded by `seed`, so it does
 -- not shift when drawn again. Its quads (Pen.Stroke's) are added to `prims`,
 -- dash by dash, and `prims` returned: the caller places them on its own
--- surface. Lifted out of the plate's ring (UI/Journey/Plate.lua's DrawRing,
+-- surface. Lifted out of the plate's ring (UI/Journey/Plate/Interaction.lua's DrawRing,
 -- 28 Nov 2026), which draws exactly what it drew before.
 function Pen.Ring(prims, cx, cy, look, seed)
     local rand = Pen.Random(seed)

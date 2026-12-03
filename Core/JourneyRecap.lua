@@ -16,7 +16,7 @@
 --                        diary, cached until the route or the diary moves
 --
 -- Pure over its inputs, no frames and no unit tokens: the words are
--- in UI/Journey/Text/, the drawing UI/Journey/Plate.lua's. Like the timeline,
+-- in UI/Journey/Text/, the drawing UI/Journey/Plate/'s. Like the timeline,
 -- nothing here is stored; names and colours come from the diary when a page
 -- is drawn, so a rename or a new alt grouping shows everywhere at once.
 
@@ -108,7 +108,7 @@ Recap.DOOR_ONLY = DOOR_ONLY
 --           gave you) may carry `person` = { tier, say = function(m) →
 --           words }: how it stands among that person's own moments on
 --           their margin note, once its mark joins their marks (the
---           plate mark's `join`, UI/Journey/Plate.lua): `tier` the note's
+--           plate mark's `join`, UI/Journey/Plate/Plate.lua): `tier` the note's
 --           (UI/Journey/People.lua's Tier: 1 for something done together),
 --           `say` its phrase, first under their name
 --           (UI/Journey/Text/Margin.lua's MarginWhat)

@@ -2,7 +2,7 @@
 -- the user's plate decisions of 20 Oct): a print of the map where
 -- something with them happened, glued in with four photo corners beside
 -- the facts' strips, as Your Diary's FL page turned sideways. It is Your
--- Diary's plate (UI/Journey/Plate.lua: the card, its art, the ink trail,
+-- Diary's plate (UI/Journey/Plate/: the card, its art, the ink trail,
 -- the marks) at its fixed scale, one screen px a px of the map's art, so a
 -- smaller print is a smaller window and never a squeezed one.
 --
@@ -44,7 +44,7 @@ local LOOK = { door = 10 * 60, leaders = 18 }
 -- no glue (`loose`), turned 1.6 degrees with the clock (the other way from
 -- the glued -1.4, so the change on adding shows), and standing `height` px
 -- off the page all round, so its shadow falls a little further out and
--- paler than the glued card's (UI/Journey/Plate.lua's Height and the house
+-- paler than the glued card's (UI/Journey/Plate/Print.lua's Height and the house
 -- light's fade). Laid flat ("Flat paper only"): square, straight,
 -- unshadowed, as every plate is.
 local LOOSE = { x = SLOT.x, y = SLOT.y, w = SLOT.w, h = SLOT.h, t = 1.6, pad = SLOT.pad, pc = SLOT.pc,

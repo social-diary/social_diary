@@ -29,7 +29,7 @@
 -- under it answers. With `view.onPutAway` set (the map), a click beside it
 -- puts it away (it is told which button); without (a note), it stays until its own buttons close it.
 --
--- Glued in (`glued`, JRN-21): a plate in the diary (UI/Journey/Plate.lua).
+-- Glued in (`glued`, JRN-21): a plate in the diary (UI/Journey/Plate/).
 -- It did not fall and will not be put away: it is glued where it is
 -- mounted (K.Mount), turned as it was given, and the page round it stays
 -- the page, answering its own clicks. It is one facet of flat card, a

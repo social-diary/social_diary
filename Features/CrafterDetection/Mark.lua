@@ -1,5 +1,5 @@
 -- Crafter detection's mark on Your Diary's plates (Plate.RegisterMark,
--- UI/Journey/Plate.lua; .claude/ui-proposal/crafter-detection.md, B's
+-- UI/Journey/Plate/Plate.lua; .claude/ui-proposal/crafter-detection.md, B's
 -- needle and thread, signed 27 Nov 2026 for both directions), drawn on
 -- every plate and the full zone page through the plate's kit: a needle
 -- with its thread where a connection was found, whichever way the thing

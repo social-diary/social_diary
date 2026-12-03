@@ -9,7 +9,7 @@
 -- built up one layer a step: a short road in ink, two level pins, a
 -- pool where you fought, a first green's pouch and its card, a rescue's
 -- mark and the card of the stranger who saved you, a ring and a strip for
--- Thex, each a real piece of the page (UI/Journey/Plate.lua's card and its
+-- Thex, each a real piece of the page (UI/Journey/Plate/'s card and its
 -- layers, UI/Ink/Trail.lua's ink, UI/Paper/Strip.lua's strips, the find card
 -- and the witness card of the margin's registered kinds, their marks of
 -- the plate's). The road is made up in memory (ROUTE):

@@ -82,7 +82,7 @@ local Style = ns.Style
 -- ink at `edge`, and the hair of contact shadow it throws on the page
 -- (`shadow`: right, down, alpha). Laid flat, no shadow: the edge alone, at
 -- `flatEdge`. Its grain, where the art exists, at `grain`. The contact
--- shadow is the plates' (UI/Journey/Plate.lua's SHADOW.core, 1.5 px at .40)
+-- shadow is the plates' (UI/Journey/Plate/Print.lua's SHADOW.core, 1.5 px at .40)
 -- scaled to a thin slip: about a pixel, as dark.
 -- (9 Oct, in the client: a crisp edge at .22 round a clean cream slip read
 -- as a label stuck on a screen. 10 Oct: a contact shadow of .5 by .7 px at
@@ -115,7 +115,7 @@ STRIP.cut = { skew = 1.1 }
 -- shows the paper's fibres, so each piece pales toward it, to `fibre`.
 -- Laid flat, or where corners cannot move, cut square.
 STRIP.torn = { chance = 0.5, teeth = 5, depth = 3.5, least = 0.2, fibre = { 1, 0.985, 0.94 } }
--- Its shadow on the page, as a plate's is (UI/Journey/Plate.lua's SHADOW):
+-- Its shadow on the page, as a plate's is (UI/Journey/Plate/Print.lua's SHADOW):
 -- gradient bands along its bottom and right edges, turned with it, meeting
 -- on a mitre, falling `out` px down and to the right and fading out over
 -- `blur` px more, from `alpha` under its edge. Lifted under the mouse

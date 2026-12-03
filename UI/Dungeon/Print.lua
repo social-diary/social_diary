@@ -64,7 +64,7 @@ local ROUTE = { step = 4, smooth = 2, budget = 700,
 local MEDAL = { kill = 24, standing = 20 }
 -- The square over each mark that takes the mouse.
 local HOVER = 22
--- A death: a small cross, the plates' (UI/Journey/Plate.lua's death
+-- A death: a small cross, the plates' (UI/Journey/Plate/Marks.lua's death
 -- shape: a stem `stem` = { w, h } and a bar `bar` `up` px up), on a dot of
 -- stock `halo` across. At a boss in ink, `ring` px out from the edge of
 -- its mark, from `start` degrees (y down: the left, clear of its number

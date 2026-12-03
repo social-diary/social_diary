@@ -109,7 +109,7 @@ local function Stats(j)
         bytes / 1024, ns.EstimateSize() / 1024)
     -- The plates on Your Diary's right page now (JRN-21): how long each
     -- took, its textures, and its ink trail against its share of the caps
-    -- (UI/Ink/Trail.lua's CAP, UI/Journey/Plate.lua's SHARE).
+    -- (UI/Ink/Trail.lua's CAP, UI/Journey/Plate/Plate.lua's SHARE).
     local page = ns.UI.JourneyPage and ns.UI.JourneyPage()
     local cap, plates = ns.UI.InkTrail.CAP, 0
     for i, plate in ipairs(page and page.plates or {}) do

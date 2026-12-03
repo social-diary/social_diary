@@ -26,7 +26,7 @@
 -- feature's detection:
 --   - the route's count of deaths where they happened (act.deaths,
 --     Capture/Journey.lua's PLAYER_DEAD), the death crosses the plates draw
---     from it (their shape and place, UI/Journey/Plate.lua; the moment kind
+--     from it (their shape and place, UI/Journey/Plate/Marks.lua; the moment kind
 --     "death" and its RANK, Core/JourneyRecap.lua), and which segment
 --     counted a death (Journey.CountedOn), which this feature's pass reads
 --     to find a death's cross;

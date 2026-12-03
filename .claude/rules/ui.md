@@ -49,8 +49,8 @@ add a hand-written list or an `if view == ...` chain for these:
 |---|---|---|
 | a journal page or ribbon | `ns.UI.Journal.RegisterPage(key, spec)` | `UI/Journal/Pages.lua` |
 | a settings section | `ns.UI.Settings.RegisterSection(key, spec)` | `UI/Settings/Page.lua` |
-| a mark on the plates | `ns.UI.JourneyPlate.RegisterMark(kind, spec)` | `UI/Journey/Plate.lua` |
-| a pass over the plates | `ns.UI.JourneyPlate.RegisterPass(key, spec)` | `UI/Journey/Plate.lua` |
+| a mark on the plates | `ns.UI.JourneyPlate.RegisterMark(kind, spec)` | `UI/Journey/Plate/Plate.lua` |
+| a pass over the plates | `ns.UI.JourneyPlate.RegisterPass(key, spec)` | `UI/Journey/Plate/Plate.lua` |
 | a margin note | `ns.UI.JourneyMargin.Register(kind, spec)` | `UI/Journey/Margin.lua` |
 | caption words | `ns.UI.JourneyText.RegisterCaption(key, spec)` | `UI/Journey/Text/Caption.lua` |
 | entry prose | `ns.UI.JourneyText.RegisterLines(key, spec)` | `UI/Journey/Text/Prose.lua` |

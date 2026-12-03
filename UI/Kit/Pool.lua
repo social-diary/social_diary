@@ -15,7 +15,7 @@
 -- headings, captions and every margin kind's notes) and a loose sheet's
 -- toolkit (UI/Paper/Sheet.lua's K.Pool, a texture pool on the sheet), once
 -- each before. The map plate keeps pools of its own inside its constructor
--- (UI/Journey/Plate.lua, left whole for its own refactor). It makes
+-- (UI/Journey/Plate/Plate.lua's New). It makes
 -- nothing at load.
 
 local addonName, ns = ...

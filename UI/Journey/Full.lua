@@ -1,6 +1,6 @@
 -- A zone's whole map across Your Diary's right page (JRN-14): one plate
 -- the zone's height, centred on the open level's road (RoadMiddle), looked
--- at closer by the wheel and dragged (FULLZOOM, UI/Journey/Plate.lua), a
+-- at closer by the wheel and dragged (FULLZOOM, UI/Journey/Plate/Interaction.lua), a
 -- click on it the way back (Back); and the line under it, the zone's name,
 -- who was met and how many fights (Company, Text.ZoneFoot) and the hint.
 --
@@ -58,7 +58,7 @@ end
 -- (the pad's B on the full page, UI/Journey/Pad.lua)
 YourDiary.FullBack = Back
 
--- The full page's plate drawn at a view (FULLZOOM, UI/Journey/Plate.lua):
+-- The full page's plate drawn at a view (FULLZOOM, UI/Journey/Plate/Interaction.lua):
 -- `f` px on the screen a px of the map's art, round cx, cy; nil for the
 -- fitted view (the zone's whole height, centred on the road). The window
 -- is drawn with the whole zone round it, so a drag never runs off the art.

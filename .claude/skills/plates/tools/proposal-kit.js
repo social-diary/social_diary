@@ -258,7 +258,7 @@ const K = {
     const w = Math.max(a.w, dx + b.w), h = Math.max(a.h, dy + b.h);
     return { w, h, html: `<div class="note" style="width:${w}px;height:${h}px"><div class="at" style="left:0;top:0">${a.html}</div><div class="at" style="left:${dx}px;top:${dy}px;z-index:2">${b.html}</div></div>` };
   },
-  /** An existing mark on the plate (UI/Journey/Plate.lua's, approximated), at x, y. Kinds: MARKS' keys. */
+  /** An existing mark on the plate (UI/Journey/Plate/Marks.lua's, approximated), at x, y. Kinds: MARKS' keys. */
   mark: (kind, x, y, n) => (MARKS[kind] || MARKS.dot)(x, y, n),
   rng: _rng,
 };

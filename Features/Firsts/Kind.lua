@@ -28,7 +28,7 @@
 --     the first visits (a zone new to the road), the recap's own `first`
 --     and `arrive`; they share only the word;
 --   - the people's margin notes and marks (a gift from someone in the
---     diary joins them: the mark's `join`, UI/Journey/Plate.lua; and the
+--     diary joins them: the mark's `join`, UI/Journey/Plate/Plate.lua; and the
 --     moment's `person`, which says how it stands among their own
 --     moments: UI/Journey/People.lua's Tier, UI/Journey/Text/Margin.lua's
 --     MarginWhat);

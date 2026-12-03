@@ -506,7 +506,7 @@ local function Run(art)
     P.noteSheet.cancel:Click()
 
     -- Writing mode, and the lines' hints as they take the cursor and text.
-    P.edit:Click()
+    P.tabEdit:Click()
     Dump("profile: edit mode", P)
     local form = P.form
     for _, box in ipairs({ form.note, form.relationship, form.addTag }) do
@@ -529,7 +529,7 @@ local function Run(art)
     -- Someone else: tags, a custom tag in the form, a long name.
     ns.UI.SelectPerson(B)
     Dump("profile: Garrick", P)
-    P.edit:Click()
+    P.tabEdit:Click()
     Dump("profile: Garrick, edit mode", P)
     P.form.done:Click()
     ns.UI.SelectPerson(LONG)

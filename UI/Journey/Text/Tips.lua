@@ -31,7 +31,7 @@ local L, Fmt = ns.L, ns.Fmt
 -- record is an account of one and reads the same way, each fact once.
 -- (9 Nov, in the client: a merged spot stacked each record's tooltip,
 -- titles and "Today at 12:47 · Level 20" over and over.) The plate gathers
--- each account (UI/Journey/Plate.lua; a pool's is Ink.Account,
+-- each account (UI/Journey/Plate/Marks.lua; a pool's is Ink.Account,
 -- UI/Ink/Trail.lua) and hands these plain tables: nothing here knows how
 -- the marks were merged.
 

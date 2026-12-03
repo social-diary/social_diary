@@ -1,5 +1,5 @@
 -- Upgrades' mark on Your Diary's plates (Plate.RegisterMark,
--- UI/Journey/Plate.lua; .claude/ui-proposal/upgrades.md, the tunic, signed
+-- UI/Journey/Plate/Plate.lua; .claude/ui-proposal/upgrades.md, the tunic, signed
 -- 15 Nov 2026), drawn on every plate and the full zone page through the
 -- plate's kit: a tunic where an item was first put on, the same for the
 -- entry's leading upgrade (`upgrade`) and for every other piece (`piece`),

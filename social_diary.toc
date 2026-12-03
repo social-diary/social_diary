@@ -274,7 +274,10 @@ UI/Ink/Sketch.lua
 UI/Ink/Wash.lua
 UI/Ink/WashArea.lua
 UI/Ink/Relief.lua
-UI/Journey/Plate.lua
+UI/Journey/Plate/Plate.lua
+UI/Journey/Plate/Print.lua
+UI/Journey/Plate/Marks.lua
+UI/Journey/Plate/Interaction.lua
 UI/Paper/LinkSheet.lua
 UI/Paper/NoteSheet.lua
 UI/Paper/HintSlip.lua

@@ -20,7 +20,7 @@
 -- line about where the diary began goes before them all (JRN-13).
 --
 -- The right page shows where the open level happened (JRN-21): up to three
--- close-up plates of map glued in (UI/Journey/Plate.lua), from any zone,
+-- close-up plates of map glued in (UI/Journey/Plate/), from any zone,
 -- each captioned in a few words and with the people met there written in
 -- the margin, a pencil leader from each name to their mark (JRN-22).
 -- Clicking a plate or a zone row shows that zone's whole map as one plate
