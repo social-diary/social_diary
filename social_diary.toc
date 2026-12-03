@@ -113,6 +113,16 @@ Locales/plPL/Battlegrounds.lua
 Locales/plPL/Settings.lua
 Locales/plPL/Windows.lua
 Locales/plPL/Words.lua
+Locales/koKR/Grammar.lua
+Locales/koKR/Core.lua
+Locales/koKR/FeaturesA.lua
+Locales/koKR/FeaturesB.lua
+Locales/koKR/Words.lua
+Locales/koKR/JourneyMatch.lua
+Locales/koKR/Journey.lua
+Locales/koKR/JournalDungeon.lua
+Locales/koKR/Settings.lua
+Locales/koKR/Windows.lua
 Core/DB.lua
 Core/Bridges/Questie.lua
 Core/Identity.lua

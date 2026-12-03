@@ -46,6 +46,7 @@ local RULES = {
              [21] = 3, [22] = 2, [25] = 3, [101] = 3, [111] = 3, [112] = 3 },
     ruRU = { forms = 3, [0] = 3, [1] = 1, [2] = 2, [4] = 2, [5] = 3, [11] = 3, [12] = 3, [14] = 3,
              [21] = 1, [22] = 2, [25] = 3, [101] = 1, [111] = 3, [112] = 3 },
+    koKR = { forms = 1, [0] = 1, [1] = 1, [2] = 1, [5] = 1, [11] = 1, [21] = 1, [101] = 1 },
 }
 local function RuleHolds(G, rule, who)
     Eq(G.PLURAL_FORMS, rule.forms, who .. " has the right number of plural forms")

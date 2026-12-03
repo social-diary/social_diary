@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Shiny new Things
+
+- Added Korean Language Support
+
 ## [5.1.2]
 
 A small Update: a very large diary now forgets its oldest strangers when you log out, so the game can always load it, and place names read more naturally in Brazilian Portuguese.
