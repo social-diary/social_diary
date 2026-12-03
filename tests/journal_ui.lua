@@ -876,6 +876,28 @@ Eq(Names(), "Bram Redfen, Koko Skybluff, Fenwick Hale, Restricted Map", "subzone
 NP.headings.subzone:Click()
 Eq(Names(), "Bram Redfen, Fenwick Hale, Koko Skybluff, Restricted Map", "subzone's third click")
 
+-- A click on the row opens them on People: a stranger's glimpse, the page
+-- of someone in the diary; nothing for someone the diary has nothing on.
+do
+    local JN = ns.UI.Journal
+    RowFor(BRAM):Click("LeftButton")
+    Eq(ns.UI.JournalView(), "people", "a stranger's row did not turn to People")
+    Eq(JN.glimpse, BRAM, "a stranger's row did not open their glimpse")
+    Eq(JN.selected, nil, "a stranger's row selected someone")
+    Check(not ns.Diary.IsDiary(BRAM), "a stranger's row added them")
+    ns.UI.SetJournalView("nearby")
+    RowFor(KOKO):Click("LeftButton")
+    Eq(ns.UI.JournalView(), "people", "a diary entry's row did not turn to People")
+    Eq(JN.selected, KOKO, "a diary entry's row did not open their page")
+    Eq(JN.glimpse, nil, "a diary entry's row left a glimpse")
+    ns.UI.SetJournalView("nearby")
+    local route = JN.Route
+    JN.Route = function() return nil end
+    RowFor(HIDDEN):Click("LeftButton")
+    JN.Route = route
+    Eq(ns.UI.JournalView(), "nearby", "a row the diary has nothing on turned the page")
+end
+
 -- + Add stays on the page and files them where they were seen.
 local fenwick = RowFor(FENWICK)
 fenwick.add:Click()

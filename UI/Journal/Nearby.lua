@@ -3,9 +3,10 @@
 -- For scanning who was around and picking people to add, not for reading
 -- about them. The left page lists the days with sightings; the right page is
 -- a table of everyone seen on the chosen day. A stranger gets one row and a
--- tooltip, nothing more: their story starts on the People page once they are
--- added. So + Add stays on this page and marks the row, and you can go down
--- the list adding several.
+-- tooltip here; a click on the row opens what the diary has on them, on the
+-- People page: their page once they are added, their glimpse before (J.Route;
+-- someone it has nothing on stays a row). + Add stays on this page and marks
+-- the row, so you can go down the list adding several.
 --
 -- Built from the raw sightings (the last bufferDays days) and the
 -- interaction buffer, for the "dealt with" marks, by ns.Sightings.DayEntries
@@ -302,6 +303,14 @@ local function BuildEntryRow(list)
     row.feather:SetSize(14, 14)
 
     Style.Tooltip(row, TooltipLines)
+
+    -- The row itself: whoever it is, on the People page (their page, or a
+    -- stranger's glimpse). The links at its end are buttons of their own and
+    -- keep their clicks.
+    row:SetScript("OnClick", function(self)
+        local e = self.item
+        if e and J.Route(e.guid) then ns.UI.ShowJournal(e.guid) end
+    end)
 
     return row
 end

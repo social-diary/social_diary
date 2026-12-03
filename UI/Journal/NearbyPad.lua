@@ -27,6 +27,11 @@
 --            the book turned to People and the pad on their name there
 --            (People's scope has it then: B goes to their row, B again
 --            closes the book)
+--            X on a stranger the diary has a glimpse of (J.Route) is the
+--            row's own click: their glimpse, the book turned to People and
+--            the pad on its first line (B there: the People list, B again
+--            closes the book). A stays the link, so a run of adds stays
+--            one button; X is the larger view, as on a plate
 -- The bar and the headings are walked by where they lie (spatial, their
 -- places stamped `padAt` in Nearby.lua), so left and right move along them;
 -- down off the headings is the table, up off its top the headings. Left off
@@ -60,6 +65,7 @@ local PROMPT = {
     latest = { "PAD1", L["Sort by last seen"], main = true },
     add = { "PAD1", L["Add to the diary"], main = true },
     open = { "PAD1", L["Open their page"], main = true },
+    glimpse = { "PAD3", L["Open their page"] },
     back = { "PAD2", L["Back to the days"] },
 }
 
@@ -306,6 +312,25 @@ function scope.Act(item)
     end
 end
 
+-- X on a stranger's row: the row's click, their glimpse on the People page,
+-- the pad put on it (whether or not People's scope saw this glimpse before).
+-- Only for a stranger with a glimpse: someone in the diary is A's.
+local function Glimpsable(guid)
+    return not ns.Diary.IsDiary(guid) and J.Route(guid) == "glimpse"
+end
+
+function scope.See(item)
+    if not (item and item.kind == "row" and Glimpsable(item.guid)) then return false end
+    ns.UI.ShowJournal(item.guid)
+    local people = Pad.Scope("people")
+    local pf = people and people.focus
+    if pf and Pad.Top() == people and J.glimpse ~= nil then
+        pf:Remember("glimpse", nil)
+        pf:EnterGroup("glimpse")
+    end
+    return true
+end
+
 -- B, one step out.
 function scope.back()
     local f = scope.focus
@@ -341,6 +366,7 @@ end
 scope.keys = {
     PADDUP = Direction("PADDUP"), PADDDOWN = Direction("PADDDOWN"),
     PADDLEFT = Direction("PADDLEFT"), PADDRIGHT = Direction("PADDRIGHT"),
+    PAD3 = function() return scope.See(scope.focus and scope.focus:Current()) end,
 }
 
 function scope.legend()
@@ -373,6 +399,7 @@ function scope.legend()
         end
     elseif k == "row" then
         out[1] = ns.Diary.IsDiary(at.guid) and PROMPT.open or PROMPT.add
+        if Glimpsable(at.guid) then out[#out + 1] = PROMPT.glimpse end
     end
     out[#out + 1] = PROMPT.back
     return out

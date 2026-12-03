@@ -2,7 +2,8 @@
 -- step 6): the days walked and scrolled, A shows a day and crosses to its
 -- people, B back to the day; the search, the filter and the headings; the
 -- table walked and scrolled, each row's tooltip, A adds a stranger (the pad
--- stays) or opens someone (the pad follows to People); the title after a
+-- stays) or opens someone (the pad follows to People), X opens a
+-- stranger's glimpse (the pad follows); the title after a
 -- ribbon turn; the mouse taking over; B on the days closes the book.
 
 local T = ...
@@ -236,6 +237,48 @@ Eq(Pad.Top() and Pad.Top().key, "nearby", "the pad not back after the menu")
 Eq(At().key, "filter", "not back on the filter")
 Press("PADDDOWN")
 Eq(At().group, "heads", "down from the filter not the headings")
+
+--------------------------------------------------------------------------
+Section("X on a stranger is the row's click: their glimpse, the pad on it")
+
+do
+    local seen, kept
+    for _, it in ipairs(Scope().focus.groups.table.items) do
+        if ns.Diary.IsDiary(it.guid) then kept = kept or it else seen = seen or it end
+    end
+    Check(kept and Scope().focus:Focus(kept.key, "table"), "setup: onto someone in the diary")
+    Eq(Legend().PAD3, nil, "X offered on someone in the diary")
+    Press("PAD3")
+    Eq(J.view, "nearby", "X on someone in the diary left the page")
+    Check(Scope().focus:Focus(seen.key, "table"), "setup: onto a stranger")
+    Eq(Legend().PAD1, "Add to the diary", "A's prompt on a stranger changed")
+    Eq(Legend().PAD3, "Open their page", "X's prompt on a stranger")
+    -- (someone the diary has nothing on: no X)
+    local route = J.Route
+    J.Route = function() return nil end
+    Eq(Legend().PAD3, nil, "X offered on someone the diary has nothing on")
+    Press("PAD3")
+    J.Route = route
+    Eq(J.view, "nearby", "X on someone the diary has nothing on left the page")
+    Press("PAD3")
+    Eq(J.view, "people", "X did not turn to People")
+    Eq(J.glimpse, seen.guid, "not their glimpse")
+    Eq(J.selected, nil, "someone selected under the glimpse")
+    Check(not ns.Diary.IsDiary(seen.guid), "X added them")
+    Eq(Pad.Top() and Pad.Top().key, "people", "People's scope has not the pad")
+    Eq(Pad.Scope("people").focus:Current().group, "glimpse", "the pad not on the glimpse")
+    Press("PAD2")
+    Eq(Pad.Scope("people").focus:Current().group, "left", "B on the glimpse not the People list")
+    Check(book:IsShown(), "B on the glimpse closed the book")
+    -- (the same stranger again: the pad on their glimpse again)
+    ns.UI.SetJournalView("nearby")
+    Check(Scope().focus:Focus(seen.key, "table"), "setup: back onto the stranger")
+    Press("PAD3")
+    Eq(J.glimpse, seen.guid, "the second time not their glimpse")
+    Eq(Pad.Scope("people").focus:Current().group, "glimpse", "the second time the pad not on the glimpse")
+    ns.UI.SetJournalView("nearby")
+    Eq(Pad.Top() and Pad.Top().key, "nearby", "setup: back on Recently nearby")
+end
 
 --------------------------------------------------------------------------
 Section("A on a stranger adds them; the pad stays on the row")
