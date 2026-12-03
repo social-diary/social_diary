@@ -3,8 +3,9 @@
 -- (Forever's Gamepad UI does not drive one an addon opens); the same
 -- generator the mouse's MenuUtil menu is built from is laid on a slip the
 -- pad walks. The People page's sort and filter (a submenu), Recently
--- nearby's filter, the map sheet's "Show map"; a choice applied as the
--- mouse's is; B one level; the mouse still gets Blizzard's menu.
+-- nearby's filter; a choice applied as the mouse's is; B one level; the
+-- mouse still gets Blizzard's menu. (The map sheet's "Show map" menu is
+-- gone: its maps are a slip of rows, tests/pad_people.lua.)
 
 local T = ...
 local mock = T.mock
@@ -222,51 +223,6 @@ Check(not Menu.IsOpen(), "a plain button left the menu open")
 _G.MenuResponse = nil
 -- A menu with nothing to choose is not laid.
 Check(not Menu.Open(journal.filterButton, function(_, root) root:CreateTitle("Nothing") end), "an empty menu laid")
-
---------------------------------------------------------------------------
-Section("the map sheet's \"Show map\": the pad's menu")
-
-local p = journal.profile
-local tester
-for _, it in ipairs(people.focus.groups.left.items) do
-    if it.kind == "person" and ns.Timeline.For(it.guid)[3] then tester = it break end
-end
-people.focus:Focus(tester.key, "left")
-Press("PAD1")
-Check(people.focus:Focus("tab:map", "tabs"), "setup: onto the map tab")
-Press("PAD1")
-Eq(J.tab, "map", "setup: the map sheet")
-local mapItem
-for _, it in ipairs(people.focus.groups.sheet.items) do
-    if it.frame == p.map.mapButton then mapItem = it end
-end
-Check(mapItem, "the map's link not walked")
-people.focus:Set(mapItem)
--- (the mock's sheet has seen them on no map: two laid as the sheet keeps
--- them, so its menu has choices; the mouse's click and the pad's run the
--- same generator)
-local keptMaps = p.map.maps
-p.map.maps = { { mapID = 1413, total = 3 }, { mapID = 1411, total = 1 } }
-mock.contextMenu = nil
-Pad.Input.Force("off")
-p.map.mapButton:Click("LeftButton")
-Check(mock.contextMenu ~= nil, "the mouse's map menu not Blizzard's")
-Eq(Labels(Menu.Record(nil, p.map.mapMenu())), Labels(mock.contextMenu), "the map menu's choices differ")
-Pad.Input.Force(nil)
-mock.fire("GAME_PAD_ACTIVE_CHANGED", true)
-Pad.Refresh()
-people.focus:Set(mapItem)
-mock.contextMenu = nil
-Press("PAD1")
-Eq(mock.contextMenu, nil, "A on the map's link opened Blizzard's menu")
-Eq(Top(), "menu", "A on the map's link opened no menu of the pad's")
-Eq(#Pad.Top().focus.groups.menu.items, 2, "the maps not walked")
-Press("PAD2")
-Check(not Menu.IsOpen(), "B did not put the map menu away")
-Eq(At().frame, p.map.mapButton, "not back on the map's link")
-Eq(J.tab, "map", "the sheet put away with the menu")
-p.map.maps = keptMaps
-Press("PAD2")
 
 --------------------------------------------------------------------------
 Section("Recently nearby's filter: the pad's menu, the mouse's choices")

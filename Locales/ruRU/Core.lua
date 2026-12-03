@@ -185,10 +185,7 @@ ns.Locale.Add("ruRU", {
     ["Choose one"] = "Выбрать",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "Карта %d",
-    ["%1$s (%2$d)"] = "%1$s (%2$d)",
-    ["Show map"] = "Показать карту",
     ["Everyone"] = "Все",
-    ["ALSO SEEN IN"] = "ЕЩЁ НА КАРТАХ",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "В дневнике здесь отмечено: %d раз|В дневнике здесь отмечено: %d раза|В дневнике здесь отмечено: %d раз",
     ["Seen here %d time|Seen here %d times##plural"] = "Замечено здесь: %d раз|Замечено здесь: %d раза|Замечено здесь: %d раз",
     ["Just %s"] = "Только %s",

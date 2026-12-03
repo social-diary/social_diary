@@ -49,10 +49,7 @@ ns.Locale.Add("ptBR", {
     ["Choose one"] = "Escolher",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "Mapa %d",
-    ["%1$s (%2$d)"] = "%1$s (%2$d)",
-    ["Show map"] = "Mostrar mapa",
     ["Everyone"] = "Todos",
-    ["ALSO SEEN IN"] = "TAMBÉM VISTO EM",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "Seu diário foi visto aqui %d vez|Seu diário foi visto aqui %d vezes",
     ["Seen here %d time|Seen here %d times##plural"] = "Visto aqui %d vez|Visto aqui %d vezes",
     ["Just %s"] = "Só %s",

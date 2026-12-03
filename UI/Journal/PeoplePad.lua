@@ -46,8 +46,11 @@
 -- off their foot, or left, is the page again. "Their story" and "Where you
 -- saw them" are walked; A is their click.
 -- The map sheet (group `sheet`), opened by the map tab or X: while it lies
--- on the book, only its links (found on it, in the order they lie); B puts it
--- away and the pad is back where it was opened from.
+-- on the book, only its links: whose heat, in its header, then the slip of
+-- maps beside it, top down (Links). The pad starts on the row of the map
+-- shown; A on another row shows that map (its click), and no A is offered
+-- on what is shown already. B puts the sheet away and the pad is back where
+-- it was opened from.
 -- B: marks → their plate; the sheet → put away; the right page → the row it
 -- was crossed from.
 --
@@ -431,43 +434,40 @@ local function BuildMarks(f, plate)
     end
 end
 
--- The map sheet's links, in the order they lie (a link placed on the sheet
--- keeps its middle, `padAt`): the map (its menu), "Just them" and
--- "Everyone", and the other maps they were seen on. The header's three are
--- always on the sheet (never hidden: shown as the sheet is); the other maps'
--- only as many as are laid.
+-- The map sheet's links, in the order the pad walks them, one list top
+-- down: "Just them" and "Everyone" in the sheet's header, then the slip of
+-- maps tucked under its left edge (UI/Map/HeatSheet.lua), the rows of the
+-- slipful shown and, where the list is longer than the slip, the link at
+-- its foot that turns it. The header's two are always on the sheet; the
+-- slip's only as many as are laid. A row is its click: the map shown
+-- changes, the rows stay where they are.
 local function Links(view)
-    local out = { view.mapButton, view.themButton, view.everyoneButton }
-    for _, link in ipairs(view.also or {}) do
-        if link:IsShown() then out[#out + 1] = link end
+    local out = { view.themButton, view.everyoneButton }
+    for _, row in ipairs(view.zones or {}) do
+        if row:IsShown() then out[#out + 1] = row end
     end
+    local more = view.zonesMore
+    if more and more:IsShown() then out[#out + 1] = more end
     return out
 end
 
-local function BuildSheet(f, p)
-    local links = Links(p.map)
-    local function At(w) return w.padAt or { math.huge, math.huge } end
-    table.sort(links, function(a, b)
-        local pa, pb = At(a), At(b)
-        if math.abs(pa[2] - pb[2]) > 3 then return pa[2] < pb[2] end
-        return pa[1] < pb[1]
-    end)
-    for _, link in ipairs(links) do
+local function SheetKey(link) return "sheet:" .. tostring(link) end
+
+-- `fresh`: the sheet was just laid out. The pad starts on the row of the
+-- map shown, where there is one, not on wherever it stood on the last sheet.
+local function BuildSheet(f, p, fresh)
+    local view = p.map
+    for _, link in ipairs(Links(view)) do
         f:Add("sheet", {
-            key = "sheet:" .. tostring(link), kind = "link", frame = link,
-            level = p.map:GetFrameLevel() + 30,
+            key = SheetKey(link), kind = "link", frame = link,
+            level = view:GetFrameLevel() + 30,
+            -- (the foot link, while it leads on to more maps: its prompt
+            -- says so; back on the first slipful it is a choice again)
+            more = link == view.zonesMore and (link.rest or 0) > 0,
             available = function() return OnMap() end,
-            -- (the map's link opens a menu: the pad's own, from the
-            -- mouse's generator; the other links are their click)
-            press = function()
-                if link == p.map.mapButton then
-                    local generator = p.map.mapMenu()
-                    if generator then Pad.Menu.Open(link, generator) end
-                else
-                    link:Click("LeftButton")
-                end
-            end,
+            press = function() link:Click("LeftButton") end,
         })
+        if fresh and link.mapID and link.mapID == view.mapID then f:Remember("sheet", SheetKey(link)) end
     end
 end
 
@@ -604,8 +604,9 @@ function scope.build(f)
 
     local p = Profile()
     if OnMap() then
+        local fresh = f.group ~= "sheet"
         f:Within("sheet")
-        BuildSheet(f, p)
+        BuildSheet(f, p, fresh)
         return
     end
     if f.group == "sheet" then f:Within("page") end
@@ -784,7 +785,10 @@ function scope.legend()
         if J.glimpse and J.journal.glimpse:IsShown() then return { PROMPT.open, PROMPT.glimpse } end
         return { PROMPT.open }
     elseif k == "link" and at.group == "sheet" then
-        return { PROMPT.choose, PROMPT.away }
+        -- (the scope or the map shown already: its click does nothing,
+        -- so no A is offered)
+        if at.frame and at.frame.current then return { PROMPT.away } end
+        return { at.more and PROMPT.unfold or PROMPT.choose, PROMPT.away }
     elseif k == "mark" then
         return { PROMPT.map, PROMPT.backPlate }
     elseif k == "plate" then

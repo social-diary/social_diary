@@ -356,6 +356,59 @@ J.EndEdit()
 Eq(Pad.Top() and Pad.Top().key, "people", "the pad not back after writing")
 
 --------------------------------------------------------------------------
+Section("the map sheet's slip of maps: walked top down; a row is its click; the foot link turns it")
+
+do
+    -- (invented maps, more than a slipful)
+    local record = ns.Characters.Get(J.selected)
+    local keptHeat = record.heat
+    record.heat = {}
+    for i = 1, 22 do record.heat[30000 + i] = { [0] = 50 - i } end
+    Check(Scope().focus:Focus("tab:map", "tabs"), "setup: onto the map tab")
+    Press("PAD1")
+    Eq(J.tab, "map", "setup: the map sheet")
+    local view = p.map
+    local Z, more = view.zones, view.zonesMore
+    Eq(#view.maps, 22, "setup: the maps")
+    Check(Z[1].current, "setup: the busiest map is shown")
+    Eq(At().frame, Z[1], "the pad does not start on the row of the map shown")
+    Eq(Legend().PAD1, nil, "A offered on the map shown already")
+    Eq(Legend().PAD2, "Put the map away", "B's prompt on the slip")
+    Press("PADDUP")
+    Eq(At().frame, view.everyoneButton, "up off the slip not the header's links")
+    Press("PADDDOWN")
+    Press("PADDDOWN")
+    Eq(At().frame, Z[2], "down the slip")
+    Eq(Legend().PAD1, "Choose", "A's prompt on a row")
+    local names = {}
+    for i, row in ipairs(Z) do names[i] = row:GetText() end
+    Press("PAD1")
+    Eq(view.mapID, Z[2].mapID, "A on a row did not show its map")
+    Eq(At().frame, Z[2], "choosing a map moved the pad")
+    local same = Z[2].current and not Z[1].current
+    for i, row in ipairs(Z) do same = same and row:GetText() == names[i] end
+    Check(same, "the rows changed when one was chosen")
+    -- The foot link: on to the rest, then back to the first.
+    Check(Scope().focus:Focus("sheet:" .. tostring(more), "sheet"), "the foot link is not walked")
+    Eq(Legend().PAD1, "See the rest", "A's prompt on the foot link")
+    Press("PAD1")
+    Eq(view.zonePage, 2, "A on the foot link did not turn the slip")
+    Eq(At().frame, more, "turning the slip moved the pad")
+    local walked = 0
+    for _, it in ipairs(Scope().focus.groups.sheet.items) do
+        if it.frame.mapID then walked = walked + 1 end
+    end
+    Eq(walked, 22 - #Z, "the rows walked are not the slipful shown")
+    Eq(Legend().PAD1, "Choose", "the foot link's prompt on the last slipful")
+    Press("PAD1")
+    Eq(view.zonePage, 1, "A on the foot link did not turn back to the first slipful")
+    Press("PAD2")
+    Eq(J.tab, "timeline", "B did not put the map away")
+    Eq(At().key, "tab:map", "B not back on the map tab")
+    record.heat = keptHeat
+end
+
+--------------------------------------------------------------------------
 Section("after a ribbon turn the title holds the box until the first press")
 
 ns.UI.SetJournalView("settings")

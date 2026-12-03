@@ -182,10 +182,7 @@ ns.Locale.Add("koKR", {
     ["Choose one"] = "키 고르기",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "지도 %d",
-    ["%1$s (%2$d)"] = "%1$s (%2$d)",
-    ["Show map"] = "지도 보기",
     ["Everyone"] = "모두",
-    ["ALSO SEEN IN"] = "다른 목격 장소",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "여기서 일기 속 사람을 %d번 목격",
     ["Seen here %d time|Seen here %d times##plural"] = "여기서 %d번 목격",
     ["Just %s"] = "%s만",

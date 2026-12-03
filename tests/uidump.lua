@@ -471,15 +471,13 @@ local function Run(art)
     end
     P.timeline:SetOffset(0)
 
-    -- The map tab: Tester was never seen on a map, Bram on two. The map
-    -- menu, the other map, and everyone's map.
+    -- The map tab: Tester was never seen on a map, Bram on two. The slip
+    -- of maps, the other map, and everyone's map.
     P.tabMap:Click()
     Dump("profile: map, nobody seen", P)
     ns.UI.SelectPerson(A)
     Dump("profile: map", P)
-    P.map.mapButton:Click()
-    DumpMenu("map")
-    mock.MenuClick("The Barrens (1)")
+    P.map.zones[2]:Click()
     Dump("profile: map, the other map", P.map)
     P.map.everyoneButton:Click()
     Dump("profile: map, everyone", P.map)

@@ -645,9 +645,21 @@ Check(border >= 4, "no border round the map: " .. border)
 Eq(HM.mapID, 1412, "the map the user is on should come first")
 Eq(HM.tileCount, 12, "map art tiles (4 x 3)")
 Eq(HM.cellCount, 1, "heat squares for one cell")
-Eq(HM.mapButton:GetText(), "Mulgore", "map link")
-Check(HM.also[1]:IsShown() and HM.also[1]:GetText() == "The Barrens (1)", "no link to the other map")
-Check(not HM.also[2]:IsShown(), "a link to a map they were not seen on")
+Eq(HM.title:GetText(), "Mulgore", "the sheet's title")
+-- The slip of maps under the sheet's left edge: every map they were seen
+-- on, the one shown too, most seen first, each with how often.
+local Z = HM.zones
+Check(HM.slip:IsShown(), "no slip of maps")
+Check(Z[1]:IsShown() and Z[1]:GetText() == "Mulgore" and Z[1].count:GetText() == "2", "the map shown is not on the slip")
+Check(Z[2]:IsShown() and Z[2]:GetText() == "The Barrens" and Z[2].count:GetText() == "1", "the other map is not on the slip")
+Check(not Z[3]:IsShown() and not Z[3].count:IsShown(), "a row for a map they were not seen on")
+Check(Z[1].current and not Z[2].current and HM.zoneMark:IsShown(), "the map shown is not marked on the slip")
+Check(not HM.zonesMore:IsShown(), "a slip of two maps has a link to more")
+-- It lies between the book and the sheet, and only the slip itself takes
+-- the mouse: a click beside it is still the sheet's, to be put away.
+Eq(HM.slip.recorded.calls.EnableMouse[1], false, "the slip's view takes the clicks beside the sheet")
+Check(HM.slip.sheet:GetFrameLevel() > HM:GetFrameLevel(), "the slip lies under the view that takes the clicks beside it")
+Check(Z[1]:GetFrameLevel() < HM.sheet:GetFrameLevel(), "the slip's rows are not under the sheet")
 Check(HM.legend:GetText():find("^Seen here 2 times"), "legend: " .. HM.legend:GetText())
 Check(HM.marker:IsShown(), "no last-seen marker")
 Check(HM.seen:GetText():find("^Last seen today at"), "the key does not say when the X was: " .. HM.seen:GetText())
@@ -662,22 +674,25 @@ Check(not HM.seenCross:IsShown(), "the key's X shows without a last-seen mark")
 Check(HM.everyoneButton.current, "'Everyone' is not the current scope")
 HM.themButton:Click()
 
-HM.mapButton:Click()
-Check(mock.MenuClick("The Barrens (1)"), "no Barrens entry in the map menu")
-Eq(HM.mapID, 1413, "the map menu did not switch maps")
+-- A row picked changes the map and the mark; no row changes its place.
+Z[2]:Click()
+Eq(HM.mapID, 1413, "the slip's row did not switch maps")
+Eq(HM.title:GetText(), "The Barrens", "the title does not name the map picked")
 Eq(HM.cellCount, 1, "heat squares on the second map")
 Check(not HM.marker:IsShown(), "a last-seen marker on a map they were not last seen on")
-Eq(HM.also[1]:GetText(), "Mulgore (2)", "the other map's link is not back to Mulgore")
-HM.also[1]:Click()
-Eq(HM.mapID, 1412, "the link did not switch maps")
-HM.mapButton:Click()
-mock.MenuClick("The Barrens (1)")
+Check(Z[1]:GetText() == "Mulgore" and Z[2]:GetText() == "The Barrens", "the rows changed places when one was picked")
+Check(Z[2].current and not Z[1].current, "the mark did not move to the map picked")
+Z[1]:Click()
+Eq(HM.mapID, 1412, "the row did not switch back")
+Z[2]:Click()
 
 -- A map the client has no art for still draws its heat.
 HeatOf(A)[9999] = { [0] = 5 }
 HM:Refresh()
-HM.mapButton:Click()
-Check(mock.MenuClick("Map 9999 (5)"), "no entry for a map without a name")
+Check(Z[1]:GetText() == "Map 9999" and Z[1].count:GetText() == "5", "no row for a map without a name")
+Check(Z[3].current, "the map shown is not marked where the list grew over it")
+Z[1]:Click()
+Eq(HM.mapID, 9999, "the row of a map without a name did not switch maps")
 Eq(HM.tileCount, 0, "tiles for a map without art")
 Eq(HM.cellCount, 1, "heat on a map without art")
 
@@ -791,12 +806,91 @@ do
     HM:Refresh()
 end
 
+-- More maps than the slip has rows: a slipful at a time, turned by the
+-- link at its foot or the wheel; the slipful shown is the one the map
+-- shown is on, and picking a row never turns it. A name too long for its
+-- row is cut short, whole on its tooltip.
+do
+    local heat, keptName, keptMap = HeatOf(A), ns.MapName, HM.mapID
+    local LONG = "The Farthest Marsh Beyond The Last Of The Hills"
+    ns.MapName = function(mapID)
+        if mapID == 20001 then return LONG end
+        return keptName(mapID)
+    end
+    for i = 1, 25 do heat[20000 + i] = { [0] = 100 - i } end
+    HM.mapID = nil
+    HM:Refresh()
+    local per, all = #Z, #HM.maps
+    Check(all > per and all <= 2 * per, "setup: the maps do not fill two slipfuls: " .. all)
+    Eq(HM.mapID, 1412, "setup: not on the map the user stands on")
+    local function Rows()
+        local n = 0
+        for _, row in ipairs(Z) do
+            if row:IsShown() then n = n + 1 end
+        end
+        return n
+    end
+    Eq(HM.zonePage, 2, "the slip does not show the slipful the map shown is on")
+    Eq(Rows(), all - per, "the last slipful's rows")
+    Eq(Z[1].mapID, HM.maps[per + 1].mapID, "the second slipful does not start where the first ended")
+    Check(HM.zoneMark:IsShown(), "the map shown is not marked on the second slipful")
+    Check(HM.zonesMore:IsShown(), "no link at the foot of a slip with more maps than rows")
+    Eq(HM.zonesMore:GetText(), "Back to the top", "the foot link on the last slipful")
+    HM.zonesMore:Click()
+    Eq(HM.zonePage, 1, "the foot link did not turn back to the first slipful")
+    Eq(Rows(), per, "the first slipful is not full")
+    Eq(HM.zonesMore:GetText(), (all - per) .. " more", "the foot link does not say how many more")
+    Check(not HM.zoneMark:IsShown(), "a mark on a slipful the map shown is not on")
+    Eq(HM.mapID, 1412, "turning the slip changed the map")
+    -- (the long name: cut, with room left for its count)
+    local cut = Z[1]:GetText()
+    Check(cut ~= LONG and cut:find("%.%.%.$") and not cut:find("%s%.%.%.$"), "a long name is not cut short: " .. cut)
+    Eq(LONG:sub(1, #cut - 3), cut:sub(1, -4), "the cut name is not the start of the whole one")
+    Eq(Z[1].full, LONG, "the whole name is not kept for the tooltip")
+    Eq(Z[2].full, nil, "a name that fits is kept for a tooltip")
+    Eq(Z[1].count:GetText(), "99", "the long name's count")
+    -- A refresh that changes nothing leaves the slip where it was turned to.
+    HM:Refresh()
+    Eq(HM.zonePage, 1, "a refresh turned the slip back")
+    -- Picking a row keeps every row where it is.
+    local second = Z[2]:GetText()
+    Z[3]:Click()
+    Eq(HM.mapID, 20003, "a row of a long slip did not switch maps")
+    Eq(HM.zonePage, 1, "picking a row turned the slip")
+    Check(Z[2]:GetText() == second and Z[3].current, "the rows moved when one was picked")
+    -- The wheel over the slip: on and back, never past either end.
+    local wheel = HM.slip.sheet.scripts.OnMouseWheel
+    wheel(HM.slip.sheet, -1)
+    Eq(HM.zonePage, 2, "the wheel did not turn the slip on")
+    wheel(HM.slip.sheet, -1)
+    Eq(HM.zonePage, 2, "the wheel turned past the last slipful")
+    wheel(HM.slip.sheet, 1)
+    wheel(HM.slip.sheet, 1)
+    Eq(HM.zonePage, 1, "the wheel did not turn the slip back")
+    -- Everyone's maps are another list: the slip is filled again.
+    wheel(HM.slip.sheet, -1)
+    HM.everyoneButton:Click()
+    local shownAt
+    for i, entry in ipairs(HM.maps) do
+        if entry.mapID == HM.mapID then shownAt = i end
+    end
+    Eq(HM.zonePage, math.ceil(shownAt / per), "the slip of everyone's maps does not show the map shown")
+    HM.themButton:Click()
+
+    for i = 1, 25 do heat[20000 + i] = nil end
+    ns.MapName = keptName
+    HM.mapID = keptMap
+    HM:Refresh()
+    Check(not HM.zonesMore:IsShown(), "the foot link stays on a short slip")
+end
+
 -- Somebody never seen on a map.
 ns.Diary.Add(C, { source = "test" })
 ns.UI.SelectPerson(C)
 Check(HM.empty:GetText():find("Not seen on a map yet"), "empty map message")
 Eq(HM.cellCount, 0, "heat squares for somebody never seen")
-Check(not HM.alsoLabel:IsShown() and not HM.swatches[1]:IsShown(), "a key for an empty map")
+Check(not HM.slip:IsShown() and not HM.swatches[1]:IsShown(), "a key or a slip of maps for an empty map")
+Eq(HM.title:GetText(), "No maps yet", "the empty sheet's title")
 
 -- A click on the book beside the sheet puts it away; the tab brings it
 -- back, and puts it away again.

@@ -183,10 +183,7 @@ ns.Locale.Add("zhCN", {
     ["Choose one"] = "选择一个",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "地图%d",
-    ["%1$s (%2$d)"] = "%1$s（%2$d）",
-    ["Show map"] = "显示地图",
     ["Everyone"] = "所有人",
-    ["ALSO SEEN IN"] = "还曾出现在",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "你的日记曾在这里被发现%d次",
     ["Seen here %d time|Seen here %d times##plural"] = "在这里见到%d次",
     ["Just %s"] = "仅%s",

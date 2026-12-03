@@ -184,10 +184,7 @@ ns.Locale.Add("frFR", {
     ["Choose one"] = "Choisir",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "Carte %d",
-    ["%1$s (%2$d)"] = "%1$s (%2$d)",
-    ["Show map"] = "Afficher la carte",
     ["Everyone"] = "Tout le monde",
-    ["ALSO SEEN IN"] = "AUSSI APERÇU DANS",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "Ton journal a croisé du monde ici %d fois|Ton journal a croisé du monde ici %d fois|Ton journal a croisé du monde ici %d fois",
     ["Seen here %d time|Seen here %d times##plural"] = "Aperçu ici : %d|Aperçu ici : %d|Aperçus ici : %d",
     ["Just %s"] = "Seulement %s",

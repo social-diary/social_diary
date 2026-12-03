@@ -25,9 +25,18 @@
 -- against the map's strongest (ns.Heat.Shade): on a busy map a sighting in
 -- passing is a pale trace and only where you lingered goes dark, while a
 -- map with a few sightings keeps each one strong. Where you
--- last saw them is an inked X. Under the map, a key, and links to the other
--- maps they were seen on. A click on the book beside the sheet puts it
--- away (`onPutAway`).
+-- last saw them is an inked X. Under the map, a key. A click on the book
+-- beside the sheet puts it away (`onPutAway`).
+--
+-- The maps they were seen on are a list on a long slip of paper tucked
+-- under the sheet's left edge (SLIP): every one of them, the one shown
+-- too, most seen first, each with how often. Picking one changes the map
+-- and nothing on the slip but the mark beside the one shown, so no name
+-- moves under the pointer (the row of links under the map it replaces left
+-- the shown map out, and so reshuffled at every click; 3 Dec 2026). The
+-- sheet's title names the map and is only a title: the slip is the one
+-- place to choose. A list longer than the slip is turned a slipful at a
+-- time, by the link at its foot or the wheel over it.
 
 local addonName, ns = ...
 
@@ -38,8 +47,10 @@ local Style = ns.Style
 
 -- The sheet and what is on it, in its own coordinates. The map gets the
 -- room under the header and is fitted into it by its art's shape.
-local SHEET = { w = 600, h = 492, margin = 30, header = 34, mapTop = 58, mapW = 540, mapH = 360,
-    key = 20, also = 44 }
+-- (h was 492 while a row of links to the other maps lay under the key;
+-- they are on the slip now, 3 Dec 2026.)
+local SHEET = { w = 600, h = 468, margin = 30, header = 34, mapTop = 58, mapW = 540, mapH = 360,
+    key = 20 }
 local MAX_CELLS = 600
 local DEFAULT_ASPECT = 1002 / 668  -- a classic zone map
 
@@ -78,8 +89,51 @@ local BLOT = {
     },
     rim = 1.3, rimAlpha = 0.35, step = 0.3, cap = 1400, warp = { 0.08, 1.7 },
 }
--- The key's swatches, and how many other maps get a link.
-local KEY = { swatch = 8, step = 10, also = 6 }
+-- The key's swatches.
+local KEY = { swatch = 8, step = 10 }
+-- The slip of maps, tucked under the sheet's left edge. In its own
+-- coordinates (x right, y down from its top left):
+--   w, tuck    its width, and how much of that lies under the sheet
+--   drop       its top, down from the sheet's
+--   lean       how far it turns off the sheet's own turn (degrees, either
+--              way by the person's seed): it lies with the sheet, not
+--              ruled against it
+--   shift, settle   the sheet makes room for it: its middle lies `shift`
+--              px right of the book's, and of how far off the middle it
+--              fell only `settle` is kept, so neither the slip's left end
+--              nor the sheet's right leaves the book (808 wide: the slip's
+--              left end comes to about 0 to 10, the sheet's right to 790)
+--   heading    the heading's middle
+--   first, row, rows   the first row's middle, a row's pitch, and how many
+--              rows a slipful is: what fits beside the sheet
+--   more, foot the link at its foot, down from the last row, when there
+--              are more maps than rows; and the paper under the last line
+--   least      its height at least, so a list of one is still a slip
+--   left, mark, lozenge   where a name starts; the middle of the mark
+--              beside the map shown, and its size
+--   right, gap its right margin (before the tuck), and from a name to its
+--              count
+--   under      how far the sheet's frame is raised over what it lies on,
+--              the slip between them
+--   stock      a touch lighter than the page, as the hint's slip
+--              (UI/Paper/HintSlip.lua), so it reads as its own piece
+-- A name too long for its row is cut short and ends in SLIP.cut; the mouse
+-- on it (or the pad) gives the whole name.
+local SLIP = {
+    w = 190, tuck = 16, drop = 22, lean = 0.4, shift = 72, settle = 0.4,
+    heading = 22, first = 46, row = 19, rows = 19, more = 26, foot = 18, least = 130,
+    left = 20, mark = 10, lozenge = 5, right = 8, gap = 8,
+    under = 12, stock = { 0.91, 0.84, 0.66 }, cut = "...",
+}
+-- It was carried folded once across, in the book with the sheet: one
+-- valley, pressed lightly, hardly crumpled, its corners curling a little.
+local SLIP_CREASE = {
+    columns = { 0, 0.14, 0.86, 1 },
+    rows = { 0, 0.07, 0.5, 0.93, 1 },
+    folds = { columns = {}, rows = { [3] = -1 } },
+    ridge = 3, crumple = 0.5, drift = 0.3, edge = 0.6, nick = 0.8, wander = 0, shift = 3, lean = 2,
+    curl = { lift = 2, pull = 1 },
+}
 
 local function MapName(mapID)
     return ns.MapName(mapID) or Fmt(L["Map %d"], mapID)
@@ -136,6 +190,9 @@ function ns.UI.MapSheet.New(parent)
 
     local view, K = ns.UI.LooseSheet(parent, W, H)
     local S = view.sheet
+    -- Raised, before anything is made on it, so the slip of maps can lie
+    -- between it and the book (its links are made a level over it).
+    S:SetFrameLevel(view:GetFrameLevel() + SLIP.under)
     local Place, PlaceButton, PlaceText, Width = K.Place, K.PlaceButton, K.PlaceText, K.Width
     local Texture, Pool, Split, Bend, Quad, Light, Link = K.Texture, K.Pool, K.Split, K.Bend, K.Quad, K.Light, K.Link
 
@@ -216,23 +273,8 @@ function ns.UI.MapSheet.New(parent)
     ----------------------------------------------------------------------
     -- Header and key
 
-    -- The map's menu's generator (the maps as they are now), or nil where
-    -- there is none: the mouse's menu and the pad's (UI/Journal/PeoplePad.lua).
-    function view.mapMenu()
-        if not view.maps or #view.maps == 0 then return nil end
-        local choices = {}
-        for _, entry in ipairs(view.maps) do
-            choices[#choices + 1] = { label = Fmt(L["%1$s (%2$d)"], MapName(entry.mapID), entry.total), key = entry.mapID }
-        end
-        return Style.ChoiceGenerator(L["Show map"], choices, function() return view.mapID end, function(mapID)
-            view.mapID = mapID
-            view:Refresh()
-        end)
-    end
-    view.mapButton = Link(Style.FONT.page, function(self)
-        local generator = view.mapMenu()
-        if generator then MenuUtil.CreateContextMenu(self, generator) end
-    end)
+    -- The map shown, by name: a title. The slip is where a map is chosen.
+    view.title = Style.Text(S, Style.FONT.page)
 
     local function SetScope(everyone)
         return function()
@@ -262,15 +304,88 @@ function ns.UI.MapSheet.New(parent)
     view.seen = Style.Text(S, Style.FONT.small)
     view.seenCross = Cross(12, "ARTWORK")
 
-    view.alsoLabel = Style.Text(S, Style.FONT.heading)
-    view.alsoLabel:SetText(L["ALSO SEEN IN"])
-    view.also = {}
-    for i = 1, KEY.also do
-        view.also[i] = Link(Style.FONT.body, function(self)
+    ----------------------------------------------------------------------
+    -- The slip of maps
+
+    -- A loose sheet of its own (UI/Paper/Sheet.lua), so it is lit, folded
+    -- and laid flat as the sheet is. It lies under the sheet and comes and
+    -- goes with it, without a sound of its own. Only the slip itself takes
+    -- the mouse: a click on the book beside it still falls through to the
+    -- sheet's view, and puts the sheet away.
+    local slipHost = CreateFrame("Frame", nil, view)
+    slipHost:SetAllPoints(view)
+    slipHost:SetFrameLevel(view:GetFrameLevel() + 2)
+    slipHost:Show()
+    local slip, SK = ns.UI.LooseSheet(slipHost, SLIP.w, SLIP.least,
+        { crease = SLIP_CREASE, quiet = true, level = 1, paper = SLIP.stock })
+    slip:EnableMouse(false)
+    local SS = slip.sheet
+    view.slip = slip
+
+    view.zonesLabel = Style.Text(SS, Style.FONT.heading)
+    -- The slip's heading over the list of every map they were seen on (the
+    -- one shown too). Written in capitals as the sheets' other small
+    -- headings are.
+    view.zonesLabel:SetText(L["SEEN IN"])
+    view.zoneMark = Style.Lozenge(SS, "ARTWORK", SLIP.lozenge, Style.INK_STRONG)
+
+    -- A row: the map's name, a link, and how often, at the slip's right.
+    -- The row of the map shown reads as plain text (a link's `current`).
+    -- `full` is its whole name where it was cut short, for the tooltip.
+    view.zones = {}
+    for i = 1, SLIP.rows do
+        local row = SK.Link(Style.FONT.body, function(self)
+            if self.mapID == view.mapID then return end
             view.mapID = self.mapID
             view:Refresh()
         end)
+        row.count = Style.Text(SS, Style.FONT.small)
+        local enter, leave = row:GetScript("OnEnter"), row:GetScript("OnLeave")
+        Style.Tooltip(row, function(self) return self.full and { { self.full } } or nil end, "ANCHOR_LEFT",
+            function(self, over)
+                if over then enter(self) else leave(self) end
+            end)
+        row:Hide()
+        view.zones[i] = row
     end
+
+    -- Sets a row's name, cut short to `room` px where it is longer: whole
+    -- characters off its end (UTF-8), then SLIP.cut.
+    local function Fit(row, name, room)
+        row:SetText(name)
+        row.full = nil
+        if Width(row.label) <= room then return end
+        row.full = name
+        local cut = name
+        while #cut > 1 do
+            local shorter = cut:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+            if #shorter >= #cut then shorter = cut:sub(1, -2) end
+            cut = shorter
+            row:SetText((cut:gsub("%s+$", "")) .. SLIP.cut)
+            if Width(row.label) <= room then return end
+        end
+    end
+
+    local FillSlip
+    -- Turns the slip `step` slipfuls on (back, below 0); with `round`, from
+    -- the last back to the first.
+    local function TurnSlip(step, round)
+        local pages = math.ceil(#(view.maps or {}) / SLIP.rows)
+        if pages < 2 then return end
+        local page = (view.zonePage or 1) + step
+        if round then page = (page - 1) % pages + 1 end
+        page = math.max(1, math.min(page, pages))
+        if page == view.zonePage then return end
+        view.zonePage = page
+        FillSlip()
+        -- (the rows the pad walks may be other ones now)
+        local Pad = ns.UI.Pad
+        if Pad and Pad.Refresh then Pad.Refresh() end
+    end
+    view.zonesMore = SK.Link(Style.FONT.small, function() TurnSlip(1, true) end)
+    view.zonesMore:Hide()
+    SS:EnableMouseWheel(true)
+    SS:SetScript("OnMouseWheel", function(_, delta) TurnSlip(delta < 0 and 1 or -1) end)
 
     ----------------------------------------------------------------------
     -- Drawing
@@ -382,18 +497,18 @@ function ns.UI.MapSheet.New(parent)
         return (not view.everyone) and view.guid or nil
     end
 
-    -- The header: the map, which opens the list of maps, and whose heat.
+    -- The header: the map's name, and whose heat.
     local function FillHeader()
         local y = SHEET.header
-        view.mapButton:PlaceAt(SHEET.margin, y - 2)
+        PlaceText(view.title, SHEET.margin, y - 2)
         local right = W - SHEET.margin
         view.everyoneButton:PlaceAt(right, y, "RIGHT")
         local left = PlaceText(view.bar, right - Width(view.everyoneButton.label) - 10, y, "RIGHT")
         view.themButton:PlaceAt(left - 4, y, "RIGHT")
     end
 
-    -- The key under the map: the heat, the X when it is on the map, and
-    -- links to the other maps. All of it hidden while there are no maps.
+    -- The key under the map: the heat, and the X when it is on the map. All
+    -- of it hidden while there are no maps.
     local function FillKey(maps, total, my, mh)
         local any = #maps > 0
         local y, left = my + mh + SHEET.key, (W - SHEET.mapW) / 2
@@ -417,25 +532,93 @@ function ns.UI.MapSheet.New(parent)
         local seenLeft = PlaceText(view.seen, W - left, y, "RIGHT")
         view.seenCross:Place(seenLeft - 9, y)
         view.seenCross:SetShown(when ~= nil)
+    end
 
-        local alsoY = my + mh + SHEET.also
-        local _, labelW = PlaceText(view.alsoLabel, left, alsoY)
-        local x, shown = left + labelW + 8, 0
-        for _, entry in ipairs(maps) do
-            local link = view.also[shown + 1]
-            if not link then break end
-            if entry.mapID ~= view.mapID then
-                link:SetText(Fmt(L["%1$s (%2$d)"], MapName(entry.mapID), entry.total))
-                local w = Width(link.label)
-                if x + w > W - left then break end
-                link.mapID = entry.mapID
-                link:PlaceAt(x, alsoY)
-                link:Show()
-                x, shown = x + w + 14, shown + 1
+    -- The slip: where it lies, as long as its list, and its rows. Hidden
+    -- while there are no maps. It shows the slipful the map shown is on
+    -- whenever that map or the scope is new, and otherwise stays where it
+    -- was turned to; a row picked is on the slipful shown, so picking never
+    -- turns it.
+    FillSlip = function()
+        local maps = view.maps or {}
+        if #maps == 0 then
+            view.zonesFor, view.zonePage = nil, nil
+            slip:Hide(true)
+            return
+        end
+        local per = SLIP.rows
+        local pages = math.ceil(#maps / per)
+        local at = 1
+        for i, entry in ipairs(maps) do
+            if entry.mapID == view.mapID then at = i end
+        end
+        local shownFor = tostring(Scope()) .. ":" .. tostring(view.mapID)
+        if shownFor ~= view.zonesFor then
+            view.zonesFor = shownFor
+            view.zonePage = math.ceil(at / per)
+        end
+        local page = math.max(1, math.min(view.zonePage or 1, pages))
+        view.zonePage, view.zonePages = page, pages
+
+        -- As long as a full slipful needs, on every one of them, so the
+        -- link at its foot stays where it is.
+        local last = SLIP.first + (math.min(#maps, per) - 1) * SLIP.row
+        local h = math.max(SLIP.least, last + (pages > 1 and SLIP.more or 0) + SLIP.foot)
+        SK.Reshape(SLIP.w, h)
+        -- Its middle, as a point of the sheet, on the screen; turned as the
+        -- sheet is and a little more.
+        local sx, sy = K.Screen(SLIP.tuck - SLIP.w / 2, SLIP.drop + h / 2)
+        local lean = math.rad(SLIP.lean) * (Style.Noise((view.seed or 0) + 7) < 0.5 and -1 or 1)
+        SK.Fall((view.guid or "") .. ":maps", (view.angle or 0) + lean, { (view.dx or 0) + sx, (view.dy or 0) + sy })
+        slip:Show()
+        SK.Lay()
+
+        SK.PlaceText(view.zonesLabel, SLIP.left, SLIP.heading)
+        local right = SLIP.w - SLIP.tuck - SLIP.right
+        local marked = false
+        for i, row in ipairs(view.zones) do
+            local entry = maps[(page - 1) * per + i]
+            if entry then
+                local y = SLIP.first + (i - 1) * SLIP.row
+                local current = entry.mapID == view.mapID
+                row.mapID = entry.mapID
+                row.count:SetText(tostring(entry.total))
+                row.count:SetTextColor(unpack(current and Style.INK_STRONG or Style.INK_FADED))
+                local countLeft = SK.PlaceText(row.count, right, y, "RIGHT")
+                Fit(row, MapName(entry.mapID), countLeft - SLIP.gap - SLIP.left)
+                row:SetCurrent(current)
+                row:PlaceAt(SLIP.left, y)
+                row:Show()
+                row.count:Show()
+                if current then
+                    marked = true
+                    SK.Place(view.zoneMark, SLIP.mark - SLIP.lozenge / 2, y - SLIP.lozenge / 2, SLIP.lozenge,
+                        SLIP.lozenge, math.pi / 4)
+                end
+            else
+                row.mapID, row.full = nil, nil
+                row:Hide()
+                row.count:Hide()
             end
         end
-        for i = shown + 1, #view.also do view.also[i]:Hide() end
-        view.alsoLabel:SetShown(shown > 0)
+        view.zoneMark:SetShown(marked)
+
+        local more = view.zonesMore
+        if pages > 1 then
+            local rest = #maps - page * per
+            -- The link at the slip's foot: how many more maps the next
+            -- slipful and those after it hold ("##maps", so a translation
+            -- knows what is counted). On the last slipful it goes back to
+            -- the top of the list, the first slipful; "the top", not "the
+            -- first", which among rows that each show a map would read as
+            -- the first map.
+            more:SetText(rest > 0 and ns.Plural(rest, L["%d more|%d more##maps##plural"]) or L["Back to the top"])
+            more.rest = rest
+            more:PlaceAt(SLIP.left, last + SLIP.more)
+            more:Show()
+        else
+            more:Hide()
+        end
     end
 
     function view:Refresh()
@@ -455,12 +638,13 @@ function ns.UI.MapSheet.New(parent)
             DrawHeat({}, 0, mx, my, mw, mh, crop)
             self.marker:Hide()
             self.mapID = nil
-            self.mapButton:SetText(L["No maps yet"])
+            self.title:SetText(L["No maps yet"])
             self.empty:SetText(self.everyone and L["Nobody from your diary seen on a map yet."]
                 or L["Not seen on a map yet.\nThis fills in as you see them nearby."])
             PlaceText(self.empty, mx + mw / 2, my + mh / 2, "CENTER")
             FillHeader()
             FillKey(maps, 0, my, mh)
+            FillSlip()
             return
         end
         self.empty:SetText("")
@@ -483,17 +667,20 @@ function ns.UI.MapSheet.New(parent)
         DrawHeat(cells, total, mx, my, mw, mh, crop)
         DrawMarker(self.mapID, At)
 
-        self.mapButton:SetText(MapName(self.mapID))
+        self.title:SetText(MapName(self.mapID))
         FillHeader()
         FillKey(maps, total, my, mh)
+        FillSlip()
     end
 
-    -- A new person's sheet falls their way; the scope and map are kept for
+    -- A new person's sheet falls their way, right of the middle and less
+    -- far off it, for the slip (SLIP.shift); the scope and map are kept for
     -- the same person.
     function view:SetPerson(guid)
         if guid ~= self.guid then self.mapID = nil end
         self.guid = guid
         K.Fall(guid)
+        self.dx = SLIP.shift + self.dx * SLIP.settle
         self:Refresh()
     end
 

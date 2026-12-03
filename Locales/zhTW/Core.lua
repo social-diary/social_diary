@@ -181,10 +181,7 @@ ns.Locale.Add("zhTW", {
     ["Choose one"] = "選擇一個",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "地圖%d",
-    ["%1$s (%2$d)"] = "%1$s（%2$d）",
-    ["Show map"] = "顯示地圖",
     ["Everyone"] = "所有人",
-    ["ALSO SEEN IN"] = "也曾出現在",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "你的日記在這裡見到過%d次",
     ["Seen here %d time|Seen here %d times##plural"] = "在這裡見到%d次",
     ["Just %s"] = "只有%s",

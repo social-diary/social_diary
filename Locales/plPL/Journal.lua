@@ -180,10 +180,7 @@ ns.Locale.Add("plPL", {
     ["Choose one"] = "Wybierz jeden",
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "Mapa %d",
-    ["%1$s (%2$d)"] = "%1$s (%2$d)",
-    ["Show map"] = "Pokaż mapę",
     ["Everyone"] = "Wszyscy",
-    ["ALSO SEEN IN"] = "INNE MIEJSCA SPOTKAŃ",
     ["Your diary was seen here %d time|Your diary was seen here %d times##plural"] = "Postacie z dziennika widziano tu %d raz|Postacie z dziennika widziano tu %d razy|Postacie z dziennika widziano tu %d razy",
     ["Seen here %d time|Seen here %d times##plural"] = "Widziano tu %d raz|Widziano tu %d razy|Widziano tu %d razy",
     ["Just %s"] = "Tylko %s",

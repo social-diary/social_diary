@@ -41,10 +41,7 @@ ns.Locale.Add("deDE", {
 
     -- UI/Map/HeatSheet.lua
     ["Map %d"] = "Karte %d",
-    ["%1$s (%2$d)"] = "%1$s (%2$d)",
-    ["Show map"] = "Karte zeigen",
     ["Everyone"] = "Alle",
-    ["ALSO SEEN IN"] = "AUCH GESEHEN IN",
     ["Just %s"] = "Nur %s",
     ["Just them"] = "Nur sie",
     ["No maps yet"] = "Noch keine Karten",
