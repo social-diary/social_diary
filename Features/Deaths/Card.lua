@@ -256,10 +256,12 @@ end
 -- kept), probable (none confirmed by the death recap), cross (where the
 -- latest was), death (the latest's record: what a right click on the card
 -- edits, the others staying as they were) }.
+-- A cross whose deaths' note is another plate's (cross.elsewhere, the
+-- plate's: RegisterPass's `crosses`, one card a page) gives no killer here.
 function KillerCard.Choose(crosses)
     local by, list = {}, {}
     for _, cross in ipairs(crosses or {}) do
-        for _, d in ipairs(cross.deaths or {}) do
+        for _, d in ipairs(not cross.elsewhere and cross.deaths or {}) do
             if Creature(d) then
                 local key = d.npcID or d.name
                 local k = by[key]
@@ -697,6 +699,12 @@ KillerCard.KILLER, KillerCard.RANK = KILLER, RANK
 -- off cross.deaths, into a card of its own (KillerCard.Customs): what is left
 -- there is what Choose picks the plate's one card from and what the witnesses'
 -- pass reads, so neither merges it with others or takes its place.
+--
+-- A cross whose deaths another plate of the page writes the card of
+-- (cross.elsewhere, RegisterPass's `crosses`: 3 Dec 2026, two plates of one
+-- zone each wrote "Targ killed you" for the one death) is matched and told
+-- under the mouse as any other, and gives this plate no card: none of its
+-- own (Customs), nor the plate's one (Choose).
 ns.UI.JourneyPlate.RegisterPass("killer", {
     order = 10,
     draw = function(plate, c)
@@ -729,8 +737,10 @@ ns.UI.JourneyPlate.RegisterPass("killer", {
                 c.HoverCross(cross, function() return c.Tip(ns.Deaths.DeathCross(cross.count, said, c.now)) end)
                 for _, d in ipairs(told) do
                     if d.customOf then
-                        local px, py = c.OnPage(cross.x, cross.y)
-                        edited[#edited + 1] = { d = d, mark = { px, py } }
+                        if not cross.elsewhere then
+                            local px, py = c.OnPage(cross.x, cross.y)
+                            edited[#edited + 1] = { d = d, mark = { px, py } }
+                        end
                     else
                         kept[#kept + 1] = d
                     end

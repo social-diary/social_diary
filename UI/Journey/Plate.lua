@@ -342,14 +342,22 @@ local function Clamp(v, lo, hi) return v < lo and lo or (v > hi and hi or v) end
 --   keep    optional: the plate field its marks are kept in, a list of
 --            { x, y (on the card), list (the moments on it), at = { px, py }
 --            (on the page, for a margin card's leader), arg (draw's) }:
---            plate.<keep>.
+--            plate.<keep>. What the margin's note is chosen from, and so
+--            only that: on a page whose plates show one moment twice, a
+--            mark is kept here with the moments whose note is this plate's
+--            to write (`arg` asked again of those), and a mark of none of
+--            them is drawn, hovered and counted but not kept (one card a
+--            page: DrawMoments' `elsewhere`). So a card chosen from
+--            plate.<keep>, by `choose` or by a pass, needs no test of its
+--            own; never choose one from anything else the plate drew.
 --   join     optional function(m) → true where a moment on the mark is
 --            someone's too (m.guid: something they gave you) and joins
 --            their marks: kept in plate.where (its mark on the page) and
 --            plate.people, as a person's own moments are, so it joins
 --            their margin note (the moment's `person` says how: Core/
 --            JourneyRecap.lua's RegisterMoment) and their note's leader
---            may come to this mark.
+--            may come to this mark. Asked only of the moments kept
+--            (`keep`).
 --   chosen, choose   optional: plate[chosen] = choose(marks, plate), the
 --            plate's one card of the kind, chosen as soon as its marks are
 --            down (plate[chosen]). A card chosen
@@ -422,7 +430,14 @@ Plate.MARKS, Plate.MARK_ORDER, Plate.ROAD_DEATHS = MARKS, MARK_ORDER, ROAD_DEATH
 --   draw     function(plate, c): `c`, one a drawing:
 --              crosses   the death crosses drawn (plate.crosses): { x, y
 --                        (on the card), segs (the stops or the road it
---                        marks), count (the deaths it counts) }
+--                        marks), count (the deaths it counts), elsewhere
+--                        (true where another plate of the page writes the
+--                        note of every death it marks: one card a page,
+--                        DrawMoments' `elsewhere`) }. A cross that is
+--                        `elsewhere` keeps its shape and its tooltip here;
+--                        a pass must not choose a card from it (nor from
+--                        what it put on it: cross.deaths). The kept marks
+--                        (RegisterMark's `keep`) are filtered already.
 --              mapID, entry, now, opts   as plate:Draw has them
 --              At(x, y)      a map point (0..1) on the card, nil off the
 --                            window
@@ -1960,10 +1975,53 @@ local function New(parent, slot)
     -- notes' leaders.
     local PEOPLE = { session = true, fight = true, note = true, first = true, dot = true, seen = true }
 
-    local function DrawMoments(sheet, moments, mapID, At, pools, entry, now, fights)
+    -- One card a page (3 Dec 2026, the user: "keep the mark, but limit to
+    -- one card"; in the client, two plates of Alterac Mountains whose windows
+    -- overlapped each wrote the killer's card for the one death). `elsewhere`
+    -- (plate:Draw's opts.elsewhere, the page's: UI/Journey/Caption.lua's
+    -- DrawPlates) is the moments, by their key (Recap.Key: Recap.Moments
+    -- makes new tables each time it is asked, so a table is no name), whose
+    -- margin note another plate of the page writes. Such a moment keeps its
+    -- mark here, its place among the marks and its words under the mouse, as
+    -- it is on this plate's map too; it is only left out of what the margin
+    -- is chosen from: plate.people, a registered kind's kept marks
+    -- (RegisterMark's `keep`) and so its `choose`, and a death cross of
+    -- nothing but such deaths says so (cross.elsewhere, RegisterPass).
+    -- `plate.marked` is then every moment marked here, by its key, for the
+    -- page to give a moment no plate holds to the first plate showing it.
+    -- Nil (a page of one plate, the full zone page, a person's plate):
+    -- nothing is left out and nothing is keyed.
+    local function DrawMoments(sheet, moments, mapID, At, pools, entry, now, fights, elsewhere)
         local counts = plate.counts
         local where, people = {}, {}
         plate.where, plate.people = where, people
+        local marked = elsewhere and {} or nil
+        plate.marked = marked
+        local keys = {}
+        local function Key(m)
+            local key = keys[m]
+            if not key then
+                key = ns.JourneyRecap.Key(m)
+                keys[m] = key
+            end
+            return key
+        end
+        -- Whether `m`'s note is another plate's; and `m` marked here.
+        local function Elsewhere(m)
+            if not elsewhere then return false end
+            marked[Key(m)] = true
+            return elsewhere[Key(m)] == true
+        end
+        -- `list` less the moments whose note is another plate's: the list
+        -- itself where it loses none.
+        local function Own(list)
+            if not elsewhere then return list end
+            local own, all = {}, true
+            for _, m in ipairs(list) do
+                if Elsewhere(m) then all = false else own[#own + 1] = m end
+            end
+            return all and list or own
+        end
         local here = {}
         for _, m in ipairs(moments or {}) do
             if m.mapID == mapID and During(m.t, m.t, entry) then
@@ -2012,6 +2070,7 @@ local function New(parent, slot)
                 SHAPES.dungeon(markPool, markInnerPool, x, y)
                 hoverPool:Next(x, y, function() return Tip(Text.Dungeon(DoorAccount(segs), now)) end, nil, "door")
                     .moments = d.moments
+                Own(d.moments)
             end
 
             -- The levels reached in its time (the entry's own, and in a week
@@ -2128,10 +2187,12 @@ local function New(parent, slot)
                     end
                     return #tip > 0 and tip or nil
                 end, nil, "person").moments = list
+                -- (one whose note is another plate's keeps its mark here
+                -- and gets no note: `elsewhere`, above)
                 local px, py = OnPage(x, y)
                 for _, m in ipairs(c.list) do
                     where[m] = { px, py, x = x, y = y }
-                    people[#people + 1] = m
+                    if not Elsewhere(m) then people[#people + 1] = m end
                 end
             end
         end
@@ -2173,8 +2234,11 @@ local function New(parent, slot)
         -- One kind's marks, all of them, then its count, its kept marks
         -- and its card: in that order, so a kind's card is chosen before
         -- the next kind is drawn, as it always was.
+        -- Every mark is drawn and counted; kept for the margin (`keep`,
+        -- `choose`, `join`) only with the moments whose note is this
+        -- plate's (`elsewhere`, above), and not at all with none.
         local function DrawKind(spec)
-            local marks, hover = {}, spec.hover or MARK.hover
+            local marks, hover, drawn = {}, spec.hover or MARK.hover, 0
             if spec.keep then plate[spec.keep] = marks end
             for _, c in ipairs(Spots(spec.kind, spec.count and CAP[spec.count] or spec.cap or math.huge)) do
                 local x, y = Apart(c.x, c.y, Radius(spec.kind))
@@ -2188,9 +2252,15 @@ local function New(parent, slot)
                 local button = hoverPool:Next(x, y, words, hover, spec.kind)
                 button.spot, button.moments = { kind = spec.kind, list = c.list }, c.list
                 local px, py = OnPage(x, y)
-                marks[#marks + 1] = { x = x, y = y, list = c.list, at = { px, py }, arg = arg }
+                drawn = drawn + 1
+                local own = Own(c.list)
+                if own[1] then
+                    -- (its `arg` from its own moments, where some are left out)
+                    if own ~= c.list and spec.arg then arg = spec.arg(own) end
+                    marks[#marks + 1] = { x = x, y = y, list = own, at = { px, py }, arg = arg }
+                end
                 if spec.join then
-                    for _, m in ipairs(c.list) do
+                    for _, m in ipairs(own) do
                         if spec.join(m) then
                             where[m] = { px, py, x = x, y = y }
                             people[#people + 1] = m
@@ -2198,7 +2268,7 @@ local function New(parent, slot)
                     end
                 end
             end
-            if spec.count then counts[spec.count] = #marks end
+            if spec.count then counts[spec.count] = drawn end
             if spec.chosen and spec.choose then plate[spec.chosen] = spec.choose(marks, plate) end
         end
         -- A death on the road has no pool to sit beside: its cross, in its
@@ -2220,6 +2290,28 @@ local function New(parent, slot)
         end
         counts.dungeons, counts.pins, counts.pinsMoved = doors, pins, moved
         counts.meetings, counts.firsts, counts.marks = meetings, firsts, marks
+        -- The death crosses (`elsewhere`, above): one marking nothing but
+        -- deaths whose note is another plate's says so, for the passes not
+        -- to choose a card from it (RegisterPass's `crosses`). A death's
+        -- moment is its segment's (Recap.Moments), so a cross's are those of
+        -- the stops or the road it marks; a cross with none of them known
+        -- stays this plate's, as ever.
+        if elsewhere then
+            for _, cross in ipairs(crosses) do
+                local own, other = 0, 0
+                for _, m in ipairs(moments or {}) do
+                    local seg = m.kind == "death" and m.seg
+                    local on = false
+                    for _, s in ipairs(seg and cross.segs or {}) do
+                        on = on or s == seg or (s.kind == seg.kind and s.from == seg.from and s.mapID == seg.mapID)
+                    end
+                    if on then
+                        if Elsewhere(m) then other = other + 1 else own = own + 1 end
+                    end
+                end
+                cross.elsewhere = (own == 0 and other > 0) or nil
+            end
+        end
     end
 
     -- The passes after the marks (Plate.RegisterPass), in their order:
@@ -2246,7 +2338,9 @@ local function New(parent, slot)
     -- moments (Recap.Moments of the entry: its marks), cap (the plate's
     -- share of the caps, Plate.Share), fights (Journey.FightIndex, built
     -- once), witnesses (Journey.WitnessIndex, built once), box (the full
-    -- page's art box).
+    -- page's art box), elsewhere (the moments, by Recap.Key, whose margin
+    -- note another plate of the page writes: marked here, kept out of what
+    -- this plate's margin is chosen from; DrawMoments says how).
     function plate:Draw(sheet, entry, window, opts)
         opts = opts or {}
         local started = debugprofilestop and debugprofilestop()
@@ -2293,7 +2387,7 @@ local function New(parent, slot)
             end
         end
 
-        DrawMoments(sheet, opts.moments, mapID, At, pools, entry, now, fights)
+        DrawMoments(sheet, opts.moments, mapID, At, pools, entry, now, fights, opts.elsewhere)
         Passes(mapID, At, entry, now, opts)
         self.counts.labels = 0
 

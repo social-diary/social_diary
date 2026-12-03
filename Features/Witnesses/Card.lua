@@ -552,7 +552,9 @@ WitnessCard.WITNESS, WitnessCard.FORMS, WitnessCard.BLOOD = WITNESS, FORMS, BLOO
 -- Who acted before who watched, then the longer watcher, then the latest.
 -- `crosses` as Deaths' pass left them (cross.deaths), `marks`
 -- plate.closeMarks, `index` Journey.WitnessIndex's, `onPage(x, y)` a card
--- spot to the page.
+-- spot to the page. A cross whose deaths' note is another plate's
+-- (cross.elsewhere, RegisterPass's `crosses`: one card a page) gives no
+-- witness here; the close calls' marks are kept without such already.
 --
 -- { kind ("helped" | "watched": the row kind's `witness`), type (the
 -- row's: "tried_to_help", "saved_you", "watched_death"), guid, row, t,
@@ -589,7 +591,7 @@ function WitnessCard.Choose(crosses, marks, index, onPage)
         for key, value in pairs(extra) do best[key] = value end
     end
     for _, cross in ipairs(crosses or {}) do
-        for _, d in ipairs(cross.deaths or {}) do
+        for _, d in ipairs(not cross.elsewhere and cross.deaths or {}) do
             local px, py = onPage(cross.x, cross.y)
             Consider(Witnesses.At(index, d.t, DEATH_WITNESS), { death = d, mark = { px, py } })
         end

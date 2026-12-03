@@ -112,7 +112,19 @@ end
 --            goes (for a row of notes under the plate), and its own fields
 --            (it.killer, it.hunt, ...: the tests read them). `kind` and
 --            `rank` (its place in the order) are set here.
---   pool     the page's key for its pool of notes (page.killerPool, ...);
+--            One card a page (3 Dec 2026, the user: "keep the mark, but
+--            limit to one card"): a moment two plates of a page both show
+--            is marked on both and noted by one (UI/Journey/Caption.lua's
+--            Noted). The plate keeps the other's out of what a note is
+--            chosen from: plate.people (the people's strips), a mark's
+--            kept list (Plate.RegisterMark's `keep`, and its `choose`),
+--            and a death cross says `elsewhere` (Plate.RegisterPass). So
+--            make the items from those and from nothing else the plate
+--            drew, and `assume`, `say`, `counted` and `moments` from the
+--            items or what they were chosen from: then a plate that only
+--            shows a moment neither writes its note nor tells it in its
+--            words, nor counts it as left off.
+--   pool    the page's key for its pool of notes (page.killerPool, ...);
 --            kinds may share one (a killer's and a close call's card are
 --            one card, the killer card).
 --   new      function(parent) → a new note for the pool, the first time it

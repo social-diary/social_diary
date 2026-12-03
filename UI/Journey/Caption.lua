@@ -66,7 +66,8 @@ end
 
 -- One plate (ctx: the entry `e`, its plan `p`, the `plate`, its
 -- `heading` and `words`, the plate `before` it, when the road `began`,
--- the journey `j`) drawn in `slot`, with its caption and margin notes.
+-- the journey `j`, the moments noted `elsewhere`) drawn in `slot`, with its
+-- caption and margin notes.
 -- `over`: the caption over the plate and its notes in a row under it
 -- (TOP), which holds only while the caption is short: its heading on one
 -- line and its words on one at most, as first written and again once the
@@ -84,6 +85,9 @@ local function Plated(ctx, slot, over)
     local window = Plate.Window(p.mapID, p.cx, p.cy, aw, ah)
     plate:Draw(SheetOf(p.mapID), e, window, { moments = MomentsOf(e),
         cap = Plate.Share(slot), fights = page.fights, witnesses = page.witnesses, now = page.now,
+        -- (the moments another plate of the page writes the note of: one
+        -- card a page, DrawPlates' Elsewhere; nil on a page of one map)
+        elsewhere = ctx.elsewhere,
         -- (after a tick, the art printed wide enough for the picture to
         -- ease from the view before: UI/Journey/Glide.lua; else nil)
         under = YourDiary.Glide.Under(plate, p.mapID, window) })
@@ -233,6 +237,73 @@ local function Plated(ctx, slot, over)
     return true
 end
 
+-- One card a page (3 Dec 2026, the user: "keep the mark, but limit to one
+-- card"). Every plate is drawn from the whole entry's moments, so where two
+-- plates' windows meet (a stop the player kept, too far from the level's
+-- death to join its plate, opened a second plate of Alterac Mountains: in
+-- the client, both wrote "Targ killed you", each with a leader to its own
+-- copy of the cross) a moment is marked on both. It keeps both marks and
+-- their tooltips; its margin note is written once:
+--   - by the plate that holds it (it is one of that plan's own moments,
+--     Recap.Plates', and so what its caption tells), where one does and
+--     its window shows it in whichever slot it is drawn in (a plan is
+--     grouped to fit its window, so it does; the page of last resort,
+--     PlatesOf's, may hold less, and then it is no one's by right);
+--   - else by the first plate in page order that marks it (plate.marked:
+--     the loose moments that merely fall inside a window).
+-- Elsewhere(i) is what plate i is told to leave to another (plate:Draw's
+-- opts.elsewhere, by Recap.Key: Recap.Moments makes new tables each time,
+-- so a plan's moment and the drawn one are two tables); the plate keeps
+-- such a moment out of everything its margin is chosen from (UI/Journey/
+-- Plate.lua's DrawMoments), so no kind's note, no person's strip, no word
+-- of the caption (`assume`, `say`) and nothing left off for the ticklist
+-- (LeftOff) comes of it there. A sheet holds nothing here: it has no
+-- margin, and what it tells is noted by the maps as ever. Nil for a page
+-- with one map on it, which is drawn as it always was.
+local function Noted(plates, slots)
+    local maps = 0
+    for _, p in ipairs(plates) do
+        if not p.sheet then maps = maps + 1 end
+    end
+    if maps < 2 then return function() return nil end end
+    local Key = ns.JourneyRecap.Key
+    -- Which plate holds each moment (`held`), and each plan's own (`own`:
+    -- never another's, whatever shares its key).
+    local held, own = {}, {}
+    for i, p in ipairs(plates) do
+        own[i] = {}
+        if not p.sheet then
+            local windows = {}
+            for k, slot in ipairs(slots[i]) do
+                windows[k] = Plate.Window(p.mapID, p.cx, p.cy, ArtSize(slot))
+            end
+            for _, m in ipairs(p.moments or NONE) do
+                local key = Key(m)
+                own[i][key] = true
+                local shown = true
+                for _, w in ipairs(windows) do
+                    shown = shown and m.x >= w[1] and m.x <= w[3] and m.y >= w[2] and m.y <= w[4]
+                end
+                if shown and not held[key] then held[key] = i end
+            end
+        end
+    end
+    return function(i)
+        local elsewhere = {}
+        for key, k in pairs(held) do
+            if k ~= i and not own[i][key] then elsewhere[key] = true end
+        end
+        for k = 1, i - 1 do
+            if not plates[k].sheet then
+                for key in pairs(PlateAt(k).marked or NONE) do
+                    if not held[key] and not own[i][key] then elsewhere[key] = true end
+                end
+            end
+        end
+        return elsewhere
+    end
+end
+
 -- The open level's plates, laid out on the page their weights and count
 -- give (PlatesOf), each with its caption and margin notes.
 local function DrawPlates(e)
@@ -267,6 +338,16 @@ local function DrawPlates(e)
     for _, spec in ipairs(MARGIN_ORDER) do
         if tucked and spec.fits and not spec.fits(plates[2], tucked[2]) then tucked = nil end
     end
+    -- The slots each plate may be drawn in (its own, over its caption,
+    -- tucked), for who notes a moment two plates show (Noted).
+    local slots = {}
+    for i in ipairs(plates) do
+        local slot = layout[i]
+        slots[i] = { slot }
+        if slot.top then slots[i][#slots[i] + 1] = slot.top end
+        if tucked and tucked[i] then slots[i][#slots[i] + 1] = tucked[i] end
+    end
+    local Elsewhere = Noted(plates, slots)
     page.sheetAt = {}
     for i, p in ipairs(plates) do
         local slot = layout[i]
@@ -279,7 +360,7 @@ local function DrawPlates(e)
         else
             local heading, words = page.headingPool:Next(), page.captionPool:Next()
             local ctx = { e = e, p = p, plate = plate, heading = heading, words = words, before = plates[i - 1],
-                began = began, j = j }
+                began = began, j = j, elsewhere = Elsewhere(i) }
             if i == 1 and tucked then
                 if Plated(ctx, tucked[1], true) then
                     layout, page.pattern = tucked, "F+L"
