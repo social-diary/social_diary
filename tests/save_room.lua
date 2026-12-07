@@ -7,7 +7,9 @@
 --
 -- Written from the design. The frame's fields, as the UI engineer named
 -- them (UI/Settings/Room.lua): room.strip, room.label (the caption),
--- room.segments[part] (.x, .w, shown or not), room.legend[part],
+-- room.segments[part] (.x, .w, shown or not), room.legend[part] (a part's
+-- name in one row under the strip: .name, .x, .width, .full, .foot where
+-- its leader meets the strip, .leader { strokes, drawn }), room.namesTop,
 -- room.over (the overflow hatch), room.counting, room.pending,
 -- room.result, room.group; SettingsUI.SAVE_ROOM (overMax); page.room.
 -- Captions are checked through their L[] keys and the share's number, not
@@ -180,6 +182,133 @@ Eq(Names(Legend(room)), "people,road", "a fresh diary's legend")
 Check(room.label:GetText() ~= "", "a fresh diary has no caption")
 
 --------------------------------------------------------------------------
+Section("the names: one row under the strip, in the parts' order, apart, each led to its own part")
+
+-- What a laid-out row of names must hold: the names of the parts drawn,
+-- in their order, on one row at namesTop, inside the column, 8 px apart at
+-- least; each leader from its foot, inside its own segment, at the strip's
+-- foot, to its name's middle over the row; feet and name middles in the
+-- same order, so no two leaders cross. The caption ends the row when it
+-- fits (captionInRow), and then no name runs into it; else it has a row of
+-- its own below.
+local function Layout(what, bar)
+    local room = bar or room
+    local width = bar and bar.width or W
+    local drawn = Drawn(room)
+    Eq(Names(Legend(room)), Names(drawn), what .. ": the names shown are not the parts drawn")
+    local top = room.namesTop
+    Check(type(top) == "number", what .. ": no namesTop")
+    local labelW = room.label:GetStringWidth()
+    local prev
+    for _, seg in ipairs(drawn) do
+        local entry = room.legend[seg.part]
+        local part = what .. ": " .. seg.part
+        Check(type(entry.x) == "number" and type(entry.width) == "number", part .. " not laid out")
+        if type(entry.x) == "number" then
+            local middle = entry.x + entry.width / 2
+            Check(entry.x >= 0 and entry.x + entry.width <= width + 0.001,
+                ("%s's name outside the column (%.1f..%.1f)"):format(part, entry.x, entry.x + entry.width))
+            Check(entry.width <= entry.full + 0.001, part .. "'s name laid out wider than it is")
+            if room.captionInRow then
+                Check(entry.x + entry.width <= width - labelW - 16 + 0.5,
+                    ("%s's name runs into the caption (ends %.1f, caption from %.1f)")
+                        :format(part, entry.x + entry.width, width - labelW))
+            end
+            local _, _, _, _, ny = entry:GetPoint(1)
+            Eq(ny, -top, part .. "'s name not on the row at namesTop")
+            Check(type(entry.foot) == "number" and entry.foot >= seg.x and entry.foot <= seg.x + seg.w,
+                ("%s's leader meets the strip at %s, outside its part (%.1f..%.1f)")
+                    :format(part, tostring(entry.foot), seg.x, seg.x + seg.w))
+            local leader = entry.leader
+            Check(leader and leader.drawn > 0, part .. " has no leader drawn")
+            if leader and leader.from and leader.to then
+                Near(leader.from[1], entry.foot, 0.001, part .. "'s leader's start")
+                Near(leader.from[2], 13.5, 0.001, part .. "'s leader's start, down")
+                Near(leader.to[1], middle, 0.001, part .. "'s leader's end")
+                Near(leader.to[2], top - 1.5, 0.001, part .. "'s leader's end, down")
+            else
+                Check(false, part .. "'s leader has no from or to")
+            end
+            if prev then
+                Check(entry.x >= prev.x + prev.width + 8, part .. "'s name runs into the one before it")
+                Check(entry.foot > prev.foot, part .. "'s foot not after the one before it")
+                Check(middle > prev.x + prev.width / 2, part .. "'s name not after the one before it (leaders cross)")
+            end
+            prev = entry
+        end
+    end
+    -- The caption: at the row's right end, or a row of its own.
+    local point, _, _, lx, ly = room.label:GetPoint(1)
+    if room.captionInRow then
+        Eq(point, "BOTTOMRIGHT", what .. ": the caption in the row not anchored by its bottom right")
+        Near(lx, width, 0.001, what .. ": the caption in the row not at the right end")
+        Near(ly, -(top + 13), 0.001, what .. ": the caption in the row not on the names' line")
+        Eq(room.height, top + 14, what .. ": the bar's height with the caption in the row")
+    else
+        Eq(point, "TOPLEFT", what .. ": the caption's own row not anchored by its top left")
+        Near(ly, -(top + 18), 0.001, what .. ": the caption's own row")
+        Near(room.label:GetWidth(), width, 0.001, what .. ": the caption's own row not the column's width")
+        Eq(room.height, top + 14 + 19, what .. ": the bar's height with the caption on its own row")
+    end
+    -- A part at nothing: no name, no leader.
+    for _, g in ipairs(ORDER) do
+        local seg = room.segments[g]
+        if not (seg and seg:IsShown()) then
+            local entry = room.legend[g]
+            Check(not entry:IsShown(), what .. ": " .. g .. " (0) has a name")
+            Check(entry.x == nil and entry.foot == nil, what .. ": " .. g .. " (0) still laid out")
+            Eq(entry.leader.drawn, 0, what .. ": " .. g .. " (0) has a leader")
+        end
+    end
+end
+
+local height = room.height
+Check(type(height) == "number" and height > 0, "the bar's height")
+local CROWD = Result({ people = 300, road = 300, instances = 300, sessions = 300, imports = 300, strangers = 300 })
+local OVERFULL = Result({ people = 150000, road = 20000, instances = 10000, sessions = 5000, imports = 3000,
+    strangers = 52000 })
+for _, case in ipairs({ { TYPICAL, "a typical save" }, { TINY, "a fresh diary" }, { CROWD, "six slivers" },
+    { OVERFULL, "over budget" } }) do
+    room:SetCount(case[1])
+    Layout(case[2])
+    Eq(room.height, height, case[2] .. ": the bar's height moved")
+end
+Check(room.captionInRow, "English, with the mock's widths: the caption not in the names' row")
+Eq(room.namesTop, 32, "the names' row")
+Eq(room.height, 46, "the bar's height with the caption in the row")
+
+-- A caption too long for the row's end (a wordier translation): it gets a
+-- row of its own, built so from the start.
+do
+    local L = ns.L
+    local KEY = "%1$s full##save room"
+    local was = L[KEY]
+    rawset(L, KEY, "%1$s full, in words a translation might spend far more of than the row has room for")
+    local long = SettingsUI.Room(UIParent, W)
+    long:SetCount(TYPICAL)
+    Check(long.captionInRow == false, "a long caption still in the names' row")
+    Eq(long.height, 65, "the bar's height with the caption on its own row")
+    Layout("a long caption", long)
+    long:SetCount(TINY)
+    Layout("a long caption, a fresh diary", long)
+    rawset(L, KEY, was)
+    long:Hide()
+end
+
+-- Two parts a pixel each, side by side: two feet, not one.
+room:SetCount(TINY)
+Check(room.legend.people.foot ~= room.legend.road.foot, "two 1 px parts share a foot")
+room:Counting()
+Eq(room.height, height, "counting: the bar's height moved")
+for _, g in ipairs(ORDER) do
+    local entry = room.legend[g]
+    Check(not entry:IsShown(), "counting: " .. g .. "'s name shown")
+    for _, stroke in ipairs(entry.leader.strokes or {}) do
+        Check(not stroke:IsShown(), "counting: " .. g .. "'s leader shown")
+    end
+end
+
+--------------------------------------------------------------------------
 Section("the caption: how full, as a share; under 1%, hardly begun")
 
 -- The caption's red is an inline colour code, the over line's alone (the
@@ -266,6 +395,23 @@ Check(enter ~= nil, "a segment has no tooltip of its own")
 if enter then
     enter(seg)
     Check(GameTooltip.shown and #Tip() < whole, "one segment's tooltip is the whole breakdown")
+end
+-- Hovering a name: that part alone.
+for _, g in ipairs({ "people", "road", "strangers" }) do
+    local entry = room.legend[g]
+    local fn = entry:GetScript("OnEnter")
+    Check(fn ~= nil, g .. "'s name has no tooltip")
+    if fn then
+        GameTooltip.text, GameTooltip.lines = nil, nil
+        fn(entry)
+        local part = Tip()
+        Check(GameTooltip.shown and #part < whole and #part <= 2, g .. "'s name shows more than its part: " .. #part)
+        local named = false
+        for _, line in ipairs(part) do
+            named = named or tostring(line):find(entry.name:GetText(), 1, true) ~= nil
+        end
+        Check(named, g .. "'s name's tooltip is not about " .. g)
+    end
 end
 
 --------------------------------------------------------------------------

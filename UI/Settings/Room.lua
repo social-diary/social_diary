@@ -35,7 +35,15 @@
 --   room:Refresh()     the page's call: a count started where one is due (`.pending` while it
 --                      runs; the count's callback draws it)
 --   room.segments[part] the parts' frames (`.value`, `.x`, `.w`), room.over
---                      the overflow hatch, room.legend[part]
+--                      the overflow hatch, room.legend[part] a part's name
+--                      under the strip: `.name` (FontString), `.full` (its
+--                      whole width), `.width` and `.x` (as laid, from the
+--                      room's left), `.foot` (where its leader meets the
+--                      strip), `.leader` { strokes, drawn, from = {x, y},
+--                      to = {x, y} } (y down from the room's top);
+--                      room.namesTop the names' row;
+--                      room.captionInRow whether the caption ends the
+--                      names' row (else it is a row under them)
 
 local addonName, ns = ...
 
@@ -51,21 +59,38 @@ local SettingsUI = ns.UI.Settings
 -- hue), rubric for dungeons as a manuscript rubricates a run, faded ink
 -- for sessions, ochre for imports, and graphite hatched for strangers, who
 -- are pencilled in. Never lapis: blue on the page reads Alliance. Every
--- colour has its name in the legend, and strangers their texture.
+-- part has its name under the strip, a pencil leader from the name up to
+-- its own segment (the user, 7 Dec 2026: no swatches), so the colour is
+-- never the only signal; strangers have their texture too.
 local SAVE_ROOM = {
     top = 2,           -- above the strip (the pen's box needs a little)
     height = 10,       -- the strip
     gap = 1,           -- paper between two parts (on parts wider than 3 px)
     frame = 0.65,      -- the strip's ink frame, as the heat sheet's FRAME
     overMax = 24,      -- the overflow hatch past the edge, at most (the margin is 26)
-    captionGap = 6,    -- strip to caption
-    captionLines = 1,  -- reserved
-    captionLine = 15,
-    legendGap = 4,     -- caption to legend
-    legendRow = 14,
-    swatch = 7,        -- a legend's lozenge
-    swatchGap = 5,     -- lozenge to its name
-    entryGap = 14,     -- between two legend entries
+    -- The names in one row under the strip, each led to its segment, and
+    -- the caption at the row's end (its own row under it only where the
+    -- names and the widest caption cannot share one, decided at build).
+    --   drop      strip's foot to the names' top: the leaders' room
+    --   row       the names' row
+    --   gap       between two names, at most (spread as their segments are)
+    --   least     between two names, at least, where the row is crowded
+    --   inset     a leader's foot kept this far inside its segment's ends
+    --   lift      a leader stops this short of its name, and starts this
+    --             far under the strip's frame
+    --   captionGap  names to the caption on their row, at least; `dip` the
+    --             caption's foot under the names' top by the row, so the
+    --             larger hand sits on the names' line
+    --   pen       the plates' pencil leaders' pen (UI/Journey/Look.lua's
+    --             LEADER), finer for the short run here; `strokes` pieces
+    --             at most per leader
+    names = { drop = 20, row = 14, gap = 14, least = 8, inset = 1, lift = 1.5,
+        captionGap = 16, dip = 1,
+        colour = { 0.27, 0.26, 0.24 }, alpha = 0.85,
+        pen = { width = 1.2, nib = { angle = 40, thin = 0.85, thick = 1.1 }, taper = { from = 0.6, over = 6 },
+            step = 3, curve = 16, strokes = 14 } },
+    captionGap = 4,    -- names to caption
+    captionLine = 15,  -- the caption: one line, kept
     hatch = { spacing = 3, alpha = 0.85, thickness = 1.2 },
     parts = {
         { key = "people",    colour = Style.INK,             alpha = 0.80 },
@@ -77,13 +102,14 @@ local SAVE_ROOM = {
     },
 }
 
--- The parts' names, as the legend and tooltip write them. Short: six of
--- them share one or two rows of the legend. "Imported" is what other
+-- The parts' names, under the strip and in the tooltip. Short: all six
+-- share one row of 466 px. "Imported" is what other
 -- addons' saves brought in (the Import section's heading).
 local NAMES = {
     people = L["People"],
     road = L["Your road"],
-    instances = L["Dungeons and battlegrounds"],
+    -- (dungeon runs, raids and battleground matches, in one short word)
+    instances = L["Dungeons##save room"],
     sessions = L["Sessions"],
     imports = L["Imported"],
     strangers = L["Strangers"],
@@ -142,36 +168,156 @@ end
 -- Building
 --------------------------------------------------------------------------
 
--- A legend entry: the part's lozenge and its name.
-local function LegendEntry(parent, spec)
-    local entry = CreateFrame("Frame", nil, parent)
-    local c = spec.colour
-    entry.swatch = Style.Lozenge(entry, "ARTWORK", SAVE_ROOM.swatch, c)
-    entry.swatch:SetPoint("LEFT", entry, "LEFT", 1, 0)
+-- A part's name under the strip: its words, a frame for its tooltip,
+-- and its leader's pieces (textures on the room, drawn by Lead).
+local function NameEntry(room, spec)
+    local entry = CreateFrame("Frame", nil, room)
+    entry.key = spec.key
     entry.name = Style.Text(entry, FONT.small)
     entry.name:SetText(NAMES[spec.key])
-    entry.name:SetPoint("LEFT", entry, "LEFT", SAVE_ROOM.swatch + SAVE_ROOM.swatchGap, 0)
-    entry.width = SAVE_ROOM.swatch + SAVE_ROOM.swatchGap + math.ceil(entry.name:GetStringWidth())
-    entry:SetSize(entry.width, SAVE_ROOM.legendRow)
+    entry.name:SetPoint("TOPLEFT")
+    entry.name:SetWordWrap(false)
+    entry.full = math.ceil(entry.name:GetStringWidth())
+    entry.width = entry.full
+    entry:SetSize(entry.width, SAVE_ROOM.names.row)
+    entry:EnableMouse(true)
+    Style.Tooltip(entry, function() return Tip(room, spec.key) end)
+    entry.leader = { strokes = {}, drawn = 0 }
+    for i = 1, SAVE_ROOM.names.pen.strokes do
+        entry.leader.strokes[i] = room:CreateTexture(nil, "ARTWORK")
+        entry.leader.strokes[i]:Hide()
+    end
+    entry:Hide()
     return entry
 end
 
--- Lays the entries for `keys` out in rows across `width`, from y down.
--- Returns how many rows it took.
-local function FlowLegend(room, keys, y)
-    local x, rows = 0, (#keys > 0) and 1 or 0
-    for _, entry in pairs(room.legend) do entry:Hide() end
-    for _, key in ipairs(keys) do
-        local entry = room.legend[key]
-        if x > 0 and x + entry.width > room.width then
-            x, rows = 0, rows + 1
-        end
-        entry:ClearAllPoints()
-        entry:SetPoint("TOPLEFT", room, "TOPLEFT", x, -(y + (rows - 1) * SAVE_ROOM.legendRow))
-        entry:Show()
-        x = x + entry.width + SAVE_ROOM.entryGap
+-- One straight piece from x1, y1 to x2, y2 on `parent` (y down), turned:
+-- a leader's piece where a texture's corners cannot move (Leaders.lua's).
+local function Turned(stroke, parent, x1, y1, x2, y2, w)
+    if not stroke.SetRotation then
+        stroke:Hide()
+        return
     end
-    return rows
+    local dx, dy = x2 - x1, y2 - y1
+    stroke:ClearAllPoints()
+    stroke:SetSize(math.sqrt(dx * dx + dy * dy) + 0.5, w)
+    stroke:SetPoint("CENTER", parent, "TOPLEFT", (x1 + x2) / 2, -(y1 + y2) / 2)
+    stroke:SetRotation(math.atan2(-dy, dx))
+    stroke:Show()
+end
+
+-- A pencil leader from (sx, sy) at the strip's foot down to (nx, ny) over
+-- its name, with the house pen as the plates' leaders are
+-- (UI/Journey/Leaders.lua's Pencil): resampled, mitred, the nib's share of
+-- the width, tapered off the strip, stroked into quads. Its curve leaves
+-- the strip straight down and comes to the name straight down, an S
+-- between: two leaders whose feet and names are in the same order never
+-- cross, at any height (both run the same t at the same y).
+local function Lead(room, leader, sx, sy, nx, ny)
+    local Pen, look = ns.UI.Pen, SAVE_ROOM.names.pen
+    local N = SAVE_ROOM.names
+    leader.from, leader.to = { sx, sy }, { nx, ny }
+    local points, steps = {}, look.curve
+    local my = (sy + ny) / 2
+    for i = 0, steps do
+        local t = i / steps
+        local u = 1 - t
+        -- (a cubic from the foot, through (sx, my) and (nx, my), to the name)
+        local x = u * u * u * sx + 3 * u * u * t * sx + 3 * u * t * t * nx + t * t * t * nx
+        local y = u * u * u * sy + 3 * u * u * t * my + 3 * u * t * t * my + t * t * t * ny
+        points[#points + 1], points[#points + 2] = x, y
+    end
+    local prims = {}
+    if Pen then
+        local length = 0
+        for k = 1, #points - 3, 2 do
+            length = length + math.sqrt((points[k + 2] - points[k]) ^ 2 + (points[k + 3] - points[k + 1]) ^ 2)
+        end
+        local P = Pen.Resample(points, math.max(look.step, length / (#leader.strokes - 1)))
+        if #P >= 2 then
+            local M = Pen.Mitres(P)
+            local n, T = #P, look.taper
+            local function Half(i)
+                local a, b = P[math.max(i - 1, 1)], P[math.min(i + 1, n)]
+                local taper = T.from + (1 - T.from) * math.min(1, P[i].s / T.over)
+                return look.width / 2 * Pen.Nib(b.x - a.x, b.y - a.y, look.nib) * taper
+            end
+            Pen.Stroke(prims, 0, P, M, Half, function() return 0 end, function() return N.alpha end,
+                N.colour, nil, #leader.strokes)
+        end
+    end
+    for k, stroke in ipairs(leader.strokes) do
+        local q = prims[k]
+        if q then
+            stroke:SetColorTexture(q.r, q.g, q.b, q.a)
+            if Style.Quad(stroke, room, q.x1, q.y1, q.x2, q.y2, q.x3, q.y3, q.x4, q.y4) then
+                stroke:Show()
+            else
+                local w = (math.sqrt((q.x1 - q.x4) ^ 2 + (q.y1 - q.y4) ^ 2)
+                    + math.sqrt((q.x2 - q.x3) ^ 2 + (q.y2 - q.y3) ^ 2)) / 2
+                Turned(stroke, room, (q.x1 + q.x4) / 2, (q.y1 + q.y4) / 2, (q.x2 + q.x3) / 2, (q.y2 + q.y3) / 2, w)
+            end
+        else
+            stroke:Hide()
+        end
+    end
+    leader.drawn = math.min(#prims, #leader.strokes)
+end
+
+local function HideEntry(entry)
+    entry:Hide()
+    for _, stroke in ipairs(entry.leader.strokes) do stroke:Hide() end
+    entry.leader.drawn, entry.x, entry.foot = 0, nil, nil
+end
+
+-- Where the names stand in their row of `width`: each as near under its
+-- segment's middle as it can be, in the segments' order, at least `least`
+-- apart and inside the row; spread no wider than `gap` where there is the
+-- room. A pass right pushes each past the one before; a pass left pulls
+-- them back inside the row's end; a last pass right keeps the first
+-- inside its start. Where even `least` apart they are wider than the row,
+-- each gets its share and is cut short (the tooltip has the whole name).
+-- `entries` in order, each with `.full` and `.want` (the middle wanted);
+-- sets `.x` and `.width`.
+local function Spread(entries, width)
+    local N = SAVE_ROOM.names
+    local n = #entries
+    if n == 0 then return end
+    local sum = 0
+    for _, e in ipairs(entries) do sum = sum + e.full end
+    local gap = N.gap
+    if sum + gap * (n - 1) > width then
+        gap = math.max(N.least, (width - sum) / math.max(1, n - 1))
+    end
+    if sum + gap * (n - 1) > width then
+        local share = (width - gap * (n - 1)) / n
+        local x = 0
+        for _, e in ipairs(entries) do
+            e.width = math.floor(math.min(e.full, share))
+            e.x = x
+            x = x + e.width + gap
+        end
+        return
+    end
+    for _, e in ipairs(entries) do e.width = e.full end
+    local prev
+    for _, e in ipairs(entries) do
+        e.x = math.max(0, e.want - e.width / 2)
+        if prev then e.x = math.max(e.x, prev.x + prev.width + gap) end
+        prev = e
+    end
+    local limit = width
+    for i = n, 1, -1 do
+        local e = entries[i]
+        e.x = math.min(e.x, limit - e.width)
+        limit = e.x - gap
+    end
+    prev = nil
+    for _, e in ipairs(entries) do
+        e.x = math.max(e.x, 0)
+        if prev then e.x = math.max(e.x, prev.x + prev.width + gap) end
+        prev = e
+    end
 end
 
 function SettingsUI.Room(parent, width)
@@ -221,26 +367,74 @@ function SettingsUI.Room(parent, width)
     room.over:Hide()
     room.overEnd:Hide()
 
-    -- The caption under the free room, right-aligned.
-    room.label = Style.Text(room, FONT.pencilHandSmall)
-    room.label:SetWidth(width)
-    room.label:SetJustifyH("RIGHT")
-    room.label:SetPoint("TOPLEFT", room, "TOPLEFT", 0, -(top + H + SAVE_ROOM.captionGap))
-
-    -- The legend, made for every part; shown for those the diary has.
-    local all = {}
-    for _, spec in ipairs(SAVE_ROOM.parts) do
-        room.legend[spec.key] = LegendEntry(room, spec)
-        all[#all + 1] = spec.key
+    -- The names, made for every part; shown for those the diary has.
+    local N = SAVE_ROOM.names
+    local namesTop = top + H + N.drop
+    room.namesTop = namesTop
+    local least = 0
+    for i, spec in ipairs(SAVE_ROOM.parts) do
+        room.legend[spec.key] = NameEntry(room, spec)
+        least = least + room.legend[spec.key].full + (i > 1 and N.least or 0)
     end
-    -- Room kept for the most it can take (a caption line, every part in
-    -- the legend), so nothing below moves as the count comes in.
-    local legendTop = top + H + SAVE_ROOM.captionGap + SAVE_ROOM.captionLines * SAVE_ROOM.captionLine
-        + SAVE_ROOM.legendGap
-    local rows = FlowLegend(room, all, legendTop)
-    for _, entry in pairs(room.legend) do entry:Hide() end
-    room.height = legendTop + rows * SAVE_ROOM.legendRow
+
+    -- The caption, right-aligned: at the names' row's end where all six
+    -- names, packed, and the widest caption it can say fit there together;
+    -- else on a row of its own under them (a long locale). Decided here,
+    -- once, from measured widths, so the room's height never changes as
+    -- the count comes in and nothing below moves.
+    room.label = Style.Text(room, FONT.pencilHandSmall)
+    room.label:SetJustifyH("RIGHT")
+    local widest = 0
+    for _, text in ipairs({ Fmt(L["%1$s full##save room"], Share(Budget())), L["Hardly begun##save room"],
+        Fmt(L["%1$s past full##save room"], Share(Budget())) }) do
+        room.label:SetText(text)
+        widest = math.max(widest, math.ceil(room.label:GetStringWidth()))
+    end
+    room.label:SetText("")
+    room.captionInRow = least + N.captionGap + widest <= width
+    if room.captionInRow then
+        -- (its foot on the names' line: the larger hand sits where they do)
+        room.label:SetPoint("BOTTOMRIGHT", room, "TOPLEFT", width, -(namesTop + N.row - N.dip))
+        room.height = namesTop + N.row
+    else
+        room.label:SetWidth(width)
+        room.label:SetPoint("TOPLEFT", room, "TOPLEFT", 0, -(namesTop + N.row + SAVE_ROOM.captionGap))
+        room.height = namesTop + N.row + SAVE_ROOM.captionGap + SAVE_ROOM.captionLine
+    end
     room:SetSize(width, room.height)
+
+    -- The names under their segments, and their leaders: the parts the
+    -- count has, in its order.
+    local function Names()
+        local shown = {}
+        for _, spec in ipairs(SAVE_ROOM.parts) do
+            local entry, seg = room.legend[spec.key], room.segments[spec.key]
+            if room.result and seg:IsShown() and (seg.value or 0) > 0 then
+                -- (its foot: the segment's middle, kept inside its ends)
+                local lo, hi = seg.x + N.inset, seg.x + math.max(seg.w - SAVE_ROOM.gap, 1) - N.inset
+                entry.foot = hi > lo and (lo + hi) / 2 or seg.x + seg.w / 2
+                entry.want = entry.foot
+                shown[#shown + 1] = entry
+            else
+                HideEntry(entry)
+            end
+        end
+        -- (on the caption's row, the names keep clear of it)
+        local row = width
+        if room.captionInRow then
+            row = width - math.ceil(room.label:GetStringWidth()) - N.captionGap
+        end
+        Spread(shown, row)
+
+        for _, entry in ipairs(shown) do
+            entry:ClearAllPoints()
+            entry:SetPoint("TOPLEFT", room, "TOPLEFT", entry.x, -namesTop)
+            entry:SetSize(entry.width, N.row)
+            entry.name:SetWidth(entry.width)
+            entry:Show()
+            Lead(room, entry.leader, entry.foot, top + H + N.lift, entry.x + entry.width / 2, namesTop - N.lift)
+        end
+    end
 
     -- The pad's landing shows the free room's tooltip: every share.
     Style.Tooltip(room, function() return Tip(room) end)
@@ -273,13 +467,7 @@ function SettingsUI.Room(parent, width)
             text = Fmt(L["%1$s full##save room"], Share(total))
         end
         room.label:SetText(text)
-        -- (the legend under the caption as it came out)
-        local keys = {}
-        for _, spec in ipairs(SAVE_ROOM.parts) do
-            if (result.parts[spec.key] or 0) > 0 then keys[#keys + 1] = spec.key end
-        end
-        FlowLegend(room, keys, top + H + SAVE_ROOM.captionGap + math.ceil(room.label:GetStringHeight())
-            + SAVE_ROOM.legendGap)
+        Names()
     end
 
     function room:SetCount(result)
@@ -339,7 +527,7 @@ function SettingsUI.Room(parent, width)
         self.result = nil
         self:Show()
         for _, seg in pairs(self.segments) do seg:Hide() end
-        for _, entry in pairs(self.legend) do entry:Hide() end
+        for _, entry in pairs(self.legend) do HideEntry(entry) end
         self.free:Hide()
         self.over:Hide()
         self.overEnd:Hide()

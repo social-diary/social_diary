@@ -1906,7 +1906,7 @@ ns.Locale.Add("enUS", {
     ["Search your diary"] = "Search your diary",
     -- UI/Settings/Room.lua
     ["Your road"] = "Your road",
-    ["Dungeons and battlegrounds"] = "Dungeons and battlegrounds",
+    ["Dungeons##save room"] = "Dungeons",
     ["Sessions"] = "Sessions",
     ["Imported"] = "Imported",
     ["Strangers"] = "Strangers",
