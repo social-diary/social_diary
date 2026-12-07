@@ -19,6 +19,8 @@ local FILES = {
     "identity",
     "save_guard",
     "save_budget",
+    "save_parts",
+    "save_room",
     "run_split",
     "changelog",
     "interactions",

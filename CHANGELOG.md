@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Shiny new Things
+
+- _Settings > Memory_ now shows how full your save file is, part by part, and where your "Keep at most" number of strangers would land
+
 ## [5.1.3]
 
 This small update brings Korean language support as well as a more clear interface for player heatmaps, as well as minor fixes.

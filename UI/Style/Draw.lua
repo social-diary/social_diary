@@ -1,6 +1,6 @@
 -- Drawing on the page (Style, from UI/Style/Tokens.lua): a round spot,
 -- gradients and soft shades, ink hairlines, the book's noise, and the
--- strokes, curves, arrows, lozenges, hand-drawn rings, four-point quads and
+-- strokes, curves, arrows, lozenges, hand-drawn rings, hatching, four-point quads and
 -- torn edges the pages and cards are drawn with. Loaded before
 -- UI/Style/Book.lua, which takes Style.Noise as it loads. The art these
 -- draw with is UI/Style/Art.lua's; the widgets built from them are in
@@ -136,6 +136,36 @@ function Style.HandRing(parent, layer, x, y, R)
         if px then Style.Stroke(parent, layer, px, py, qx, qy, R.colour or Style.RUBRIC, R.alpha, 1.3) end
         px, py = qx, qy
     end
+end
+
+-- Hatching, as a pencil shades an area or a pen strikes through one:
+-- parallel strokes `spacing` px apart across a `width` x `height` area,
+-- leaning right (`lean` 1) or left (-1). Returns a frame on `parent`, sized
+-- to the area, that clips the strokes to itself: narrow it (SetWidth) and
+-- the hatching is cut, not redrawn, so one hatch serves a segment whose
+-- width changes. Strokes are ornament (Style.Stroke): where textures cannot
+-- turn there are none, and what the hatching lies on must read without it.
+function Style.Hatch(parent, width, height, colour, alpha, spacing, lean, thickness)
+    local clip = CreateFrame("Frame", nil, parent)
+    clip:SetSize(width, height)
+    clip:SetClipsChildren(true)
+    -- (the strokes on a canvas of their own inside: what clips is the
+    -- frame's children, and a turned stroke reaches past its own box)
+    local canvas = CreateFrame("Frame", nil, clip)
+    canvas:SetPoint("TOPLEFT")
+    canvas:SetSize(width, height)
+    clip.canvas = canvas
+    spacing, lean = spacing or 4, lean or 1
+    local x = -height
+    while x < width + height do
+        if lean >= 0 then
+            Style.Stroke(canvas, "ARTWORK", x, height, x + height, 0, colour, alpha, thickness or 1)
+        else
+            Style.Stroke(canvas, "ARTWORK", x, 0, x + height, height, colour, alpha, thickness or 1)
+        end
+        x = x + spacing
+    end
+    return clip
 end
 
 -- A texture on `parent` over any four points (x right, y down from its top

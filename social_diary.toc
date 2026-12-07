@@ -205,6 +205,8 @@ Core/Chosen.lua
 Core/PersonPlate.lua
 Core/Glimpse.lua
 Core/Events.lua
+# After Events.lua (ns.On, ns.After): how full the save file is, by part.
+Core/SaveParts.lua
 # After Events.lua: its PLAYER_LOGIN handler runs after the one that
 # loads the saved data.
 Core/Hints.lua
@@ -379,6 +381,7 @@ UI/Settings/Kit.lua
 UI/Settings/Quiet.lua
 UI/Settings/Rules.lua
 UI/Settings/Macro.lua
+UI/Settings/Room.lua
 UI/Settings/Sections/Recording.lua
 UI/Settings/Sections/Interface.lua
 UI/Settings/Sections/Toasts.lua

@@ -1,6 +1,7 @@
 -- Settings: Memory (UI/Settings/Page.lua lists the sections; the controls
 -- are UI/Settings/Kit.lua's): how long it keeps people, your data and where
--- it is, and deleting. Its size and data lines are read again with the page.
+-- it is, how full the save file is (UI/Settings/Room.lua), and deleting.
+-- Its room, size and data lines are read again with the page.
 
 local addonName, ns = ...
 
@@ -83,24 +84,42 @@ local function AfterDelete()
     ns.UI.Entry.Close()
 end
 
+-- A prune just ran from this page: what it forgot leaves the file now,
+-- without SD_DIARY_CHANGED, so the save room is told (ns.SaveParts.Changed:
+-- its count goes stale, and one under way starts over) and counts again.
+local function Pruned(page)
+    if ns.SaveParts and ns.SaveParts.Changed then ns.SaveParts.Changed() end
+    if page.room then page.room:Refresh() end
+end
+
 local function BuildMemory(pane, c)
     local page = SettingsUI.page
 
     c:Heading(L["Forgetting"])
     page.bufferDays = Number(c, L["Forget people outside the diary after"], L["days"], "bufferDays", 1, 365,
         function()
-            -- A shorter window applies now, to both.
+            -- A shorter window applies now, to both. (Only the characters'
+            -- prune says how many went; the buffer and the sightings' rollup
+            -- may have changed the file all the same, so the room recounts.)
             ns.Interactions.Prune()
             ns.Sightings.Rollup()
             ns.Characters.Prune()
+            Pruned(page)
         end)
     -- The other bound (ns.Strangers.Limit, run by the prune): a lower number
     -- applies now. No unit: "strangers" overflows its 34 px, as "matches"
     -- does (Sections/Battlegrounds.lua), and the room goes to the line, which
     -- holds six figures here and keeps its right edge in the column.
     local WIDER = 16
+    -- (the room's pencil tick follows it at once, a step at a time with the
+    -- pad: UI/Settings/Room.lua)
     page.strangerLimit = Number(c, L["Keep at most this many strangers"], "", "strangerLimit", 100, 100000,
-        function() ns.Characters.Prune() end)
+        function(v)
+            local dropped = ns.Characters.Prune()
+            if page.room then page.room:SetLimit(v) end
+            -- (a higher limit forgets nobody: the count kept stands)
+            if type(dropped) ~= "number" or dropped > 0 then Pruned(page) end
+        end)
     page.strangerLimit.box:SetMaxLetters(6)
     page.strangerLimit.box:SetWidth(page.strangerLimit.box:GetWidth() + WIDER)
     page.strangerLimit.label:SetWidth(page.strangerLimit.label:GetWidth() - WIDER)
@@ -124,6 +143,13 @@ local function BuildMemory(pane, c)
 
     -- Its text is the mode's; the mode stays until the next load.
     page.dataHint = c:Hint(DataText())
+
+    -- How full the save file is (UI/Settings/Room.lua), its room kept
+    -- whole so nothing below moves as the count comes in; the counts and
+    -- the size on disk under it, as its foot.
+    page.room = SettingsUI.Room(pane, BOOK.RIGHT_W)
+    page.room.group = c.group  -- (the pad reddens "Your data" with it)
+    c:Place(page.room, page.room.height, 0, 6)
 
     page.size = Style.Text(pane, FONT.small)
     page.size:SetWidth(BOOK.RIGHT_W)

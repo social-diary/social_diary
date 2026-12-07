@@ -28,6 +28,9 @@
 --                              are not shown with the pad in hand: a pad
 --                              button is never bound, it would not fire
 --                              under the Gamepad UI)
+--   a reading (`.meter`: Memory's save room, UI/Settings/Room.lua)
+--                              one stop: its caption and strip boxed, its
+--                              tooltip shown; A does nothing, none offered
 --   a book (UI/Settings/Macro.lua, `.diaryMacro`)  A picks it up, as a
 --                              click does, for a slot on the controller's
 --                              action bar; a book faded in a fight is
@@ -74,6 +77,7 @@ local function Journal() return Pad.Scope("journal") end
 -- What a widget on a pane is, by what it is made of (lowercase fields:
 -- the widgets' own, and safe to read on any frame).
 local function Kind(w)
+    if w.meter then return "meter" end
     if w.diaryMacro then return "book" end
     if w.keycap and w.bind and rawget(w, "Listen") then return "setter" end
     if w.slider then return "slider" end
@@ -161,6 +165,12 @@ local function Item(pane, sectionKey, i, found)
         -- (its name beside it boxed, its tooltip shown; A picks it up)
         item.words, item.subhead = w.label, w.group
         item.press = function() w:Click("LeftButton") end
+    elseif kind == "meter" then
+        -- (a reading, not a control: Memory's save room, UI/Settings/Room.lua.
+        -- The pen boxes its caption with the strip; landing shows its
+        -- tooltip, every part's share; A does nothing, and no A is offered)
+        item.words, item.encloses, item.subhead = w.label, { w.strip }, w.group
+        item.press = function() end
     elseif kind == "setter" then
         -- (its link boxed; A listens for a keyboard key)
         item.frame, item.words, item.subhead = w.bind, w.bind.label, w.group
@@ -411,6 +421,7 @@ function scope.legend()
     elseif at.kind == "read" then
         out[1] = PROMPT.read
     end
+    -- (a meter offers only the way back: there is nothing to press)
     out[#out + 1] = PROMPT.back
     return out
 end

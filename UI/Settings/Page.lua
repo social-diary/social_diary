@@ -203,6 +203,10 @@ local function RefreshPage(keepScroll)
     local bytes = ns.EstimateSize()
     page.size:SetText(SettingsUI.SizeText(bytes))
     page.sizeWarning:SetText(SettingsUI.SizeWarning(bytes))
+    -- How full the save file is: the tick from the setting, and a count
+    -- only where one is due (the Memory pane shown, the diary changed),
+    -- never on every refresh (UI/Settings/Room.lua).
+    if page.room then page.room:Refresh() end
     page.dataHint:SetText(SettingsUI.DataText())
     SettingsUI.Quiet.Refresh(keepScroll)
 end
