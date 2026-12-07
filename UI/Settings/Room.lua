@@ -4,21 +4,23 @@
 -- places it, and the page's refresh (UI/Settings/Page.lua) calls :Refresh().
 --
 -- The strip is the save file's room, the budget (ns.CONSTANT_BUDGET) wide:
--- to the player its end is the file's limit, and nothing here speaks of a
--- margin under the client's own (the user, 7 Dec 2026). It is filled, left
--- to right, by what each part of the diary adds to the file
--- (ns.SaveParts.Count, Core/SaveParts.lua): the parts in the walk's order,
--- strangers last, so their pencil sits next to the paper left free. That is
--- what forgetting strangers would give back, and strangers are all the
--- budget ever forgets. A pencil tick says where "Keep at most N strangers"
--- would land (everything else and two for each stranger); past the end, it
--- stands beyond the frame with a note. A diary over the room mid-session
--- is hatched in rubric past the frame's edge.
+-- full is the size the diary keeps the file under, for a file small and
+-- quick to load (the user, 7 Dec 2026), and nothing here speaks of the
+-- client's own limit or a margin under it. It is filled, left to right, by
+-- what each part of the diary adds to the file
+-- (ns.SaveParts.Count, Core/SaveParts.lua), counted as the file will be
+-- saved: the parts in the walk's order, strangers last, next to the paper
+-- left free. Strangers are saved in pages (Core/Strangers.lua), so theirs is
+-- mostly a sliver now. A diary over the room mid-session is hatched in
+-- rubric past the frame's edge. The caption says how full it is, plainly.
+--
+-- Back on the page 7 Dec 2026 after being held back the same day: the
+-- "Keep at most" tick and its notes went with the two-constants-a-stranger
+-- sum they stood on (the dossier's last section).
 --
 -- Counted when the Memory pane is shown and the diary changed since the
 -- last count (ns.SaveParts.Dirty), spread over frames; never on every
--- refresh. The tick follows the setting on every refresh from the count
--- kept, so stepping the number moves it at once.
+-- refresh.
 --
 -- Read-only: no click. The pad finds it as one stop (`.meter`,
 -- UI/Settings/Pad.lua): the pen boxes its caption and strip, and landing
@@ -29,14 +31,11 @@
 --   room.meter         true (the pad's kind)
 --   room.strip         the framed strip; room.label the caption under it
 --   room:SetCount(result)  draw a count (nil: put away)
---   room:SetLimit(n)   move the tick to the stranger limit n
 --   room:Counting()    the frame empty, "counting..."
---   room:Refresh()     the page's call: the limit from the setting, and a
---                      count started where one is due (`.pending` while it
+--   room:Refresh()     the page's call: a count started where one is due (`.pending` while it
 --                      runs; the count's callback draws it)
 --   room.segments[part] the parts' frames (`.value`, `.x`, `.w`), room.over
---                      the overflow hatch, room.tick, room.tickLabel,
---                      room.arrow, room.legend[part]
+--                      the overflow hatch, room.legend[part]
 
 local addonName, ns = ...
 
@@ -54,16 +53,13 @@ local SettingsUI = ns.UI.Settings
 -- are pencilled in. Never lapis: blue on the page reads Alliance. Every
 -- colour has its name in the legend, and strangers their texture.
 local SAVE_ROOM = {
-    top = 14,          -- room above the strip for the tick's word
+    top = 2,           -- above the strip (the pen's box needs a little)
     height = 10,       -- the strip
     gap = 1,           -- paper between two parts (on parts wider than 3 px)
     frame = 0.65,      -- the strip's ink frame, as the heat sheet's FRAME
     overMax = 24,      -- the overflow hatch past the edge, at most (the margin is 26)
-    tickReach = 8,     -- the tick past the strip, above and below
-    tickWidth = 1.5,
-    tickBeyond = 6,    -- a tick past the end stands this far outside
     captionGap = 6,    -- strip to caption
-    captionLines = 2,  -- reserved
+    captionLines = 1,  -- reserved
     captionLine = 15,
     legendGap = 4,     -- caption to legend
     legendRow = 14,
@@ -95,20 +91,6 @@ local NAMES = {
 
 local function Budget()
     return ns.CONSTANT_BUDGET or 200000
-end
-
--- A number written with the locale's thousands, as the game writes gold.
-local function Big(n)
-    n = math.floor(n + 0.5)
-    return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
-end
-
--- How many more strangers fit: two for each. Rounded down to a hundred
--- where it is large, so it reads as the estimate it is.
-local function MoreStrangers(free)
-    local n = math.max(0, math.floor(free / 2))
-    if n >= 1000 then n = math.floor(n / 100) * 100 end
-    return n
 end
 
 -- A part's share of the room, as the tooltip says it.
@@ -145,13 +127,13 @@ local function Tip(room, only)
     if not only then
         local total = Total(result)
         if total > Budget() then
-            lines[#lines + 1] = Fmt(L["Over by %1$s##share"], Share(total - Budget()))
+            lines[#lines + 1] = Fmt(L["%1$s past full##share"], Share(total - Budget()))
         else
             lines[#lines + 1] = Fmt(L["Room left: %1$s##share"], Share(Budget() - total))
         end
-        -- (the foot: why the bar ends where it does. "This" is the bar's
-        -- end, the file's one limit as the player sees it)
-        lines[#lines + 1] = L["The game won't load a save file bigger than this. To stay inside it, the diary forgets the strangers seen longest ago at logout. People in your diary are kept for good."]
+        -- (the foot: what "full" in the caption is. A size the diary aims
+        -- for, not a wall; it promises nothing about what is forgotten)
+        lines[#lines + 1] = L["Full is the size the diary tries to keep your save file under, so it stays small and quick to load."]
     end
     return Style.TipList(L["How full your save file is"], lines)
 end
@@ -159,17 +141,6 @@ end
 --------------------------------------------------------------------------
 -- Building
 --------------------------------------------------------------------------
-
-local function Arrow(parent)
-    -- A small pencil arrow pointing right, at the tick past the end.
-    local arrow = CreateFrame("Frame", nil, parent)
-    arrow:SetSize(12, 7)
-    local G = Style.GRAPHITE
-    Style.Stroke(arrow, "ARTWORK", 0, 3.5, 11, 3.5, G, 0.9, 1)
-    Style.Stroke(arrow, "ARTWORK", 7.5, 0.5, 11, 3.5, G, 0.9, 1)
-    Style.Stroke(arrow, "ARTWORK", 7.5, 6.5, 11, 3.5, G, 0.9, 1)
-    return arrow
-end
 
 -- A legend entry: the part's lozenge and its name.
 local function LegendEntry(parent, spec)
@@ -250,21 +221,7 @@ function SettingsUI.Room(parent, width)
     room.over:Hide()
     room.overEnd:Hide()
 
-    -- The limit's pencil tick, its word, and the arrow for past the end.
-    local G = Style.GRAPHITE
-    room.tick = room:CreateTexture(nil, "OVERLAY")
-    room.tick:SetColorTexture(G[1], G[2], G[3], 0.95)
-    room.tick:SetSize(SAVE_ROOM.tickWidth, H + 2 * SAVE_ROOM.tickReach)
-    room.tickLabel = Style.Text(room, FONT.pencilHandSmall)
-    -- (beside the pencil tick: where "Keep at most this many strangers"
-    -- would land; one or two words)
-    room.tickLabel:SetText(L["at most##stranger tick"])
-    room.arrow = Arrow(room)
-    room.tick:Hide()
-    room.tickLabel:Hide()
-    room.arrow:Hide()
-
-    -- The caption under the free room, right-aligned, and the note.
+    -- The caption under the free room, right-aligned.
     room.label = Style.Text(room, FONT.pencilHandSmall)
     room.label:SetWidth(width)
     room.label:SetJustifyH("RIGHT")
@@ -276,7 +233,7 @@ function SettingsUI.Room(parent, width)
         room.legend[spec.key] = LegendEntry(room, spec)
         all[#all + 1] = spec.key
     end
-    -- Room kept for the most it can take (two caption lines, every part in
+    -- Room kept for the most it can take (a caption line, every part in
     -- the legend), so nothing below moves as the count comes in.
     local legendTop = top + H + SAVE_ROOM.captionGap + SAVE_ROOM.captionLines * SAVE_ROOM.captionLine
         + SAVE_ROOM.legendGap
@@ -304,21 +261,16 @@ function SettingsUI.Room(parent, width)
         -- accent inline instead, and keeps it under the pen, as an escape-
         -- coded name does.)
         if total > Budget() then
-            -- (over the room mid-session; %1$s how many strangers over)
-            local over = math.ceil((total - Budget()) / 2)
-            text = ns.Plural(over, L["Over by about %1$s stranger, so the one seen longest ago goes at logout|Over by about %1$s strangers, so those seen longest ago go at logout##plural"],
-                Big(over))
+            -- (over full mid-session; %1$s how far, as a share: "3% past
+            -- full", or "a sliver past full". It promises nothing about what goes)
+            text = Fmt(L["%1$s past full##save room"], Share(total - Budget()))
             text = "|cff" .. Style.HEX.accent .. text .. "|r"
+        elseif total / Budget() < 0.01 then
+            -- (under 1% full: a fresh or small diary; the caption under the strip)
+            text = L["Hardly begun##save room"]
         else
-            -- (the room left; %1$s how many more strangers fit, rounded)
-            local more = MoreStrangers(Budget() - total)
-            text = ns.Plural(more, L["Room for about %1$s more stranger|Room for about %1$s more strangers##plural"], Big(more))
-            if room.beyond then
-                -- (a second line when the setting lies past the bar's end;
-                -- %1$s the "Keep at most" number: the file fills first)
-                text = text .. "\n" .. ns.Plural(room.limit, L["Full before %1$s stranger, so those seen longest ago go first|Full before %1$s strangers, so those seen longest ago go first##plural"],
-                    Big(room.limit))
-            end
+            -- (how full, as a share of the room: "13% full"; %1$s the share)
+            text = Fmt(L["%1$s full##save room"], Share(total))
         end
         room.label:SetText(text)
         -- (the legend under the caption as it came out)
@@ -328,49 +280,6 @@ function SettingsUI.Room(parent, width)
         end
         FlowLegend(room, keys, top + H + SAVE_ROOM.captionGap + math.ceil(room.label:GetStringHeight())
             + SAVE_ROOM.legendGap)
-    end
-
-    -- The tick at everything but strangers and two for each of `n`.
-    function room:SetLimit(n)
-        self.limit = n
-        local result = self.result
-        if not (result and n) then
-            self.tick:Hide()
-            self.tickLabel:Hide()
-            self.arrow:Hide()
-            self.beyond = nil
-            return
-        end
-        local others = Total(result) - (result.parts.strangers or 0)
-        local at = (others + 2 * n) / Budget() * width
-        self.beyond = at > width
-        self.tick:ClearAllPoints()
-        self.tickLabel:ClearAllPoints()
-        if self.beyond then
-            -- (past the hatch where the diary is over too, but never off the
-            -- paper: the page's margin is 26 px, so at most SAVE_ROOM.overMax
-            -- past the edge, the hatch's own end)
-            local past = width + SAVE_ROOM.tickBeyond
-            if self.over:IsShown() then past = width + self.over:GetWidth() + 4 end
-            past = math.min(past, width + SAVE_ROOM.overMax)
-            self.tick:SetPoint("TOP", strip, "TOPLEFT", past, SAVE_ROOM.tickReach)
-            self.arrow:ClearAllPoints()
-            self.arrow:SetPoint("RIGHT", strip, "TOPLEFT", past - 3, 5)
-            self.arrow:Show()
-            self.tickLabel:SetPoint("BOTTOMRIGHT", self.arrow, "BOTTOMLEFT", -3, -1)
-        else
-            self.arrow:Hide()
-            self.tick:SetPoint("TOP", strip, "TOPLEFT", math.max(1, at), SAVE_ROOM.tickReach)
-            -- (its word on the side with the room for it)
-            if at > width - 70 then
-                self.tickLabel:SetPoint("BOTTOMRIGHT", strip, "TOPLEFT", at - 4, 1)
-            else
-                self.tickLabel:SetPoint("BOTTOMLEFT", strip, "TOPLEFT", at + 4, 1)
-            end
-        end
-        self.tick:Show()
-        self.tickLabel:Show()
-        Caption()
     end
 
     function room:SetCount(result)
@@ -422,7 +331,6 @@ function SettingsUI.Room(parent, width)
             self.over:Hide()
             self.overEnd:Hide()
         end
-        self:SetLimit(self.limit)
         Caption()
     end
 
@@ -435,15 +343,11 @@ function SettingsUI.Room(parent, width)
         self.free:Hide()
         self.over:Hide()
         self.overEnd:Hide()
-        self.tick:Hide()
-        self.tickLabel:Hide()
-        self.arrow:Hide()
         self.strip:SetAlpha(0.45)
         self.label:SetText(L["Counting…"])
     end
 
-    -- The page's refresh: the tick from the setting, and a count where one
-    -- is due: the pane shown, and no count yet or the diary changed since.
+    -- The page's refresh: a count where one is due: the pane shown, and no count yet or the diary changed since.
     -- A count running is joined, never started twice (ns.SaveParts.Count).
     function room:Refresh()
         local parts = ns.SaveParts
@@ -451,19 +355,18 @@ function SettingsUI.Room(parent, width)
             self:Hide()
             return
         end
-        self.limit = ns.PositiveSetting and ns.PositiveSetting("strangerLimit") or self.limit
         local pane = self:GetParent()
         if not (pane and pane:IsShown()) then return end
         local last = parts.Last and parts.Last()
         local dirty = parts.Dirty and parts.Dirty()
         if last and not dirty then
-            if last ~= self.result then self:SetCount(last) else self:SetLimit(self.limit) end
+            if last ~= self.result then self:SetCount(last) end
             return
         end
         if self.pending then return end
         -- (the last count stays drawn while a new one runs; none yet: counting)
         if last then
-            if last ~= self.result then self:SetCount(last) else self:SetLimit(self.limit) end
+            if last ~= self.result then self:SetCount(last) end
         else
             self:Counting()
         end

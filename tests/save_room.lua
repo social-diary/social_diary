@@ -1,22 +1,21 @@
 -- The save room bar (.claude/features/save-room-bar.md, variant A, as
--- signed 7 Dec 2026): Memory > Your data shows how full the save file is,
--- one strip the budget wide, six parts in walk order (strangers last and
--- hatched), the free room bare, a pencil tick where "Keep at most" would
--- bring it, a note past the end, a rubric hatch past the edge when over.
---
--- Held back from the Memory page (the user, 7 Dec 2026): these check the
--- component on a frame of its own, and that the page shows none.
+-- signed 7 Dec 2026, and "Back on the page, counted as saved"): Memory >
+-- Your data shows how full the save file is, one strip the budget wide,
+-- six parts in walk order (strangers last and hatched), the free room
+-- bare, a how-full caption, a rubric hatch past the edge when over. The
+-- "Keep at most" tick is gone (200,000 strangers are ~0.1% of the strip).
 --
 -- Written from the design. The frame's fields, as the UI engineer named
 -- them (UI/Settings/Room.lua): room.strip, room.label (the caption),
 -- room.segments[part] (.x, .w, shown or not), room.legend[part],
--- room.over (the overflow hatch), room.tick (anchored TOP to the strip's
--- TOPLEFT at x), room.arrow, room.beyond, room.counting, room.result,
--- room.limit; SettingsUI.SAVE_ROOM (overMax).
+-- room.over (the overflow hatch), room.counting, room.pending,
+-- room.result, room.group; SettingsUI.SAVE_ROOM (overMax); page.room.
+-- Captions are checked through their L[] keys and the share's number, not
+-- the English, which the copywriter owns.
 --
--- The count is not used here (tests/save_parts.lua checks it): the bar is
--- handed made-up results, so what these checks see is only what it does
--- with one.
+-- The component is handed made-up results; on the Memory page the count
+-- is stubbed, then real for the regression at the end (tests/
+-- save_parts.lua checks the count itself).
 --
 -- Every name here is invented.
 
@@ -74,9 +73,12 @@ local function Names(list)
     return table.concat(out, ",")
 end
 
-local function TickX(room)
-    local _, _, _, x = room.tick:GetPoint(1)
-    return x
+-- The caption without its colour codes, and the whole number in it.
+local function Plain(text)
+    return ((text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+local function Share(room)
+    return tonumber(Plain(room.label:GetText()):match("%d+"))
 end
 
 local function Near(a, b, slack, what)
@@ -144,7 +146,6 @@ local room = SettingsUI.Room(UIParent, W)
 Eq(room.meter, true, "the bar does not carry `meter` (the pad's kind)")
 Check(room.strip ~= nil and room.label ~= nil, "the strip or its caption is missing")
 room:SetCount(TYPICAL)
-room:SetLimit(5000)
 Check(room:IsShown(), "a result did not show the bar")
 local drawn = Drawn(room)
 Eq(Names(drawn), "people,road,instances,sessions,strangers", "the parts drawn, left to right")
@@ -179,41 +180,34 @@ Eq(Names(Legend(room)), "people,road", "a fresh diary's legend")
 Check(room.label:GetText() ~= "", "a fresh diary has no caption")
 
 --------------------------------------------------------------------------
-Section("the tick: (total - strangers + 2 x limit) / budget")
+Section("the caption: how full, as a share; under 1%, hardly begun")
 
-room:SetCount(TYPICAL)
-room:SetLimit(50000)
-Check(room.tick:IsShown(), "no tick")
-Near(TickX(room), (TYPICAL.total - 20000 + 2 * 50000) / BUDGET * W, 1, "the tick at 50,000")
-Check(not room.beyond and not room.arrow:IsShown(), "the tick at 50,000 counted as past the end")
-room:SetLimit(90000)
-Near(TickX(room), (TYPICAL.total - 20000 + 2 * 90000) / BUDGET * W, 1, "the tick at 90,000")
--- Strangers 0: the tick still stands at everything plus two a stranger.
-room:SetCount(TINY)
-room:SetLimit(1000)
-Near(TickX(room), (TINY.total + 2000) / BUDGET * W, 1, "the tick on a diary with no strangers")
-
---------------------------------------------------------------------------
-Section("past the end: the tick outside the frame, the arrow, and the note")
-
-room:SetCount(TYPICAL)
-room:SetLimit(50000)
-local plain = room.label:GetText()
-room:SetLimit(100000)
-Check(room.beyond, "a limit past the end not marked beyond")
-Check(room.arrow:IsShown(), "no arrow past the end")
-Check(TickX(room) > W, "the tick past the end is inside the frame")
-Check(#(room.label:GetText() or "") > #(plain or ""), "no note under the bar past the end")
 -- The caption's red is an inline colour code, the over line's alone (the
 -- rest is in the font's own graphite).
 local function Accented()
     local code = ("|cff" .. ns.Style.HEX.accent):lower()
     return (room.label:GetText() or ""):lower():find(code, 1, true) ~= nil
 end
-Check(not Accented(), "past the end is in red: nothing is wrong yet (pencil)")
-Check(not room.over:IsShown(), "past the end is not over budget")
-room:SetLimit(50000)
-Check(not room.beyond and not room.arrow:IsShown(), "back inside: the arrow stayed")
+local L, Fmt = ns.L, ns.Fmt
+-- Whether a caption is that key's words around its share, whether the
+-- share is handed over as "18%" or as "18" (the % in the words).
+local function FromKey(key, text)
+    local plain = Plain(text)
+    local n = plain:match("%d+")
+    if not n then return false end
+    for _, arg in ipairs({ n .. "%", n, n .. "%%" }) do
+        if Plain(Fmt(L[key], arg)) == plain then return true end
+    end
+    return false
+end
+room:SetCount(TINY)
+Eq(room.label:GetText(), L["Hardly begun##save room"], "under 1%: the caption")
+room:SetCount(TYPICAL)
+-- 36,500 of 200,000: 18%
+Eq(Share(room), 18, "the share in the caption: " .. tostring(room.label:GetText()))
+Check(FromKey("%1$s full##save room", room.label:GetText()), "the how-full caption is not its key's: "
+    .. tostring(room.label:GetText()))
+Check(not Accented(), "under the budget the caption is red")
 
 --------------------------------------------------------------------------
 Section("over budget: the parts fill the frame, the excess hatched past it, capped")
@@ -229,10 +223,10 @@ Eq(drawn[#drawn].part, "strangers", "over budget, strangers is not last")
 Check(room.over:IsShown(), "no overflow hatch over budget")
 Near(room.over:GetWidth(), OVERMAX, 0.001, "the hatch for 40,000 over is not capped at overMax")
 Check(Accented(), "the over line is not in ACCENT")
-room:SetLimit(100000)
-Check(room.beyond and TickX(room) > W, "over budget, a limit past the end: the tick not outside the frame")
-Check(TickX(room) <= W + OVERMAX, "over budget, the tick past the end beyond width + overMax")
-room:SetLimit(5000)
+-- 240,000 of 200,000: 20% past full
+Eq(Share(room), 20, "the share past full in the caption: " .. tostring(room.label:GetText()))
+Check(FromKey("%1$s past full##save room", room.label:GetText()), "the over caption is not its key's: "
+    .. tostring(room.label:GetText()))
 
 local LITTLE = Result({ people = 150000, road = 20000, instances = 10000, sessions = 5000, imports = 3000,
     strangers = 14000 })
@@ -252,21 +246,19 @@ Eq(#Drawn(room), 0, "parts drawn while counting")
 Eq(#Legend(room), 0, "a legend while counting")
 Check(not room.over:IsShown(), "a hatch while counting")
 Check((room.label:GetText() or "") ~= "", "no caption while counting")
-room:SetLimit(5000)
-Eq(#Drawn(room), 0, "SetLimit drew parts while counting")
 
 --------------------------------------------------------------------------
 Section("the tooltip: every part there, then the room; one segment, only it")
 
 room:SetCount(TYPICAL)
-room:SetLimit(5000)
 local tip = Hover(room)
 Check(GameTooltip.shown, "the bar's tooltip not shown")
 Check((tip[1] or "") ~= "", "the tooltip has no title")
 -- title, five parts, the room left, and the foot (one line, no numbers)
-Check(#tip >= 1 + 5 + 1 and #tip <= 1 + 5 + 2, "the tooltip's lines: " .. #tip)
-local foot = tip[#tip]
-Check(not tostring(foot):find("%d"), "the tooltip's foot has a number: " .. tostring(foot))
+Eq(#tip, 1 + 5 + 2, "the tooltip's lines (title, five parts, the room, the foot)")
+local foot = tostring(tip[#tip])
+Check(not foot:find("%d"), "the tooltip's foot has a number: " .. foot)
+Check(not foot:lower():find("forgot", 1, true), "the tooltip's foot promises strangers are forgotten: " .. foot)
 local whole = #tip
 local seg = room.segments.road
 local enter = seg and seg:GetScript("OnEnter")
@@ -279,17 +271,12 @@ end
 --------------------------------------------------------------------------
 Section("no string the player reads mentions the client's limit, a margin or constants")
 
-for _, case in ipairs({ { TYPICAL, 5000 }, { TYPICAL, 100000 }, { OVER, 5000 }, { TINY, 100 } }) do
-    room:SetCount(case[1])
-    room:SetLimit(case[2])
+for _, case in ipairs({ TYPICAL, OVER, TINY, LITTLE }) do
+    room:SetCount(case)
     local texts = {}
     for _, fs in ipairs(Strings(room)) do texts[#texts + 1] = fs:GetText() end
     NoLimitTalk(texts, "the bar")
     NoLimitTalk(Hover(room), "the tooltip")
-    -- Signed 2: shares only in the tooltip, never on the page.
-    for _, text in ipairs(texts) do
-        Check(not text:find("%", 1, true), "a share on the page: " .. text)
-    end
 end
 room:Counting()
 local texts = {}
@@ -305,18 +292,150 @@ room:SetCount({ total = 5 })
 Check(not room:IsShown(), "the bar shown with a result without parts")
 
 --------------------------------------------------------------------------
-Section("held back: the Memory page has no save room bar")
+-- On the Memory page, the count stubbed
+--------------------------------------------------------------------------
 
--- (the user, 7 Dec 2026: strangers are saved in pages, so the bar's sums
--- are wrong; it comes back later measured in MB. The component above
--- stays in the code; the page does not show it.)
+local SP = ns.SaveParts
+local counts, countNows, done = 0, 0, nil
+local last, dirty = nil, true
+SP.Count = function(fn) counts, done = counts + 1, fn end
+SP.CountNow = function() countNows = countNows + 1; return last end
+SP.Last = function() return last end
+SP.Dirty = function() return dirty end
+
+--------------------------------------------------------------------------
+Section("opening Memory starts one count, and the bar counts until it is done")
+
 ns.UI.ShowJournal()
 ns.UI.SetJournalView("settings")
 local page = ns.UI.SettingsPage()
 page:ShowSection("memory")
-Eq(page.room, nil, "the Memory page still has page.room")
-for _, w in ipairs(mock.frames) do
-    Check(not (w.meter and Under(w, page.panes.memory)), "a save room bar on the Memory pane")
-end
+local proom = page.room
+Check(proom ~= nil, "page.room is missing")
+Check(Under(proom, page.panes.memory), "the bar is not on the Memory pane")
+Check(proom.group ~= nil and proom.group:GetText() == ns.Style.Upper(L["Your data"]), "the bar's subheading is not Your data")
+Eq(counts, 1, "opening Memory with nothing counted: counts started")
+Eq(countNows, 0, "the page counted at once (CountNow) instead of over frames")
+Check(proom.counting, "the bar not counting while the count runs")
+Eq(#Drawn(proom), 0, "parts drawn before the count was done")
 page:Refresh()
+page:Refresh()
+Eq(counts, 1, "a refresh while the count runs started another")
+
+last, dirty = TYPICAL, false
+done(TYPICAL)
+Check(not proom.counting, "still counting after done")
+Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the page's bar after the count")
+
+--------------------------------------------------------------------------
+Section("a refresh, or Keep at most forgetting nobody, does not recount a clean count")
+
+page:Refresh()
+SettingsUI.Refresh()
+page.strangerLimit.box:Nudge(1)
+Eq(counts, 1, "a refresh or a step of Keep at most recounted a clean count")
+Eq(countNows, 0, "a refresh or a step counted at once")
+Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the kept count not drawn")
+
+--------------------------------------------------------------------------
+Section("reopening Memory: no recount while nothing changed")
+
+page:ShowSection("recording")
+page:ShowSection("memory")
+Eq(counts, 1, "reopening with a clean count recounted")
+Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the kept count not drawn on reopening")
+
+--------------------------------------------------------------------------
+Section("a changed diary is counted again on the Memory pane, once")
+
+-- (the lead, 7 Dec 2026: a change while Memory is shown, a delete on it,
+-- counts again at the page's refresh; a refresh while that count runs
+-- starts nothing)
+dirty = true
+page:Refresh()
+Eq(counts, 2, "a refresh on the Memory pane did not recount a dirty count")
+page:Refresh()
+Eq(counts, 2, "a refresh while the count ran started another")
+Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the last count not kept on the bar while it recounts")
+last, dirty = OVER, false
+done(OVER)
+Check(proom.over:IsShown(), "the new count not drawn")
+dirty = true
+page:ShowSection("recording")
+Eq(counts, 2, "a refresh with Memory closed counted")
+page:ShowSection("memory")
+Eq(counts, 3, "reopening with a dirty count did not recount")
+last, dirty = OVER, false
+done(OVER)
+
+--------------------------------------------------------------------------
+Section("the Memory page says nothing of the limit or constants")
+
+local all = {}
+for _, fs in ipairs(Strings(page.panes.memory)) do all[#all + 1] = fs:GetText() end
+NoLimitTalk(all, "the Memory page")
+ns.UI.CloseJournal()
+
+--------------------------------------------------------------------------
+Section("regression: Keep at most forgetting strangers recounts the bar at once (the real count)")
+
+-- (review, 7 Dec 2026: the prune forgot strangers without SD_DIARY_CHANGED,
+-- the kept count stayed clean, and the bar showed the old strangers' part
+-- until it went stale five minutes later. Counted as saved, 2,500
+-- strangers are three pages, 1,000 one.)
+mock.Reset()
+ns = T.Boot()
+for _ = 1, 50 do
+    if #mock.timers == 0 then break end
+    mock.RunTimers()
+end
+local function Stranger(i) return ("Player-4620-0F%06X"):format(i) end
+ns.SetSetting("strangerLimit", 2500)
+local ToLine = ns._test.StrangerToLine
+local now = mock.now
+for i = 1, 2500 do
+    local guid, at = Stranger(i), now - (2501 - i) * 60
+    local record = { guid = guid, firstSeen = at, lastSeen = at, faction = "Horde", level = 20, class = "MAGE",
+        classID = 8, race = "Troll", raceID = 8, sex = 2,
+        names = { { first = "Wrenna", surname = "Callow" .. i, firstSeen = at, lastSeen = at } } }
+    local rows = { { time = at, me = ns.ownGUID, level = 20, mapID = 1412, x = 0.421, y = 0.616,
+        subZone = "Bloodhoof Village", src = "plate" } }
+    ns.db.strangers[guid] = ToLine(guid, record, rows, ns.db.strangerMe)
+end
+local function Lines()
+    local n = 0
+    for _ in next, ns.db.strangers do n = n + 1 end
+    return n
+end
+Eq(Lines(), 2500, "setting up: 2,500 packed strangers")
+
+ns.UI.ShowJournal()
+ns.UI.SetJournalView("settings")
+page = ns.UI.SettingsPage()
+page:ShowSection("memory")
+for _ = 1, 200 do
+    if #mock.timers == 0 then break end
+    mock.RunTimers()
+end
+local bar = page.room
+Check(bar.result ~= nil, "setting up: the count not done on opening Memory")
+local before = bar.result
+local was = before and before.parts.strangers or 0
+Check(was >= 3, "setting up: 2,500 strangers cost under three pages")
+
+local clock = mock.now
+page.strangerLimit.box:Nudge(-1500)
+Eq(ns.Setting("strangerLimit"), 1000, "setting up: Keep at most not lowered")
+Check(Lines() <= 1000, "setting up: lowering Keep at most forgot nobody (" .. Lines() .. " lines)")
+for _ = 1, 200 do
+    if #mock.timers == 0 then break end
+    mock.RunTimers()
+end
+Eq(mock.now, clock, "setting up: time moved")
+Check(bar.result ~= nil and bar.result ~= before, "the bar was not counted again after the prune")
+Check(bar.result and bar.result.parts.strangers < was, "the strangers' part did not shrink after the prune")
+local shown = bar.result
+local fresh = ns.SaveParts.CountNow()
+Eq(shown.parts.strangers, fresh.parts.strangers, "the bar's strangers' part is not a fresh count's")
+Eq(shown.total, fresh.total, "the bar's total is not a fresh count's")
 ns.UI.CloseJournal()

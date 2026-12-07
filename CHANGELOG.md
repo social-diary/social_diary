@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Shiny new Things
+
+- _Settings > Memory_ now shows how full your save file is, part by part
+
 ### Changes
 
 - Strangers are now saved in a far more compact form, so even a very large diary stays well within what the game can load
