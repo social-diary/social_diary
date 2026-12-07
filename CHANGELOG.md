@@ -2,9 +2,10 @@
 
 ## [Unreleased]
 
-### Shiny new Things
+### Changes
 
-- _Settings > Memory_ now shows how full your save file is, part by part, and where your "Keep at most" number of strangers would land
+- Strangers are now saved in a far more compact form, so even a very large diary stays well within what the game can load
+- _Keep at most this many strangers_ (Settings > Memory) now goes up to 200,000
 
 ## [5.1.3]
 

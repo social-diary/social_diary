@@ -24,7 +24,7 @@ local addonName, ns = ...
 -- the per-character file. They move apart: a file can be converted at one
 -- login while a diary that is not loaded waits for its next. Bump one with a
 -- step in its list below.
-local SCHEMA_VERSION = 9     -- a diary
+local SCHEMA_VERSION = 10    -- a diary
 local ACCOUNT_SCHEMA = 2     -- SocialDiaryDB, apart from the shared diary
 local CHARACTER_SCHEMA = 3   -- SocialDiaryCharDB, apart from its own diary
 
@@ -50,6 +50,16 @@ local DIARY = {
     -- buffer, while nobody asks after them. Unpacked into `characters` and
     -- `sightings` when somebody does, packed again at login and logout.
     -- Filled from an older diary by STEPS.diary[6].
+    --
+    -- In memory only, since schema 10: saved, the lines are joined into
+    -- `strangerPages`, a list of long strings (a record `guid .. "\t" ..
+    -- line`, records parted by "\n"), and this map is nil, or holds only
+    -- whoever could not go on a page. Strangers.Load splits the pages back
+    -- into it as the diary loads; Strangers.Close writes them again at
+    -- logout. `strangerPages` has no default here: it is never in the diary
+    -- while playing (.claude/features/paged-strangers.md). Nor has
+    -- `strangerUnread`, what a page held that is no stranger, kept as it was
+    -- (Core/Strangers.lua's "Pages"): nil while there is none.
     strangers = {},
     -- The user's characters a packed stranger's rows name, by their place
     -- here. It only ever grows: a line keeps the place, not the GUID.
@@ -354,6 +364,30 @@ STEPS.diary[9] = function(t)
     end
 end
 
+-- 10 (7 Dec 2026): the packed strangers are saved in pages
+-- (.claude/features/paged-strangers.md R2, R8): the `strangers` map, a key
+-- and a line a stranger, two constants each against the save file's limit,
+-- becomes `strangerPages`, the same records joined into long strings, a
+-- thousand to a string (Strangers.PageSaved). Nothing is reread: each
+-- record is the GUID and the line exactly as saved. A line with a tab or a
+-- newline in it is written again through the line's own reader and writer,
+-- read back the same; whoever cannot be (or a value that is no text) stays
+-- in `strangers`, which is read as well as the pages at every load. Pages
+-- already there (a diary saved by this build and handed back with a map
+-- beside them) are kept, less anyone the map has: its line wins. Run twice,
+-- it makes the same pages. A record that is no stranger (no GUID, or no
+-- line) goes to `strangerUnread`, as Strangers.Load keeps it: element 1 the
+-- records joined by "\n", then any value that is no text. A step after this
+-- one finds the strangers in `strangerPages`, not in `strangers`.
+--
+-- Never in the way of loading, as step 6: paging is a saving, not a
+-- repair. Should it fail, the error is reported and the map is left as it
+-- is, for Strangers.Load to read and the next logout to page.
+STEPS.diary[10] = function(t)
+    local ok, err = pcall(ns.Strangers.PageSaved, t)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
 -- Account 2 (2 Nov 2026): the tour replaces the front matter's introduction. A
 -- reader who has read the front matter has seen what the tour shows, so it
 -- is not offered to them again. frontRead and introDone stay as stored.
@@ -653,6 +687,14 @@ function ns.InitDB()
     ApplyDefaults(diary, DIARY)
 
     ns.db = View()
+    -- The saved pages of strangers split into the map (R4): here, at
+    -- ADDON_LOADED, behind the loading screen, at once. Guarded (review
+    -- RV6, 7 Dec 2026): a page that will not split is kept as it was by
+    -- Load itself; should anything else in it fail, the error is reported,
+    -- the pages it did not take stay in the diary, and the logout's Page
+    -- carries them as they are.
+    local loaded, loadErr = pcall(ns.Strangers.Load, ns.db)
+    if not loaded and geterrorhandler then geterrorhandler()(loadErr) end
     -- A packed stranger is unpacked when their GUID is asked for (Core/Strangers.lua).
     ns.Strangers.Attach()
     -- A new character's Auto-Add rules, after the defaults (never one of
@@ -814,7 +856,7 @@ ns.CONSTANT_BUDGET = 200000
 -- and a number that print alike are two keys of it, as they are two
 -- constants. Module locals rather than a closure a call: the walk makes
 -- nothing but this set, however many values it passes.
-local met, constants
+local met, constants, skipping
 
 local function Met(v)
     local kind = type(v)
@@ -832,11 +874,14 @@ local function Met(v)
         -- The diary's `characters` and `sightings` may still unpack a
         -- stranger asked for by GUID when this runs (Core/Strangers.lua);
         -- walked this way nobody is unpacked, and nobody is missed either:
-        -- who is packed is a key and a line in `strangers`, under the same
-        -- root.
+        -- who is packed is a key and a line in `strangers`, or a record in
+        -- `strangerPages` once a logout has paged them, under the same root.
+        local skip = skipping and skipping[v]
         for key, value in next, v do
-            Met(key)
-            Met(value)
+            if not (skip and skip[key]) then
+                Met(key)
+                Met(value)
+            end
         end
     end
 end
@@ -854,12 +899,16 @@ end
 -- (as a field's value while the table has under 256 of them), and the
 -- client writes a number that is not one as a word. The budget's margin
 -- under the limit, 62,144, covers that many times over.
-function ns.CountConstants(root, name)
-    met, constants = {}, 0
+--
+-- `skip` (optional): [table] = { [key] = true }, those keys of that table
+-- (and what is under them) left out of the count: the save budget asks what
+-- the file would hold without its strangers (Core/Strangers.lua).
+function ns.CountConstants(root, name, skip)
+    met, constants, skipping = {}, 0, skip
     local ok, err = pcall(Met, root)
     if ok and type(name) == "string" then Met(name) end
     local n = constants
-    met, constants = nil, nil
+    met, constants, skipping = nil, nil, nil
     if not ok then error(err, 0) end
     return n
 end
@@ -869,6 +918,12 @@ end
 function ns.SavedRoot()
     if ns.diaryShared then return SocialDiaryDB, "SocialDiaryDB" end
     return SocialDiaryCharDB, "SocialDiaryCharDB"
+end
+
+-- The diary in use as a table, not the ns.db view over it: what a count
+-- of the saved root meets (the save budget's Without, Core/Strangers.lua).
+function ns.DiaryTable()
+    return diary
 end
 
 -- How many of the budget's records the account file keeps.

@@ -95,6 +95,12 @@ SaveParts.Register("imports", "imports")
 -- there for them.
 SaveParts.Register("strangers", "strangers")
 SaveParts.Register("strangerMe", "strangers")
+-- The same strangers as saved, in pages (Core/Strangers.lua, schema 10):
+-- in the diary only once a logout has paged them, or on a diary not loaded.
+SaveParts.Register("strangerPages", "strangers")
+-- What a page held that is no stranger (Core/Strangers.lua): forgetting
+-- strangers does not free it, so it is not theirs.
+SaveParts.Register("strangerUnread", "people")
 
 --------------------------------------------------------------------------
 -- The walk

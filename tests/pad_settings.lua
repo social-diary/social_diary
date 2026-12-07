@@ -270,137 +270,27 @@ Press("PAD2")
 Check(not book:IsShown(), "B on the sections did not close the book")
 
 --------------------------------------------------------------------------
--- The save room bar (.claude/features/save-room-bar.md, "The pad"): one
--- stop in page order, its tooltip on landing, no A, B back to Memory.
---------------------------------------------------------------------------
+Section("Memory: down from the share switch is Delete all sightings (no save room stop)")
 
-local function IsRed(fs)
-    local r, g, b = fs:GetTextColor()
-    local R = ns.Style.RUBRIC
-    return math.abs(r - R[1]) < 0.01 and math.abs(g - R[2]) < 0.01 and math.abs(b - R[3]) < 0.01
-end
-local function Colour(fs) return { fs:GetTextColor() } end
-local function SameColour(a, b)
-    return math.abs(a[1] - b[1]) < 0.01 and math.abs(a[2] - b[2]) < 0.01 and math.abs(a[3] - b[3]) < 0.01
-end
-local function Keys()
-    local out = {}
-    for _, e in ipairs(Pad.Top().legend(Pad.Top())) do
-        if type(e[1]) == "table" then
-            for _, k in ipairs(e[1]) do out[k] = e[2] end
-        else
-            out[e[1]] = e[2]
-        end
-    end
-    return out
-end
-local function PaneItem(match)
-    for _, item in ipairs(Pad.Top().focus.groups.pane.items) do
-        if match(item) then return item end
-    end
-end
-
---------------------------------------------------------------------------
-Section("the save room bar is one stop, between the share switch and Delete all sightings")
-
+-- (the save room bar is held back from the page, the user, 7 Dec 2026:
+-- nothing stands between the two, the size lines being plain text)
 ns.UI.ShowJournal()
 ns.UI.SetJournalView("settings")
 page:ShowSection("memory")
 ShowAll(page)
 page:Refresh()
--- (the count runs over frames: done, so the bar has a result to show)
-for _ = 1, 200 do
-    if #mock.timers == 0 then break end
-    mock.RunTimers()
-end
-page:Refresh()
 Pad.Refresh()
 Eq(Pad.Top() and Pad.Top().key, "settings", "setup: the settings scope")
-if At().key == "title" then Press("PADDDOWN") end
-Eq(At().key, "nav:memory", "setup: on Memory's row")
-
-local room = page.room
-Check(room and room:IsShown() and room.result, "setup: the bar has no count to show")
-local share = PaneItem(function(it) return it.frame == page.shareDiary end)
-local meter = PaneItem(function(it) return it.kind == "meter" end)
+local share
+for _, item in ipairs(Pad.Top().focus.groups.pane.items) do
+    Check(item.kind ~= "meter", "a save room stop among the settings: " .. tostring(item.key))
+    if item.frame == page.shareDiary then share = item end
+end
 Check(share ~= nil, "setup: the share switch not found")
-Check(meter ~= nil, "the bar is not a stop")
-Eq(meter and meter.frame, room, "the meter stop is not the bar")
-local wordsColour = Colour(meter.words)
-local subColour = meter.subhead and Colour(meter.subhead)
-
 Check(Pad.Top().focus:Focus(share.key, "pane"), "setup: onto the share switch")
 Press("PADDDOWN")
-Eq(At().kind, "meter", "down from the share switch: not the bar")
-Press("PADDDOWN")
-Eq(At().frame, page.wipeSightings, "down from the bar: not Delete all sightings")
+Eq(At().frame, page.wipeSightings, "down from the share switch: not Delete all sightings")
 Press("PADDUP")
-Eq(At().kind, "meter", "up from Delete all sightings: not the bar")
-
---------------------------------------------------------------------------
-Section("landing on the bar shows the whole breakdown, and the look")
-
-Check(GameTooltip.shown, "landing on the bar shows no tooltip")
-local parts = 0
-for _, n in pairs(room.result.parts) do if n > 0 then parts = parts + 1 end end
-local lines = #(GameTooltip.lines or {})
--- every part there, the room left, and the foot
-Eq(lines, parts + 2, ("the tooltip lines (each part, the room, the foot) for %d parts"):format(parts))
-Check((GameTooltip.text or "") ~= "", "the tooltip has no title")
-Eq(At().words, room.label, "the boxed words are not the caption")
-Check(At().encloses ~= nil, "the box does not hold the strip")
-Check(At().subhead ~= nil, "no subheading for the bar (Your data)")
-Check(IsRed(At().words), "the caption not red under the pad")
-if At().subhead then Check(IsRed(At().subhead), "Your data not red under the pad") end
-
---------------------------------------------------------------------------
-Section("A on the bar does nothing and is never passed on; no A offered")
-
-local keys = Keys()
-Eq(keys.PAD1, nil, "the bar offers A")
-Eq(keys.PAD2, "Back to the sections", "the bar's B prompt")
-local settingsBefore = {}
-for k, v in pairs(ns.db.settings) do settingsBefore[k] = v end
-Press("PAD1")   -- (the mock errors if it were passed on)
-Eq(At().kind, "meter", "A moved off the bar")
-Check(page.room:IsShown(), "A hid the bar")
-for k, v in pairs(settingsBefore) do Eq(ns.db.settings[k], v, "A changed the setting " .. k) end
-
---------------------------------------------------------------------------
-Section("B on the bar comes back to Memory's row")
-
+Eq(At().frame, page.shareDiary, "up from Delete all sightings: not the share switch")
 Press("PAD2")
-Eq(At().group, "nav", "B on the bar not back on the sections")
-Eq(At().key, "nav:memory", "B on the bar not back on Memory's row")
-Check(book:IsShown(), "B on the bar closed the book")
-Check(not IsRed(meter.words), "the caption stayed red after B")
-
---------------------------------------------------------------------------
-Section("the mouse taking over gives the caption and Your data their colours back")
-
-Check(Pad.Top().focus:Focus(meter.key, "pane"), "setup: back onto the bar")
-Check(IsRed(meter.words), "setup: the caption red")
-mock.fire("GLOBAL_MOUSE_DOWN", "LeftButton")
-Check(not Pad.Input.Active(), "setup: the mouse took over")
-Check(SameColour(Colour(meter.words), wordsColour), "the mouse took over: the caption's colour not given back")
-if subColour then
-    Check(SameColour(Colour(meter.subhead), subColour), "the mouse took over: Your data's colour not given back")
-end
-Check(not GameTooltip.shown, "the bar's tooltip stayed with the mouse")
-Check(not catcher:IsGamePadButtonEnabled(), "the catcher stayed on under the mouse")
-
---------------------------------------------------------------------------
-Section("on the bar: in a fight the pad is the game's; the Gamepad UI off, nothing takes it")
-
-mock.fire("GAME_PAD_ACTIVE_CHANGED", true)
-Check(Pad.Input.Active(), "setup: the pad back")
-Eq(At().kind, "meter", "the pad not back on the bar")
-mock.fire("PLAYER_REGEN_DISABLED")
-Check(not catcher:IsGamePadButtonEnabled(), "the catcher stayed on in a fight")
-mock.fire("PLAYER_REGEN_ENABLED")
-Check(catcher:IsGamePadButtonEnabled(), "the catcher not back after the fight")
-mock.pad.ui = false
-mock.fire("GAME_PAD_ACTIVE_CHANGED", false)
-mock.fire("GLOBAL_MOUSE_DOWN", "LeftButton")
-Pad.Refresh()
-Check(not catcher:IsGamePadButtonEnabled(), "the Gamepad UI off, yet the catcher on")
+Eq(At().key, "nav:memory", "B: not back on Memory's row")

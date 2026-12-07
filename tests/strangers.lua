@@ -386,6 +386,23 @@ local function Saved(midSession)
     return table.concat(out)
 end
 
+-- The packed strangers of a diary as saved, [guid] = line: since paged
+-- strangers (.claude/features/paged-strangers.md R2) a logout writes them
+-- as `strangerPages`, records `guid .. "\t" .. line` joined by "\n", and
+-- no `strangers` map.
+local function SavedLines(diary)
+    local out = {}
+    for _, page in ipairs(type(diary.strangerPages) == "table" and diary.strangerPages or {}) do
+        if type(page) == "string" then
+            for record in (page .. "\n"):gmatch("(.-)\n") do
+                local guid, line = record:match("^([^\t]+)\t(.*)$")
+                if guid then out[guid] = line end
+            end
+        end
+    end
+    return out
+end
+
 -- A fresh client with that text for its saved variables.
 local function Relog(text)
     local now = mock.now
@@ -419,7 +436,8 @@ local before = #Saved(true)
 
 mock.fire("PLAYER_LOGOUT")
 local diary = _G.SocialDiaryCharDB.data
-Eq(type(diary.strangers[PAT]), "string", "logging out did not pack the stranger")
+Eq(type(SavedLines(diary)[PAT]), "string", "logging out did not pack the stranger")
+Eq(diary.strangers, nil, "the strangers map is saved beside the pages")
 Eq(diary.characters[PAT], nil, "the stranger's record is saved twice")
 Eq(diary.sightings[PAT], nil, "the stranger's rows are saved twice")
 Check(diary.characters[QUIN] ~= nil and diary.sightings[QUIN] ~= nil, "a diary entry went into a line")
@@ -639,14 +657,21 @@ ns.db.settings.debug = true
 SlashCmdList.SOCIALDIARY("sightings unpack")
 Eq(next(ns.db.strangers) == BAD and next(ns.db.strangers, BAD) == nil, true, "unpack left a line that can be read")
 mock.fire("PLAYER_LOGOUT")
-Eq(ns.db.strangers[BOTH], nil, "held, the logout packed a stranger")
-Check(rawget(ns.db.characters, BOTH) ~= nil, "held, the stranger is not saved as a table")
-ns.Strangers.Attach()
+local heldDiary = _G.SocialDiaryCharDB.data
+Eq(SavedLines(heldDiary)[BOTH], nil, "held, the logout packed a stranger")
+Check(rawget(heldDiary.characters, BOTH) ~= nil, "held, the stranger is not saved as a table")
+-- Nothing may run after a logout (Strangers.Close): the next session. Its
+-- login packs again (holding lasts a session), so pack is tried on a hold
+-- made in that session.
+ns = Relog(Saved())
+ns.db.settings.debug = true
+SlashCmdList.SOCIALDIARY("sightings unpack")
+Check(rawget(ns.db.characters, BOTH) ~= nil, "setting up: unpack left the stranger a line")
 SlashCmdList.SOCIALDIARY("sightings pack")
 Eq(type(ns.db.strangers[BOTH]), "string", "pack did not pack the stranger")
 mock.fire("PLAYER_LOGOUT")
-Eq(type(ns.db.strangers[BOTH]), "string", "after pack, the logout left them a table")
-ns.Strangers.Attach()
+Eq(type(SavedLines(_G.SocialDiaryCharDB.data)[BOTH]), "string", "after pack, the logout left them a table")
+ns = Relog(Saved())
 ns.db.settings.debug = false
 
 -- Delete everything: the lines go with the rest, and the stores still unpack

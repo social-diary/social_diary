@@ -259,10 +259,76 @@ local function SharedWorld(n)
     return ns, Populate(ns, n)
 end
 
+-- The packed strangers of a diary, [guid] = line, in whichever shape it is
+-- in: the map while playing, the pages once logged out
+-- (.claude/features/paged-strangers.md R2: records `guid .. "\t" .. line`
+-- joined by "\n"), or both.
+local function Lines(diary)
+    local out = {}
+    for _, page in ipairs(type(diary.strangerPages) == "table" and diary.strangerPages or {}) do
+        if type(page) == "string" then
+            for record in (page .. "\n"):gmatch("(.-)\n") do
+                local guid, line = record:match("^([^\t]+)\t(.*)$")
+                if guid then out[guid] = line end
+            end
+        end
+    end
+    for guid, line in pairs(type(diary.strangers) == "table" and diary.strangers or {}) do out[guid] = line end
+    return out
+end
+
 -- Whether someone is still on record, in either shape, without unpacking them.
 local function Has(diary, guid)
-    return (type(diary.strangers) == "table" and diary.strangers[guid] ~= nil)
-        or rawget(diary.characters, guid) ~= nil
+    return Lines(diary)[guid] ~= nil or rawget(diary.characters, guid) ~= nil
+end
+
+-- A diary (or a file holding one under `data` or `shared`) with its packed
+-- strangers as one map, `paged`, whatever shape they were saved in: two
+-- logouts write the same people into different page strings once somebody
+-- went, so files are compared this way.
+local function Normal(t)
+    t = Copy(t)
+    local function Flat(d)
+        if type(d) ~= "table" then return end
+        d.paged = Lines(d)
+        d.strangers, d.strangerPages = nil, nil
+    end
+    if type(t.data) == "table" or type(t.shared) == "table" then
+        Flat(t.data)
+        Flat(t.shared)
+    else
+        Flat(t)
+    end
+    return t
+end
+
+-- The count of `root` with every stranger 1..n left out, record, rows and
+-- line, no `strangerPages`, and a `strangers` map left empty where there
+-- was one (lead's run, 7 Dec 2026: Budget forgets them all and the empty
+-- map's key is still in the file): what the budget
+-- counts before it forgets anyone (lead's decision, 7 Dec 2026). Nobody is
+-- forgotten when the budget is below it.
+local function CountWithout(root, name, n, diaryKey)
+    local t = Copy(root)
+    local d = t[diaryKey or "data"]
+    if type(d) == "table" then
+        for i = 1, n do
+            if type(d.characters) == "table" then d.characters[Guid(i)] = nil end
+            if type(d.sightings) == "table" then d.sightings[Guid(i)] = nil end
+            if type(d.strangers) == "table" then d.strangers[Guid(i)] = nil end
+        end
+        -- Lines that are not strangers 1..n (one that cannot be read) stay.
+        local left = {}
+        for guid, line in pairs(Lines(d)) do
+            local i = tonumber(guid:match("^Player%-4620%-0D(%x+)$") or "", 16)
+            if not (i and i >= 1 and i <= n) then left[guid] = line end
+        end
+        d.strangerPages = nil
+        -- A map stays in the file, empty, once its strangers are gone (its
+        -- key is a constant); pages go whole.
+        d.strangers = (type(d.strangers) == "table" or next(left)) and left or nil
+    end
+    return Count(t, name)
 end
 
 -- Of strangers 1..n exactly the `d` seen longest ago are gone: 1..d.
@@ -292,7 +358,7 @@ end
 -- A snapshot of a diary without strangers 1..d, as the trim should leave it.
 local function Without(diary, d)
     for i = 1, d do
-        for _, store in ipairs({ "strangers", "characters", "sightings" }) do
+        for _, store in ipairs({ "strangers", "paged", "characters", "sightings" }) do
             if type(diary[store]) == "table" then diary[store][Guid(i)] = nil end
         end
     end
@@ -471,17 +537,19 @@ Eq(#stop(), 0, "ReportTrim spoke with no record at all")
 --------------------------------------------------------------------------
 Section("over the budget: the strangers seen longest ago go, and nobody else")
 
--- (the same diary: forty packed strangers, 2 values each: a GUID, a line)
--- Seven over. The design drops half the overshoot, rounded up, and counts
--- again: 4, which is enough. Fewer than 4 cannot reach the budget (a packed
--- stranger frees two values at most); more than 7 is a trim that does not
--- stop when it is under.
+-- (the same diary: forty packed strangers, 2 values each: a GUID, a line;
+-- mid-session the strangers are still the map, not pages)
+-- Seven over. The rounds forget in proportion (ceil(strangers * over /
+-- (count - count without strangers)), lead's decision 7 Dec 2026): 4 here.
+-- More than 7 is a trim that does not stop when it is under.
 local OVER = 7
 local budget = count - OVER
+Check(CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", N) <= budget,
+    "setting up: seven over is more than all the strangers together")
 acc, chr = Copy(_G.SocialDiaryDB), Copy(_G.SocialDiaryCharDB)
 dropped, constants = ns.Strangers.Budget(budget)
-Check(type(dropped) == "number" and dropped >= math.ceil(OVER / 2),
-    "seven over, too few were dropped to reach the budget: " .. tostring(dropped))
+Check(type(dropped) == "number" and dropped >= 1,
+    "seven over, nobody was dropped: " .. tostring(dropped))
 Check(dropped <= OVER, "seven over, more strangers went than values were over: " .. tostring(dropped))
 local after = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB")
 Check(after <= budget, ("after the trim the diary is still over its budget: %d > %d"):format(after, budget))
@@ -541,8 +609,8 @@ Section("strangers saved as tables are trimmed with the packed ones")
 
 do
     -- Odd strangers packed, even ones tables (seen this session, not yet
-    -- packed again). Twenty over: at least one goes, at most twenty (by the
-    -- design ten, each freeing two values or more), oldest first whatever
+    -- packed again). Twenty over: at least one goes, at most twenty (each
+    -- frees two values or more), oldest first whatever
     -- their shape. A trim that only knows the lines takes 1, 3, 5, ...
     local ns, now = World(N, true)
     local count = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB")
@@ -563,26 +631,68 @@ do
 end
 
 --------------------------------------------------------------------------
-Section("a budget nothing can reach: every stranger goes, nobody else, and the record says over")
+Section("a budget strangers alone cannot reach: nobody is forgotten, and the record says over")
+
+-- Lead's decision (7 Dec 2026, paged strangers): the file is counted once
+-- with every stranger left out first; still over then, forgetting them
+-- would lose them for nothing, so nobody goes.
+do
+    local ns, now = World(N)
+    local count = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB")
+    local without = CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", N)
+    Check(without > 1 and without < count, "setting up: the count without strangers")
+    for _, budget in ipairs({ 0, without - 1 }) do
+        local what = "a budget of " .. (budget == 0 and "0" or "one under the count without strangers")
+        _G.SocialDiaryDB.trims = {}
+        local acc, chr = Copy(_G.SocialDiaryDB), Copy(_G.SocialDiaryCharDB)
+        local dropped, constants = ns.Strangers.Budget(budget)
+        Eq(dropped, 0, what .. ": strangers were dropped")
+        Eq(constants, count, what .. ": the count returned")
+        Same(chr, Copy(_G.SocialDiaryCharDB), what .. ": the character file changed")
+        Same(NoTrims(acc), NoTrims(_G.SocialDiaryDB), what .. ": the account file changed")
+        Kept(what, ns.db)
+        Eq(#Trims(), 1, what .. " is one record")
+        RecordIs(what, Trims()[1], { t = now, dropped = 0, constants = count, over = true })
+    end
+end
+
+--------------------------------------------------------------------------
+Section("a budget strangers alone stand above: the oldest go until it is under")
 
 do
     local ns, now = World(N)
+    local count = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB")
+    local without = CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", N)
+    -- Half way between: about half the strangers have to go.
+    local budget = without + math.floor((count - without) / 2)
+    Check(budget < count and budget > without, "setting up: a budget between")
     local acc, chr = Copy(_G.SocialDiaryDB), Copy(_G.SocialDiaryCharDB)
-    local dropped, constants = ns.Strangers.Budget(0)
-    Eq(dropped, N, "a budget of 0: the strangers dropped")
-    OldestGone("a budget of 0", ns.db, N, N)
-    Eq(next(ns.db.strangers), nil, "a budget of 0 left a line")
+    local dropped, constants = ns.Strangers.Budget(budget)
+    Check(type(dropped) == "number" and dropped >= 1 and dropped < N,
+        "half way to the count without strangers dropped " .. tostring(dropped))
     local after = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB")
-    Check(after > 0, "setting up: a diary of nothing")
-    Eq(constants, after, "a budget of 0: the count returned")
-    -- The three who are no strangers were seen before every stranger, and
-    -- the diary is still over: this is where a trim that keeps going takes them.
+    Check(after <= budget, ("half way: still over the budget: %d > %d"):format(after, budget))
+    Eq(constants, after, "half way: the count returned")
+    OldestGone("half way", ns.db, N, dropped)
+    chr.data = Without(chr.data, dropped)
+    Same(chr, Copy(_G.SocialDiaryCharDB), "half way: something that is no stranger changed")
+    Same(NoTrims(acc), NoTrims(_G.SocialDiaryDB), "half way: the account file changed")
+    Kept("half way", ns.db)
+    RecordIs("half way", Trims()[1], { t = now, dropped = dropped, constants = after })
+
+    -- Exactly the count without strangers: every stranger goes, nobody else.
+    local ns2, now2 = World(N)
+    without = CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", N)
+    chr = Copy(_G.SocialDiaryCharDB)
+    dropped, constants = ns2.Strangers.Budget(without)
+    Eq(dropped, N, "a budget of the count without strangers: the strangers dropped")
+    OldestGone("the count without strangers", ns2.db, N, N)
+    after = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB")
+    Check(after <= without, ("the count without strangers: still over: %d > %d"):format(after, without))
     chr.data = Without(chr.data, N)
-    Same(chr, Copy(_G.SocialDiaryCharDB), "a budget of 0: something that is no stranger was dropped")
-    Same(NoTrims(acc), NoTrims(_G.SocialDiaryDB), "a budget of 0: the account file lost something")
-    Kept("a budget of 0", ns.db)
-    Eq(#Trims(), 1, "a budget of 0 is one record")
-    RecordIs("a budget of 0", Trims()[1], { t = now, dropped = N, constants = after, over = true })
+    Same(chr, Copy(_G.SocialDiaryCharDB), "the count without strangers: something that is no stranger changed")
+    Kept("the count without strangers", ns2.db)
+    RecordIs("the count without strangers", Trims()[1], { t = now2, dropped = N, constants = after })
 end
 
 --------------------------------------------------------------------------
@@ -668,8 +778,12 @@ end
 -- logout comes, as after a session that saw them), and PLAYER_LOGOUT under
 -- `budget` (nil: the default). Two calls make the same diary to the second:
 -- one under the default budget says what the other should have left.
-local function Logout(n, budget, held)
+local function Logout(n, budget, held, failPages, prepare)
     local ns, now = World(n)
+    if prepare then prepare(ns, now) end
+    -- The next `failPages` Page calls raise (ns._test.FailStrangerPage, the
+    -- paged-strangers build's hook): 2 saves the diary in the map's shape.
+    if failPages then ns._test.FailStrangerPage = failPages end
     local was = {}
     for i = 1, n do
         was[i] = { record = Copy(ns.Characters.Get(Guid(i))), rows = Copy(ns.Sightings.For(Guid(i))) }
@@ -685,76 +799,56 @@ local function Logout(n, budget, held)
 end
 
 --------------------------------------------------------------------------
-Section("a logout over the budget: trimmed after packing, the rest as it would have been")
+Section("a logout over the budget, its strangers paged: nobody is forgotten, the record says over")
 
 local control = Logout(N)
 Eq(type(control.acc.trims), "table", "trims has no default")
 Eq(next(control.acc.trims), nil, "a logout under the default budget wrote a record")
+local controlLines = Lines(control.chr.data)
 for i = 1, N do
-    Eq(type(control.chr.data.strangers[Guid(i)]), "string", "a logout under the default budget lost stranger " .. i)
+    Eq(type(controlLines[Guid(i)]), "string", "a logout under the default budget lost stranger " .. i)
 end
 local count0 = Count(control.chr, "SocialDiaryCharDB")
+-- The count as saved, every stranger left out. Logged out the strangers
+-- are pages (.claude/features/paged-strangers.md), forty in one: they
+-- cost a few constants, not eighty.
+local without0 = CountWithout(control.chr, "SocialDiaryCharDB", N)
+Check(count0 > without0 + 1, ("setting up: the strangers cost the saved file %d constants"):format(count0 - without0))
 
--- Seven over the count of the diary as saved, that is, as packed. A trim
--- that runs before the packing counts forty strangers as tables, finds
--- itself far more than seven over, and drops more than seven.
-budget = count0 - OVER
-local trimmed = Logout(N, budget)
-local saved = _G.SocialDiaryCharDB
-after = Count(saved, "SocialDiaryCharDB")
-Check(after <= budget, ("the saved file is over its budget: %d > %d"):format(after, budget))
-Eq(#Trims(), 1, "a trimmed logout is one record")
-local rec = Trims()[1]
-dropped = rec.dropped
-Check(type(dropped) == "number" and dropped >= math.ceil(OVER / 2) and dropped <= OVER,
-    "a logout seven over dropped " .. tostring(dropped))
-RecordIs("a trimmed logout", rec, { t = trimmed.now, dropped = dropped, constants = after })
-OldestGone("a trimmed logout", saved.data, N, dropped)
--- What is left is, value for value, what the logout under the default
--- budget left, less the strangers gone: the lines, the diary, the buffer,
--- the journey, the settings, the user's own.
-local expected = Copy(control.chr)
-expected.data = Without(expected.data, dropped)
-Same(expected, trimmed.chr, "a trimmed logout: the character file differs from an untrimmed one by more than the strangers gone")
-Same(NoTrims(control.acc), NoTrims(trimmed.acc), "a trimmed logout: the account file differs by more than the record")
-for _, guid in ipairs(PROTECTED) do
-    Check(saved.data.characters[guid] ~= nil and saved.data.sightings[guid] ~= nil,
-        "a trimmed logout took someone who is no stranger: " .. guid)
+-- Review decision (7 Dec 2026): paged, a stranger is a sliver of a
+-- constant, so the budget never forgets them; it only writes down that the
+-- diary stayed over, for the next login to tell. Both ways over: by more
+-- than the strangers cost, and by less (forgetting all of them would get
+-- under). A trim that runs before the packing, or forgets in proportion
+-- under pages, drops somebody here.
+local trimmed
+for _, b in ipairs({ without0 - 1, without0 + 1, count0 - 1 }) do
+    local what = ("a paged logout %d over"):format(count0 - b)
+    local over = Logout(N, b)
+    Eq(#Trims(), 1, what .. ": not one record")
+    local rec = Trims()[1]
+    RecordIs(what, rec, { t = over.now, dropped = 0, constants = Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB"),
+        over = true })
+    Same(Normal(control.chr), Normal(over.chr), what .. ": the character file changed")
+    Same(NoTrims(control.acc), NoTrims(over.acc), what .. ": the account file differs by more than the record")
+    for i = 1, N do
+        Eq(type(Lines(_G.SocialDiaryCharDB.data)[Guid(i)]), "string", what .. ": stranger " .. i .. " is gone")
+    end
+    trimmed = over
 end
-Kept("a trimmed logout", saved.data)
-Check(saved.data.diary[DIARY] ~= nil, "a trimmed logout took a diary entry")
-Check(saved.data.interactions[DEALT] ~= nil, "a trimmed logout took the buffer's rows")
-Check(_G.SocialDiaryDB.own[ALT] ~= nil, "a trimmed logout took one of the user's own")
+budget = count0 - 1
 
--- A second logout straight after, under the same budget: already under,
--- so nobody else goes and no second record.
-do
-    local lines = Copy(saved.data.strangers)
-    trimmed.ns.Strangers.Attach()
-    trimmed.ns.CONSTANT_BUDGET = budget
-    mock.fire("PLAYER_LOGOUT")
-    trimmed.ns.CONSTANT_BUDGET = default
-    Eq(#Trims(), 1, "a second logout, already under the budget, wrote a record")
-    Same(lines, Copy(_G.SocialDiaryCharDB.data.strangers), "a second logout, already under the budget, dropped somebody")
-    Check(Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB") <= budget, "a second logout left the file over its budget")
-end
-
--- The next login: the lines left unpack to the same people as before the
--- logout, those gone are nobody, and the login itself trims nothing and
--- has nothing to say about it.
+-- The next login: everyone as before, and the login says once that the
+-- diary stayed over.
 do
     local plain, saidPlain = Relog(control.text)
     Eq(plain.Characters.FullName(Guid(1)), "Vera Holt1", "setting up: an untrimmed diary after a login")
     local fresh, said = Relog(trimmed.text)
-    Eq(#said, #saidPlain, "the login after a trim that was enough printed a line")
+    Eq(#said, #saidPlain + 1, "the login after a paged logout that stayed over is not one chat line more")
     Eq(#Trims(), 1, "the login wrote a record")
-    Eq(Trims()[1].told, nil, "the login marked a record it did not tell")
-    for i = 1, dropped do
-        Eq(fresh.Characters.Get(Guid(i)), nil, "after a login, stranger " .. i .. " who was dropped is on record")
-        Eq(#fresh.Sightings.For(Guid(i)), 0, "after a login, stranger " .. i .. " who was dropped has sightings")
-    end
-    for i = dropped + 1, N do
-        Eq(type(fresh.db.strangers[Guid(i)]), "string", "after a login, stranger " .. i .. " is not a line")
+    Eq(Trims()[1].told, true, "the login did not mark the record told")
+    for i = 1, N do
+        Eq(type(rawget(fresh.db.strangers, Guid(i))), "string", "after a login, stranger " .. i .. " is not a line")
         Same(trimmed.was[i].record, Copy(fresh.Characters.Get(Guid(i))), "after a login, stranger " .. i .. "'s record")
         Same(trimmed.was[i].rows, Copy(fresh.Sightings.For(Guid(i))), "after a login, stranger " .. i .. "'s rows")
     end
@@ -767,6 +861,287 @@ do
     Check(fresh.Import.KeepsPerson(IMPORTED), "after a login, the import no longer keeps its person")
     Check(fresh.Characters.Get(ME) ~= nil, "after a login, the character's own record")
     Eq(#fresh.Sightings.For(DIARY), 1, "after a login, the diary entry's sighting")
+
+    -- Logged out again under the same budget: still nobody, one record
+    -- (it takes the place of the last), told already.
+    fresh.CONSTANT_BUDGET = budget
+    mock.fire("PLAYER_LOGOUT")
+    fresh.CONSTANT_BUDGET = default
+    Eq(#Trims(), 1, "a second paged logout over the budget: the list grew")
+    Eq(Trims()[1].dropped, 0, "a second paged logout over the budget forgot somebody")
+    Eq(Trims()[1].told, true, "a second paged logout over the budget lost the told")
+    local lines = Lines(_G.SocialDiaryCharDB.data)
+    for i = 1, N do Check(lines[Guid(i)] ~= nil, "a second paged logout lost stranger " .. i) end
+end
+
+--------------------------------------------------------------------------
+Section("a paged logout over the budget forgets the strangers still tables, oldest first, never a line")
+
+-- Second review (7 Dec 2026): paged, the budget forgets only strangers
+-- Pack could not put into a line (a field the line does not know), oldest
+-- first, until the file is under; every paged line stays. Over for what is
+-- no stranger, and no such table to forget: nobody (the section above).
+do
+    local TABLES = 20
+    local function Odd(j) return Guid(600 + j) end
+    -- Twenty strangers whose records carry a field no line knows, so each
+    -- stays a table; the higher the number, the later seen, all seen before
+    -- any packed stranger (a trim that takes "the oldest" across both
+    -- shapes, or lines first, takes the wrong ones).
+    -- And BOTH, a table whose GUID has a line beside it that will not
+    -- open (so Pack cannot merge the two), seen before everyone: never
+    -- forgotten while paged.
+    local BOTH = Guid(650)
+    local function Tables(ns, now)
+        for j = 1, TABLES do
+            local at = now - 4 * DAY + j * 60
+            Meet(ns, Odd(j), "Wren", "Tally" .. j, at)
+            rawget(ns.db.characters, Odd(j)).mood = "wary " .. j
+        end
+        Meet(ns, BOTH, "Wren", "Twice", now - 5 * DAY)
+        rawget(ns.db.characters, BOTH).mood = "both"
+        ns.db.strangers[BOTH] = "not a line at all"
+    end
+    local control = Logout(N, nil, false, nil, Tables)
+    Check(control.chr.data.characters[BOTH] ~= nil, "setting up: the table beside a line was not saved")
+    Eq(Lines(control.chr.data)[BOTH], "not a line at all", "setting up: the line beside a table was not saved")
+    for j = 1, TABLES do
+        Check(control.chr.data.characters[Odd(j)] ~= nil, "setting up: stranger table " .. j .. " was not saved as a table")
+        Eq(Lines(control.chr.data)[Odd(j)], nil, "setting up: stranger table " .. j .. " went into a line")
+    end
+    local count = Count(control.chr, "SocialDiaryCharDB")
+    -- The file without the tables (records and rows): what forgetting them
+    -- all would come to.
+    local bare = Copy(control.chr)
+    for j = 1, TABLES do bare.data.characters[Odd(j)], bare.data.sightings[Odd(j)] = nil, nil end
+    local withoutTables = Count(bare, "SocialDiaryCharDB")
+    Check(count - withoutTables >= TABLES, "setting up: twenty tables cost too little to trim by")
+    local b = withoutTables + math.floor((count - withoutTables) / 2)
+
+    local trimmed = Logout(N, b, false, nil, Tables)
+    local saved = _G.SocialDiaryCharDB
+    local after = Count(saved, "SocialDiaryCharDB")
+    Check(after <= b, ("tables over the budget: the saved file is still over: %d > %d"):format(after, b))
+    local rec = Trims()[1]
+    Check(type(rec) == "table" and type(rec.dropped) == "number" and rec.dropped >= 1 and rec.dropped < TABLES,
+        "tables over the budget: dropped " .. tostring(rec and rec.dropped))
+    local d = rec and rec.dropped or 0
+    for j = 1, TABLES do
+        if j <= d then
+            Eq(saved.data.characters[Odd(j)], nil, "tables over the budget: table " .. j .. ", among the oldest, stayed")
+            Eq(saved.data.sightings[Odd(j)], nil, "tables over the budget: table " .. j .. " went and its rows stayed")
+        else
+            Check(saved.data.characters[Odd(j)] ~= nil, "tables over the budget: table " .. j .. ", seen later, went")
+        end
+    end
+    local lines = Lines(saved.data)
+    for i = 1, N do
+        Eq(lines[Guid(i)], Lines(control.chr.data)[Guid(i)], "tables over the budget: paged stranger " .. i .. " was touched")
+    end
+    Check(saved.data.characters[BOTH] ~= nil, "tables over the budget: the table beside a line was forgotten")
+    Eq(lines[BOTH], "not a line at all", "tables over the budget: the line beside a table was forgotten")
+    RecordIs("tables over the budget", rec, { t = trimmed.now, dropped = d, constants = after })
+    local expected = Normal(control.chr)
+    for j = 1, d do expected.data.characters[Odd(j)], expected.data.sightings[Odd(j)] = nil, nil end
+    Same(expected, Normal(trimmed.chr), "tables over the budget: something else changed")
+    Kept("tables over the budget", saved.data)
+
+    -- Forgetting every table would still leave it over: nobody, the record
+    -- says over (pages are never forgotten, so they count either way).
+    local tooFar = Logout(N, withoutTables - 1, false, nil, Tables)
+    local rec2 = Trims()[1]
+    Eq(rec2 and rec2.dropped, 0, "over even without the tables: somebody was forgotten")
+    Eq(rec2 and rec2.over, true, "over even without the tables: the record does not say over")
+    Same(Normal(control.chr), Normal(tooFar.chr), "over even without the tables: the file changed")
+end
+
+--------------------------------------------------------------------------
+Section("past the hard limit, the forgettable strangers go even when the budget is out of reach")
+
+-- Third review (7 Dec 2026): the budget's "nobody, when it cannot help"
+-- stops at ns.CONSTANT_LIMIT. A file past the limit is not loaded at all
+-- (ns.CONSTANT_LIMIT, Core/DB.lua), so whoever can be forgotten goes:
+-- the rounds aim at the count without them, so all of them in practice.
+-- Paged lines never. Small numbers: both bounds lowered.
+do
+    local TABLES = 20
+    local function Odd(j) return Guid(620 + j) end
+    local function Tables(limit)
+        return function(ns, now)
+            for j = 1, TABLES do
+                Meet(ns, Odd(j), "Wren", "Holloway" .. j, now - 4 * DAY + j * 60)
+                rawget(ns.db.characters, Odd(j)).mood = "late " .. j
+            end
+            if limit then ns.CONSTANT_LIMIT = limit end
+        end
+    end
+    local function Bare(chr)
+        local bare = Copy(chr)
+        for j = 1, TABLES do bare.data.characters[Odd(j)], bare.data.sightings[Odd(j)] = nil, nil end
+        return Count(bare, "SocialDiaryCharDB")
+    end
+
+    for _, shape in ipairs({ "paged", "map" }) do
+        local fail = shape == "map" and 2 or nil
+        local handler = _G.geterrorhandler
+        _G.geterrorhandler = function() return function() end end
+        local control = Logout(N, nil, false, fail, Tables())
+        local count = Count(control.chr, "SocialDiaryCharDB")
+        local without = Bare(control.chr)
+        Check(count - without >= TABLES, shape .. ": setting up: the tables cost too little")
+        -- A budget below the file without any stranger (lines or tables):
+        -- by the budget alone, nobody goes.
+        local floor_ = CountWithout(control.chr, "SocialDiaryCharDB", N) - (count - without) - 5
+        local limit = without + math.floor((count - without) / 2)
+
+        -- Past the limit: tables go, oldest first, until under it.
+        local trimmed = Logout(N, floor_, false, fail, Tables(limit))
+        _G.geterrorhandler = handler
+        local saved = _G.SocialDiaryCharDB
+        local after = Count(saved, "SocialDiaryCharDB")
+        local what = shape .. " past the limit"
+        Check(after <= limit, ("%s: still past the limit: %d > %d"):format(what, after, limit))
+        -- Past the limit, the rounds aim at the count without every
+        -- forgettable stranger ("pages", 7 Dec 2026): all of them go at
+        -- once. Paged, that is the tables; saved as a map, the lines too.
+        local rec = Trims()[1]
+        local d = rec and rec.dropped or 0
+        local all = shape == "paged" and TABLES or TABLES + N
+        Eq(d, all, what .. ": not every forgettable stranger went")
+        Eq(rec and rec.over, true, what .. ": the record does not say over (the budget is still out of reach)")
+        for j = 1, TABLES do
+            Eq(saved.data.characters[Odd(j)], nil, what .. ": table " .. j .. " stayed")
+        end
+        local lines, was = Lines(saved.data), Lines(control.chr.data)
+        for i = 1, N do
+            if shape == "paged" then
+                Eq(lines[Guid(i)], was[Guid(i)], what .. ": paged stranger " .. i .. "'s line was touched")
+            else
+                Eq(lines[Guid(i)], nil, what .. ": map-shaped stranger " .. i .. " stayed")
+            end
+        end
+        Kept(what, saved.data)
+
+        -- Over the budget, under the limit: nobody, the record says over.
+        _G.geterrorhandler = function() return function() end end
+        local under = Logout(N, floor_, false, fail, Tables(count + 10))
+        _G.geterrorhandler = handler
+        local rec2 = Trims()[1]
+        Eq(rec2 and rec2.dropped, 0, shape .. " under the limit: somebody was forgotten")
+        Eq(rec2 and rec2.over, true, shape .. " under the limit: the record does not say over")
+        Same(Normal(control.chr), Normal(under.chr), shape .. " under the limit: the file changed")
+    end
+end
+
+--------------------------------------------------------------------------
+Section("paged, lines Page could not page are forgotten like tables, oldest first")
+
+-- A line with a raw tab that cannot be read whole (its names torn, its head
+-- still says when) is neither fixed nor unpacked, so Page leaves it in the
+-- map. Paged, the budget treats such lines as it treats tables: forgotten
+-- oldest first; a paged line never.
+do
+    local KEPT = 20
+    local function Torn(j) return Guid(680 + j) end
+    local function Tear(ns, now)
+        for j = 1, KEPT do
+            Meet(ns, Torn(j), "Ines", "Roe" .. j, now - 4 * DAY + j * 60)
+            rawget(ns.db.characters, Torn(j)).guild = "Ash\tOak"
+        end
+        ns.Strangers.Pack()
+        for j = 1, KEPT do
+            local line = ns.db.strangers[Torn(j)]
+            Check(type(line) == "string" and line:find("%09", 1, true), "setting up: torn stranger " .. j .. " not packed")
+            local a = line:find(";", 1, true)
+            local b = line:find(";", a + 1, true)
+            ns.db.strangers[Torn(j)] = (line:sub(1, a) .. "Ines,Roe,x,y" .. line:sub(b)):gsub("%%09", "\t")
+        end
+    end
+    local control = Logout(N, nil, false, nil, Tear)
+    local diary = control.chr.data
+    for j = 1, KEPT do
+        Eq(type(diary.strangers) == "table" and type(diary.strangers[Torn(j)]), "string",
+            "setting up: torn stranger " .. j .. " is not kept in the map")
+    end
+    local count = Count(control.chr, "SocialDiaryCharDB")
+    local bare = Copy(control.chr)
+    for j = 1, KEPT do bare.data.strangers[Torn(j)] = nil end
+    local without = Count(bare, "SocialDiaryCharDB")
+    Check(count - without >= KEPT, "setting up: the kept lines cost too little")
+    local b = without + math.floor((count - without) / 2)
+
+    local trimmed = Logout(N, b, false, nil, Tear)
+    local saved = _G.SocialDiaryCharDB
+    local after = Count(saved, "SocialDiaryCharDB")
+    Check(after <= b, ("kept lines over the budget: still over: %d > %d"):format(after, b))
+    local rec = Trims()[1]
+    local d = rec and rec.dropped or 0
+    Check(d >= 1 and d < KEPT, "kept lines over the budget: dropped " .. tostring(rec and rec.dropped))
+    local map = type(saved.data.strangers) == "table" and saved.data.strangers or {}
+    for j = 1, KEPT do
+        if j <= d then
+            Eq(map[Torn(j)], nil, "kept lines: line " .. j .. ", among the oldest, stayed")
+        else
+            Eq(map[Torn(j)], diary.strangers[Torn(j)], "kept lines: line " .. j .. ", seen later, went or changed")
+        end
+    end
+    local lines, was = Lines(saved.data), Lines(diary)
+    for i = 1, N do
+        Eq(lines[Guid(i)], was[Guid(i)], "kept lines over the budget: paged stranger " .. i .. " was touched")
+    end
+    Kept("kept lines over the budget", saved.data)
+end
+
+--------------------------------------------------------------------------
+Section("Limit without the tables flag (Characters.Prune) forgets lines and tables alike")
+
+do
+    local ns = World(N, true)
+    local went = ns.Strangers.Limit(N - 6)
+    Eq(went, 6, "Limit(N - 6) on a mixed diary")
+    OldestGone("Limit, mixed shapes", ns.db, N, 6)
+    local tables, lines = 0, 0
+    for i = 1, 6 do
+        if i % 2 == 1 then lines = lines + 1 else tables = tables + 1 end
+    end
+    Check(lines == 3 and tables == 3, "setting up: the six oldest are not three of each shape")
+    -- And through the login's prune, at the default limit.
+    ns.db.settings.strangerLimit = N - 10
+    ns.Characters.Prune()
+    OldestGone("Characters.Prune at the limit", ns.db, N, 10)
+end
+
+--------------------------------------------------------------------------
+Section("a logout whose paging failed twice is saved as a map, and forgets in proportion")
+
+-- Only in the map's shape can forgetting strangers help (two constants
+-- each): over, and under once they are left out, the oldest go until the
+-- file is under.
+do
+    local handler = _G.geterrorhandler
+    _G.geterrorhandler = function() return function() end end
+    local map = Logout(N, nil, false, 2)
+    Eq(next(map.chr.data.strangerPages or {}), nil, "setting up: paging failing twice still wrote pages")
+    Eq(type(map.chr.data.strangers), "table", "setting up: paging failing twice saved no map")
+    local count = Count(map.chr, "SocialDiaryCharDB")
+    local without = CountWithout(map.chr, "SocialDiaryCharDB", N)
+    Check(count - without >= 2 * N, ("setting up: forty strangers as a map cost %d constants"):format(count - without))
+    local b = without + math.floor((count - without) / 2)
+    local trimmed = Logout(N, b, false, 2)
+    _G.geterrorhandler = handler
+    local saved = _G.SocialDiaryCharDB
+    Eq(type(saved.data.strangers), "table", "the trimmed logout was not saved as a map")
+    local after = Count(saved, "SocialDiaryCharDB")
+    Check(after <= b, ("a map-shaped logout: the saved file is over its budget: %d > %d"):format(after, b))
+    local rec = Trims()[1]
+    Check(type(rec) == "table" and type(rec.dropped) == "number" and rec.dropped >= 1 and rec.dropped < N,
+        "a map-shaped logout half way dropped " .. tostring(rec and rec.dropped))
+    RecordIs("a map-shaped logout", rec, { t = trimmed.now, dropped = rec.dropped, constants = after })
+    OldestGone("a map-shaped logout", saved.data, N, rec.dropped)
+    local expected = Normal(map.chr)
+    expected.data = Without(expected.data, rec.dropped)
+    Same(expected, Normal(trimmed.chr), "a map-shaped logout: something that is no stranger changed")
+    Kept("a map-shaped logout", saved.data)
 end
 
 --------------------------------------------------------------------------
@@ -774,7 +1149,7 @@ Section("a held logout (strangers saved as tables) is trimmed too")
 
 do
     local control = Logout(N, nil, true)
-    Eq(next(control.chr.data.strangers or {}), nil, "setting up: a held logout packed a stranger")
+    Eq(next((Lines(control.chr.data))), nil, "setting up: a held logout packed a stranger")
     for i = 1, N do
         Check(control.chr.data.characters[Guid(i)] ~= nil, "setting up: a held logout lost stranger " .. i)
     end
@@ -782,7 +1157,7 @@ do
     local count = Count(control.chr, "SocialDiaryCharDB")
     Check(count > count0, "setting up: tables cost no more than lines")
 
-    -- Thirty over: by the design fifteen go at once, and that is plenty.
+    -- Thirty over: tables cost several constants each, so a few go.
     local OVER = 30
     local trimmed = Logout(N, count - OVER, true)
     local saved = _G.SocialDiaryCharDB
@@ -793,10 +1168,10 @@ do
     Check(type(dropped) == "number" and dropped >= 1 and dropped <= OVER, "a held logout thirty over dropped " .. tostring(dropped))
     RecordIs("a held logout", Trims()[1], { t = trimmed.now, dropped = dropped, constants = after })
     OldestGone("a held logout", saved.data, N, dropped)
-    Eq(next(saved.data.strangers or {}), nil, "a held, trimmed logout packed a stranger")
-    local expected = Copy(control.chr)
+    Eq(next((Lines(saved.data))), nil, "a held, trimmed logout packed a stranger")
+    local expected = Normal(control.chr)
     expected.data = Without(expected.data, dropped)
-    Same(expected, trimmed.chr, "a held logout: the character file differs by more than the strangers gone")
+    Same(expected, Normal(trimmed.chr), "a held logout: the character file differs by more than the strangers gone")
     Same(NoTrims(control.acc), NoTrims(trimmed.acc), "a held logout: the account file differs by more than the record")
 
     -- And the people left are the people they were.
@@ -927,7 +1302,8 @@ do
     Eq(#Trims(), 1, "a trim that was enough did not take the over record's place")
     Eq(Trims()[1].over, nil, "a trim that was enough is marked over")
     Eq(Trims()[1].told, nil, "a trim that was enough kept the told of the logout before")
-    Eq((ns.Strangers.Budget(0)), 4, "setting up: over again")
+    -- Over again, further than strangers can help: nobody goes, the record says so.
+    Eq((ns.Strangers.Budget(0)), 0, "over again: a budget of 0 forgot somebody")
     Eq(#Trims(), 2, "over after a trim that was enough: two records")
     local stop = Listen()
     ns.ReportTrim()
@@ -947,7 +1323,8 @@ do
         end
         Check(victim ~= nil, "setting up: a stranger saved as a table")
         rawget(ns.db.characters, victim).lastSeen = bad
-        local ok, dropped = pcall(ns.Strangers.Budget, 0)
+        -- Every stranger has to go to reach it.
+        local ok, dropped = pcall(ns.Strangers.Budget, CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", 6))
         Check(ok, what .. ": the trim raised -- " .. tostring(dropped))
         Eq(dropped, 6, what .. ": the strangers dropped")
         local okLimit, why = pcall(ns.Strangers.Limit, 0)
@@ -992,19 +1369,19 @@ do
     -- file it measures, and the rule is strict: the file WITH the record
     -- ends at or under the budget. So the overshoot to work off is the
     -- three plus whatever the record adds, at most `cost`.
-    --   fewer than ceil(3 / 2): cannot reach the budget, a packed stranger
-    --     frees two values at most. A build that counts the character file
-    --     (far smaller without its pebbles) drops nobody and fails here.
-    --   more than 3 + cost: the design's halving never drops more strangers
-    --     than values were over. A build that drops far more than needed
+    --   nobody: a build that counts the character file (far smaller
+    --     without its pebbles) drops nobody and fails here.
+    --   more than 3 + cost: a packed stranger frees two values or more
+    --     while the strangers are the map (mid-session), so the rounds
+    --     never need more. A build that drops far more than needed
     --     (everyone, say: forty) fails here.
     local OVER = 3
     local cost = RecordCost()
     Check(cost >= 1 and OVER + cost < N / 2, "setting up: a record's cost (" .. cost .. ") proves nothing against forty strangers")
     local budget = count - OVER
     dropped, constants = ns.Strangers.Budget(budget)
-    Check(type(dropped) == "number" and dropped >= math.ceil(OVER / 2),
-        "a shared diary three over dropped too few to reach the budget: " .. tostring(dropped))
+    Check(type(dropped) == "number" and dropped >= 1,
+        "a shared diary three over dropped nobody: " .. tostring(dropped))
     Check(dropped <= OVER + cost, ("a shared diary three over (and a record of at most %d) dropped %s")
         :format(cost, tostring(dropped)))
     OldestGone("a shared diary", ns.db, N, dropped)
@@ -1028,19 +1405,17 @@ do
         Check(rawget(ns.db.characters, guid) ~= nil, "a shared diary: the trim took someone who is no stranger: " .. guid)
     end
 
-    -- At logout, the same file: ten under what it holds now (a margin, for
-    -- whatever else a logout writes), so somebody has to go, and the file
-    -- with its second record ends at or under the budget.
-    local lines = 0
-    for _ in pairs(ns.db.strangers) do lines = lines + 1 end
-    Eq(lines, N - dropped, "setting up: the lines left")
+    -- At logout, the same file paged: the strangers left are one page, a
+    -- few constants. Under a budget below the file without them, nobody
+    -- goes, the record (in the account file, the one counted) says over and
+    -- shared, and the pages hold everyone left.
+    local left = N - dropped
     local first = Trims()[1]
-    count = Count(_G.SocialDiaryDB, "SocialDiaryDB")
-    cost = RecordCost()
-    local MARGIN = 10
-    budget = count - MARGIN
     local default = ns.CONSTANT_BUDGET
-    ns.CONSTANT_BUDGET = budget
+    -- The count without strangers, taken before the logout: the logout
+    -- itself writes nothing else into the account file but the record.
+    local without = CountWithout(_G.SocialDiaryDB, "SocialDiaryDB", N, "shared")
+    ns.CONSTANT_BUDGET = without - 1
     mock.fire("PLAYER_LOGOUT")
     ns.CONSTANT_BUDGET = default
     Eq(#Trims(), 2, "a shared diary over at logout: no second record")
@@ -1050,17 +1425,16 @@ do
     end
     Check(second ~= nil, "a shared diary over at logout: the first record was replaced")
     after = Count(_G.SocialDiaryDB, "SocialDiaryDB")
-    Check(after <= budget, ("a shared diary at logout: the saved file with its records is over its budget: %d > %d")
-        :format(after, budget))
-    Check(type(second.dropped) == "number" and second.dropped >= 1, "a shared diary over at logout: nobody went")
-    RecordIs("a shared diary at logout", second, { t = now, dropped = second.dropped, constants = second.constants, shared = true })
+    RecordIs("a shared diary at logout", second, { t = now, dropped = 0, constants = second.constants, shared = true,
+        over = true })
     Check(second.constants == after or second.constants == after + 1,
         ("a shared diary at logout: the record states %s, the file holds %d"):format(tostring(second.constants), after))
-    -- Whatever the logout itself wrote before the trim, the trim stops once
-    -- it is under: it ends no further under than the margin and a record.
-    Check(budget - after <= MARGIN + cost, ("a shared diary at logout: trimmed %d under its budget"):format(budget - after))
-    OldestGone("a shared diary at logout", _G.SocialDiaryDB.shared, N, dropped + second.dropped)
-    Check(dropped + second.dropped < N, "a shared diary at logout: every stranger went")
+    local paged = Lines(_G.SocialDiaryDB.shared)
+    Eq(_G.SocialDiaryDB.shared.strangers, nil, "a shared diary at logout: the map is saved beside the pages")
+    local n = 0
+    for _ in pairs(paged) do n = n + 1 end
+    Eq(n, left, "a shared diary at logout: the pages do not hold everyone left")
+    OldestGone("a shared diary at logout", _G.SocialDiaryDB.shared, N, dropped)
 end
 
 --------------------------------------------------------------------------
@@ -1115,8 +1489,11 @@ do
     Eq(dropped, 0, "an unsaved session: Budget dropped somebody")
     Same(acc, Copy(_G.SocialDiaryDB), "an unsaved session: the account file changed (a record?)")
     Same(chr, Copy(_G.SocialDiaryCharDB), "an unsaved session: the character file changed")
-    -- (and the same call once the flag is off does trim: the check above can fail)
-    Eq((ns.Strangers.Budget(0)), N, "setting up: the same diary, saved, is trimmed")
+    -- (and the same call once the flag is off does trim: the check above can
+    -- fail. A budget of 0 forgets nobody now, the file being over without
+    -- its strangers too, so the budget is the count without them.)
+    Eq((ns.Strangers.Budget(CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", N))), N,
+        "setting up: the same diary, saved, is trimmed")
 
     -- A diary from a newer version (save guard G2), its strangers tables:
     -- read from a copy and never written. A whole login and logout under a
@@ -1148,15 +1525,15 @@ do
     mock.fire("PLAYER_LOGIN")
     later.CONSTANT_BUDGET = 0
     Eq((later.Strangers.Budget()), 0, "a newer save: Budget dropped somebody")
+    -- Read before the logout: once Close has run nothing unpacks (RV7).
+    Check(later.Characters.Get(R1) ~= nil and later.Characters.Get(R2) ~= nil,
+        "a newer save: the session's own copy was trimmed")
     mock.fire("PLAYER_LOGOUT")
     later.CONSTANT_BUDGET = 200000
     Same(aheadAsSaved, ahead, "a newer save was changed by a logout over the budget")
     local account = _G.SocialDiaryDB
     Check(type(account) ~= "table" or type(account.trims) ~= "table" or next(account.trims) == nil,
         "a newer save: a record was written")
-    later.Strangers.Attach()
-    Check(later.Characters.Get(R1) ~= nil and later.Characters.Get(R2) ~= nil,
-        "a newer save: the session's own copy was trimmed")
 end
 
 --------------------------------------------------------------------------
@@ -1193,8 +1570,11 @@ do
         Eq(getmetatable(diary.characters), nil, what .. ": the records were not left a plain table")
         Eq(getmetatable(diary.sightings), nil, what .. ": the sightings were not left a plain table")
         Saved()     -- every saved table, plain
+        -- Pages are written before the budget (paged strangers R7).
+        Eq(diary.strangers, nil, what .. ": the map is saved beside the pages")
+        local lines = Lines(diary)
         for i = 1, N do
-            Eq(type(diary.strangers[Guid(i)]), "string", what .. ": stranger " .. i .. " has no line")
+            Eq(type(lines[Guid(i)]), "string", what .. ": stranger " .. i .. " has no line")
             Eq(rawget(diary.characters, Guid(i)), nil, what .. ": stranger " .. i .. " was not packed")
         end
         for _, guid in ipairs(PROTECTED) do
@@ -1249,10 +1629,11 @@ do
     Left("one over")
     Eq(constants, Count(_G.SocialDiaryCharDB, "SocialDiaryCharDB"), "the count returned, beside two lines that cannot be read")
 
-    -- A budget of 0: every stranger that can be read goes, the two stay,
-    -- and so does everyone who is no stranger.
+    -- The count without every stranger that can be read (the two that
+    -- cannot are no strangers to forget, and stay in it): they all go, the
+    -- two stay, and so does everyone who is no stranger.
     local acc, chr = Copy(_G.SocialDiaryDB), Copy(_G.SocialDiaryCharDB)
-    ok, dropped, constants = pcall(ns.Strangers.Budget, 0)
+    ok, dropped, constants = pcall(ns.Strangers.Budget, CountWithout(_G.SocialDiaryCharDB, "SocialDiaryCharDB", N))
     Check(ok, "a line that cannot be read stopped the trim under a budget of 0 -- " .. tostring(dropped))
     Eq(dropped, N - 1, "a budget of 0, beside two lines that cannot be read")
     OldestGone("a budget of 0, beside two lines that cannot be read", ns.db, N, N)
@@ -1265,7 +1646,7 @@ do
         if rec.dropped == N - 1 then newest = rec end
     end
     RecordIs("a budget of 0, beside two lines that cannot be read", newest,
-        { t = now, dropped = N - 1, constants = constants, over = true })
+        { t = now, dropped = N - 1, constants = constants })
 
     -- And through a logout, which packs first: still there, still plain.
     local default = ns.CONSTANT_BUDGET
@@ -1273,8 +1654,9 @@ do
     ok = pcall(mock.fire, "PLAYER_LOGOUT")
     ns.CONSTANT_BUDGET = default
     Check(ok, "a line that cannot be read stopped the logout")
-    Eq(_G.SocialDiaryCharDB.data.strangers[BAD], "not a line at all", "a logout dropped text that is no line")
-    Eq(_G.SocialDiaryCharDB.data.strangers[HEADLESS], headless, "a logout dropped a line without its head")
+    local kept = Lines(_G.SocialDiaryCharDB.data)
+    Eq(kept[BAD], "not a line at all", "a logout dropped text that is no line")
+    Eq(kept[HEADLESS], headless, "a logout dropped a line without its head")
     Eq(getmetatable(_G.SocialDiaryCharDB.data.characters), nil, "beside lines that cannot be read, the records were not left plain")
 end
 

@@ -4,15 +4,19 @@
 -- hatched), the free room bare, a pencil tick where "Keep at most" would
 -- bring it, a note past the end, a rubric hatch past the edge when over.
 --
+-- Held back from the Memory page (the user, 7 Dec 2026): these check the
+-- component on a frame of its own, and that the page shows none.
+--
 -- Written from the design. The frame's fields, as the UI engineer named
 -- them (UI/Settings/Room.lua): room.strip, room.label (the caption),
 -- room.segments[part] (.x, .w, shown or not), room.legend[part],
 -- room.over (the overflow hatch), room.tick (anchored TOP to the strip's
 -- TOPLEFT at x), room.arrow, room.beyond, room.counting, room.result,
--- room.limit; SettingsUI.SAVE_ROOM (overMax); page.room.
+-- room.limit; SettingsUI.SAVE_ROOM (overMax).
 --
--- The count itself is stubbed here (tests/save_parts.lua checks it), so
--- what these checks see is only what the bar does with a result.
+-- The count is not used here (tests/save_parts.lua checks it): the bar is
+-- handed made-up results, so what these checks see is only what it does
+-- with one.
 --
 -- Every name here is invented.
 
@@ -301,151 +305,18 @@ room:SetCount({ total = 5 })
 Check(not room:IsShown(), "the bar shown with a result without parts")
 
 --------------------------------------------------------------------------
--- On the Memory page, the count stubbed
---------------------------------------------------------------------------
+Section("held back: the Memory page has no save room bar")
 
-local SP = ns.SaveParts
-local counts, countNows, done = 0, 0, nil
-local last, dirty = nil, true
-SP.Count = function(fn) counts, done = counts + 1, fn end
-SP.CountNow = function() countNows = countNows + 1; return last end
-SP.Last = function() return last end
-SP.Dirty = function() return dirty end
-
---------------------------------------------------------------------------
-Section("opening Memory starts one count, and the bar counts until it is done")
-
+-- (the user, 7 Dec 2026: strangers are saved in pages, so the bar's sums
+-- are wrong; it comes back later measured in MB. The component above
+-- stays in the code; the page does not show it.)
 ns.UI.ShowJournal()
 ns.UI.SetJournalView("settings")
 local page = ns.UI.SettingsPage()
 page:ShowSection("memory")
-local proom = page.room
-Check(proom ~= nil, "page.room is missing")
-Eq(counts, 1, "opening Memory with nothing counted: counts started")
-Eq(countNows, 0, "the page counted at once (CountNow) instead of over frames")
-Check(proom.counting, "the bar not counting while the count runs")
-Eq(#Drawn(proom), 0, "parts drawn before the count was done")
-page:Refresh()
-page:Refresh()
-Eq(counts, 1, "a refresh while the count runs started another")
-
-last, dirty = TYPICAL, false
-done(TYPICAL)
-Check(not proom.counting, "still counting after done")
-Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the page's bar after the count")
-Eq(proom.limit, ns.Setting("strangerLimit"), "the tick is not at the Keep at most setting")
-
---------------------------------------------------------------------------
-Section("Keep at most and the page's refresh move the tick, never recount")
-
-ns.SetSetting("strangerLimit", 50000)
-page:Refresh()
-Near(TickX(proom), (TYPICAL.total - 20000 + 100000) / BUDGET * W, 1, "the tick after the setting changed")
-SettingsUI.Refresh()
-page.strangerLimit.box:Nudge(1)
-Eq(proom.limit, ns.Setting("strangerLimit"), "stepping Keep at most did not move the tick")
-Near(TickX(proom), (TYPICAL.total - 20000 + 2 * ns.Setting("strangerLimit")) / BUDGET * W, 1,
-    "the tick after a step")
-Eq(counts, 1, "the setting or a refresh recounted")
-Eq(countNows, 0, "the setting or a refresh counted at once")
-
---------------------------------------------------------------------------
-Section("reopening Memory: no recount while nothing changed")
-
-page:ShowSection("recording")
-page:ShowSection("memory")
-Eq(counts, 1, "reopening with a clean count recounted")
-Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the kept count not drawn on reopening")
-
---------------------------------------------------------------------------
-Section("a changed diary is counted again on the Memory pane, once")
-
--- (the lead, 7 Dec 2026: a change while Memory is shown, a delete on it,
--- counts again at the page's refresh; a refresh while that count runs
--- starts nothing)
-dirty = true
-page:Refresh()
-Eq(counts, 2, "a refresh on the Memory pane did not recount a dirty count")
-page:Refresh()
-Eq(counts, 2, "a refresh while the count ran started another")
-Eq(Names(Drawn(proom)), "people,road,instances,sessions,strangers", "the last count not kept on the bar while it recounts")
-last, dirty = OVER, false
-done(OVER)
-Check(proom.over:IsShown(), "the new count not drawn")
-dirty = true
-page:ShowSection("recording")
-Eq(counts, 2, "a refresh with Memory closed counted")
-page:ShowSection("memory")
-Eq(counts, 3, "reopening with a dirty count did not recount")
-last, dirty = OVER, false
-done(OVER)
-
---------------------------------------------------------------------------
-Section("the Memory page says nothing of the limit or constants")
-
-local all = {}
-for _, fs in ipairs(Strings(page.panes.memory)) do all[#all + 1] = fs:GetText() end
-NoLimitTalk(all, "the Memory page")
-Check(Under(proom, page.panes.memory), "the bar is not on the Memory pane")
-ns.UI.CloseJournal()
-
---------------------------------------------------------------------------
-Section("regression: lowering Keep at most redraws the strangers' part at once (the real count)")
-
--- (review, 7 Dec 2026: the prune forgot strangers without SD_DIARY_CHANGED,
--- the kept count stayed clean, and the bar showed the old strangers' part
--- until it went stale five minutes later)
-mock.Reset()
-ns = T.Boot()
-for _ = 1, 50 do
-    if #mock.timers == 0 then break end
-    mock.RunTimers()
+Eq(page.room, nil, "the Memory page still has page.room")
+for _, w in ipairs(mock.frames) do
+    Check(not (w.meter and Under(w, page.panes.memory)), "a save room bar on the Memory pane")
 end
-local MOOR = { mapID = 1412, x = 0.421, y = 0.616, zone = "Mulgore", subZone = "Bloodhoof Village" }
-local function Stranger(i) return ("Player-4620-0F%06X"):format(i) end
-ns.SetSetting("strangerLimit", 300)
-local now = mock.now
-for i = 1, 300 do
-    local at = now - (301 - i) * 60
-    ns.Characters.Observe(Stranger(i), { first = "Wrenna", surname = "Callow" .. i, class = "MAGE", classID = 8,
-        race = "Troll", raceID = 8, faction = "Horde", sex = 2, level = 20, time = at })
-    ns.Sightings.Record(Stranger(i), { source = "plate", level = 20 }, MOOR, at)
-end
-ns.Strangers.Pack()
-local function Lines()
-    local n = 0
-    for _ in next, ns.db.strangers do n = n + 1 end
-    return n
-end
-Eq(Lines(), 300, "setting up: three hundred packed strangers")
-
-ns.UI.ShowJournal()
-ns.UI.SetJournalView("settings")
-page = ns.UI.SettingsPage()
-page:ShowSection("memory")
-for _ = 1, 200 do
-    if #mock.timers == 0 then break end
-    mock.RunTimers()
-end
-local bar = page.room
-local root, name = ns.SavedRoot()
-Check(bar.result ~= nil, "setting up: the count not done on opening Memory")
-local was = bar.result.parts.strangers
-Check(was > 0, "setting up: no strangers' part")
-Eq(bar.result.total, ns.CountConstants(root, name), "setting up: the bar's total")
-
-local clock = mock.now
-page.strangerLimit.box:Nudge(-200)
-Eq(ns.Setting("strangerLimit"), 100, "setting up: Keep at most not lowered")
-Check(Lines() <= 100, "setting up: lowering Keep at most forgot nobody (" .. Lines() .. " lines)")
-for _ = 1, 200 do
-    if #mock.timers == 0 then break end
-    mock.RunTimers()
-end
-Eq(mock.now, clock, "setting up: time moved")
-Check(bar.result and bar.result.parts.strangers < was, "the strangers' part did not shrink after the prune")
-local shown = bar.result
-local fresh = ns.SaveParts.CountNow()
-Eq(shown.parts.strangers, fresh.parts.strangers, "the bar's strangers' part is not the new count")
-Eq(shown.total, ns.CountConstants(root, name), "the bar's total is not the file as it is now")
+page:Refresh()
 ns.UI.CloseJournal()

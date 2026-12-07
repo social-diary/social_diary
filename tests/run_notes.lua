@@ -146,7 +146,7 @@ Section("diary schema 9: a visit's custom is a list or absent")
 
 local step = ns._test.DiarySteps[9]
 Check(type(step) == "function", "the step is there")
-Eq(ns._test.SchemaVersion, 9, "the diary's number")
+Check(ns._test.SchemaVersion >= 9, "the diary's number is below the step's")
 local old = { schema = 8, instances = {
     [1] = { id = 1, instanceID = 36, members = {} },
     [2] = { id = 2, instanceID = 36, custom = "junk" },
