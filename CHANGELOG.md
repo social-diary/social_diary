@@ -2,13 +2,17 @@
 
 ## [Unreleased]
 
+## [5.1.4]
+
+This update brings in save file improvements and a new view to see exactly what parts make up your save file.
+
 ### Shiny new Things
 
-- _Settings > Memory_ now shows how full your save file is, part by part
+- _Settings > Memory_ now shows how full your save file is broken down by addon section
 
 ### Changes
 
-- Strangers are now saved in a far more compact form, so even a very large diary stays well within what the game can load
+- Strangers are now saved far more compactly
 - _Keep at most this many strangers_ (Settings > Memory) now goes up to 200,000
 
 ## [5.1.3]

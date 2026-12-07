@@ -7,6 +7,19 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.1.4",
+        summary = "This update brings in save file improvements and a new view to see exactly what parts make up your save file.",
+        groups = {
+            { heading = "Shiny new Things", entries = {
+                { text = "_Settings > Memory_ now shows how full your save file is broken down by addon section" },
+            } },
+            { heading = "Changes", entries = {
+                { text = "Strangers are now saved far more compactly" },
+                { text = "_Keep at most this many strangers_ (Settings > Memory) now goes up to 200,000" },
+            } },
+        },
+    },
+    {
         version = "5.1.3",
         summary = "This small update brings Korean language support as well as a more clear interface for player heatmaps, as well as minor fixes.",
         groups = {
@@ -68,18 +81,6 @@ ns.Changelog = {
             } },
             { heading = "Fixes", entries = {
                 { text = "The diary no longer names you as your own killer if you added yourself to your Diary (why though?)" },
-            } },
-        },
-    },
-    {
-        version = "5.0.1",
-        summary = "This Update lets you import your Road to Sixty data into the diary, and Chinese, Japanese, Korean and Thai first letters no longer show as boxes.",
-        groups = {
-            { heading = "Shiny new Things", entries = {
-                { text = "You can now import your Road to Sixty data into the Diary" },
-            } },
-            { heading = "Fixes", entries = {
-                { text = "Chinese, Japanese, Korean and Thai first letters no longer show as boxes (#71, #79)" },
             } },
         },
     },
