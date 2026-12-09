@@ -375,10 +375,9 @@ function Sightings.Since(since)
     return list
 end
 
--- The rolled-up summary with the raw rows folded on top, for one character.
--- A fresh table: the stored summary is not touched.
-function Sightings.Summary(guid)
-    local record = ns.Characters.Get(guid)
+-- The rolled-up summary with raw rows folded on top, from a record and row
+-- list already in hand. A fresh table: the stored summary is not touched.
+local function SummaryOf(record, rows)
     local summary = {}
 
     local stored = record and record.sightingSummary
@@ -396,11 +395,18 @@ function Sightings.Summary(guid)
         end
     end
 
-    local rows = Sightings.For(guid)
-    for i = 1, #rows do Fold(summary, rows[i]) end
+    if rows then
+        for i = 1, #rows do Fold(summary, rows[i]) end
+    end
 
     if not summary.count then return nil end
     return summary
+end
+
+-- The rolled-up summary with the raw rows folded on top, for one character.
+-- A fresh table: the stored summary is not touched.
+function Sightings.Summary(guid)
+    return SummaryOf(ns.Characters.Get(guid), Sightings.For(guid))
 end
 
 -- REU-6: how often, and when last, *before* the encounter under way. Returns
@@ -525,9 +531,26 @@ local function Dealt(guid, from, to)
     for i = 1, #rows do
         local row = rows[i]
         local k = row.time >= from and row.time < to and ns.Rows.Get(row.type).dealt
-        if k and (not kind or DEALT_RANK[k] > DEALT_RANK[kind]) then kind, at = k, row.time end
+        if k and (not kind or DEALT_RANK[k] > DEALT_RANK[kind] or (k == kind and row.time > at)) then
+            kind, at = k, row.time
+        end
     end
     return kind, at
+end
+
+-- Latest display name straight from a record (matching Characters.Name's
+-- gendered-locale hook), without asking db.characters by GUID so packed
+-- strangers stay packed.
+local function RecordName(record)
+    local latest = record.names and record.names[#record.names]
+    if not latest then return "?" end
+    local full = ns.JoinName(latest.first, latest.surname)
+    local Locale = ns.Locale
+    if Locale.gendered and latest.first then
+        Locale.Says(latest.first, record.sex)
+        if latest.surname then Locale.Says(full, record.sex) end
+    end
+    return full or "?"
 end
 
 -- Everyone seen on the day starting at `dayStart`, but the user's own
@@ -542,7 +565,7 @@ function Sightings.DayEntries(dayStart)
         if record and not record.isSelf then
             local summary = Sightings.Summary(seen.guid)
             local kind, at = Dealt(seen.guid, dayStart, dayStart + DAY)
-            local name = ns.Characters.FullName(seen.guid) or "?"
+            local name = RecordName(record)
             local zone = ZoneName(seen.row)
             -- The subzone only when it says more than the zone does.
             local subZone = seen.row.subZone ~= zone and seen.row.subZone or nil
@@ -585,6 +608,21 @@ local SORT_KEY = {
     last = function(e) return e.last end,
 }
 
+local function SortEntries(list, q)
+    local key, dir = SORT_KEY[q.sort] or SORT_KEY.last, q.dir or -1
+    table.sort(list, function(a, b)
+        local x, y = key(a), key(b)
+        if x ~= y then
+            if x == nil or y == nil then return y == nil end
+            if dir > 0 then return x < y end
+            return x > y
+        end
+        if a.last ~= b.last then return a.last > b.last end
+        return a.guid < b.guid
+    end)
+    return list
+end
+
 -- DayEntries' list, searched, filtered and sorted. `q` is { search, filter
 -- ("everyone", "dealt", "before", "hostile"), sort ("name", "zone",
 -- "subzone", "level", "last"), dir (1 ascending, -1 descending) }. Rows with
@@ -598,16 +636,119 @@ function Sightings.QueryDay(entries, q)
         if keep(e) and (search == "" or e.haystack:find(search, 1, true)) then list[#list + 1] = e end
     end
 
-    local key, dir = SORT_KEY[q.sort] or SORT_KEY.last, q.dir
-    table.sort(list, function(a, b)
-        local x, y = key(a), key(b)
-        if x ~= y then
-            if x == nil or y == nil then return y == nil end
-            if dir > 0 then return x < y end
-            return x > y
+    return SortEntries(list, q)
+end
+
+-- Read-only search across all days of raw sightings, unpacked and packed
+-- strangers alike, in the same entry shape as DayEntries/QueryDay. Packed
+-- strangers are never unpacked.
+function Sightings.QueryAll(q)
+    q = q or {}
+    local search = (q.search or ""):lower()
+    local keep = KEEP[q.filter] or KEEP.everyone
+    local list = {}
+
+    local mapCache = {}
+    local function MapNameCached(mapID)
+        if not mapID then return nil end
+        local cached = mapCache[mapID]
+        if cached == nil then
+            cached = ns.MapName(mapID) or false
+            mapCache[mapID] = cached
         end
-        if a.last ~= b.last then return a.last > b.last end
-        return a.guid < b.guid
+        return cached or nil
+    end
+
+    local function ZoneFor(row)
+        return MapNameCached(row.mapID) or row.zone or "?"
+    end
+
+    local mapMatchCache = {}
+    local function MapMatch(mapID, term)
+        local byMap = mapMatchCache[term]
+        if not byMap then
+            byMap = {}
+            mapMatchCache[term] = byMap
+        end
+        local hit = byMap[mapID]
+        if hit == nil then
+            local name = MapNameCached(mapID)
+            hit = (name and name:lower() or "?"):find(term, 1, true) ~= nil
+            byMap[mapID] = hit
+        end
+        return hit
+    end
+
+    local probe = {}
+    local function Evaluate(guid, record, rows)
+        if not record or record.isSelf or not rows or #rows == 0 then return end
+
+        local name = RecordName(record)
+        local best, zone, subZone, haystack
+        if search == "" or name:lower():find(search, 1, true) then
+            best = LatestRow(rows)
+            zone = ZoneFor(best)
+            subZone = best.subZone ~= zone and best.subZone or nil
+            haystack = (name .. " " .. zone .. " " .. (subZone or "")):lower()
+        else
+            local bestLast
+            for i = 1, #rows do
+                local row = rows[i]
+                local z = ZoneFor(row)
+                local sz = row.subZone ~= z and row.subZone or nil
+                local h = (name .. " " .. z .. " " .. (sz or "")):lower()
+                if h:find(search, 1, true) then
+                    local t = Last(row)
+                    if not best or t > bestLast then
+                        best, bestLast, zone, subZone, haystack = row, t, z, sz, h
+                    end
+                end
+            end
+            if not best then return end
+        end
+
+        local hostile = false
+        for i = 1, #rows do
+            if rows[i].hostile then
+                hostile = true
+                break
+            end
+        end
+
+        local kind, at = Dealt(guid, 0, math.huge)
+        local summary = SummaryOf(record, rows)
+        local days = summary and (summary.days or summary.count) or 1
+
+        probe.dealt, probe.days, probe.hostile = kind, days, hostile
+        if not keep(probe) then return end
+
+        list[#list + 1] = {
+            guid = guid,
+            record = record,
+            row = best,
+            name = name,
+            zone = zone,
+            subZone = subZone,
+            level = best.level or record.level,
+            last = Last(best),
+            hostile = hostile,
+            days = days,
+            first = summary and summary.first,
+            firstLevel = summary and summary.levelMin,
+            dealt = kind,
+            dealtAt = at,
+            haystack = haystack,
+        }
+    end
+
+    local seen = {}
+    for guid, rows in pairs(ns.db.sightings) do
+        seen[guid] = true
+        Evaluate(guid, ns.Characters.Get(guid), rows)
+    end
+    ns.Strangers.SearchSightings(search, MapMatch, function(guid, record, rows)
+        if not seen[guid] then Evaluate(guid, record, rows) end
     end)
-    return list
+
+    return SortEntries(list, q)
 end

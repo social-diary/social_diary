@@ -9,8 +9,8 @@
 -- the row, so you can go down the list adding several.
 --
 -- Built from the raw sightings (the last bufferDays days) and the
--- interaction buffer, for the "dealt with" marks, by ns.Sightings.DayEntries
--- and QueryDay (Core/Sightings.lua). Nothing is stored here.
+-- interaction buffer, for the "dealt with" marks, by ns.Sightings.DayEntries,
+-- QueryDay and QueryAll (Core/Sightings.lua). Nothing is stored here.
 -- Sightings run in dungeons and battlegrounds too (SIG-6 lifted, Jan, 30
 -- Nov 2026: "Recently nearby should not exclude BGs and dungeons at all").
 -- Rows from inside an instance are zone only: the zone column shows the
@@ -59,6 +59,11 @@ local MARK = 12
 local page
 local selectedDay
 local query = { search = "", filter = "everyone", sort = "last", dir = -1 }
+local wasSearching = false
+
+local function Searching()
+    return query.search ~= ""
+end
 
 -- The chosen day's people, built once per refresh of the page: search,
 -- filter and sort only re-query them. { day, list }.
@@ -127,6 +132,19 @@ end
 -- Rows
 --------------------------------------------------------------------------
 
+local function SelectDay(start)
+    selectedDay = start
+    if Searching() then
+        query.search = ""
+        if page and page.search then
+            if page.search:HasFocus() then page.search:ClearFocus() end
+            page.search:SetText("")
+            page.search:UpdateHint()
+        end
+    end
+    ns.UI.RefreshNearbyPage()
+end
+
 local function BuildDayRow(list)
     local row = Style.GroupedRow(list, function(row)
         row.label = Style.Text(row, FONT.body)
@@ -147,10 +165,7 @@ local function BuildDayRow(list)
     end)
 
     row:SetScript("OnClick", function(self)
-        if self.item and self.item.start then
-            selectedDay = self.item.start
-            ns.UI.RefreshNearbyPage()
-        end
+        if self.item and self.item.start then SelectDay(self.item.start) end
     end)
 
     return row
@@ -159,7 +174,7 @@ end
 local function UpdateDayRow(row, item)
     if row:SetHeading(item) then return end
 
-    local isSelected = item.start == selectedDay
+    local isSelected = not Searching() and item.start == selectedDay
     row.label:SetText(item.label)
     row.label:SetFontObject(isSelected and FONT.strong or (item.count < QUIET and FONT.faded or FONT.body))
     row.count:SetText(item.count)
@@ -201,7 +216,11 @@ local function TooltipLines(row)
         lines[#lines + 1] = { Fmt(L["Level %d when you first saw them"], e.firstLevel), 0.66, 0.66, 0.66 }
     end
     if e.dealt and DEALT_TEXT[e.dealt] then
-        lines[#lines + 1] = { Fmt(L["%1$s at %2$s##time"], DEALT_TEXT[e.dealt], Format.Clock(e.dealtAt)), 1, 0.82, 0 }
+        if Searching() or (selectedDay and e.dealtAt and DayStart(e.dealtAt) ~= selectedDay) then
+            lines[#lines + 1] = { Fmt(L["%1$s %2$s##deed and when"], DEALT_TEXT[e.dealt], Format.At(e.dealtAt, now)), 1, 0.82, 0 }
+        else
+            lines[#lines + 1] = { Fmt(L["%1$s at %2$s##time"], DEALT_TEXT[e.dealt], Format.Clock(e.dealtAt)), 1, 0.82, 0 }
+        end
     end
     -- Where they were seen, in full, worded as the profile's line will be
     -- once they are added: "in Goldshire, Elwynn Forest". DayEntries has
@@ -445,19 +464,36 @@ local function EmptyText()
     return text
 end
 
--- The table only, from the cached day: for search, filter and sort.
+-- The table and its header, from all days while searching or the cached day
+-- otherwise: for search, filter and sort.
 function RefreshTable(keepScroll)
-    if not cache then return end
-    local entries = cache.list
-    local list = ns.Sightings.QueryDay(entries, query)
+    local searching = Searching()
+    if not searching and not cache then return end
+    local list
+    if searching then
+        list = ns.Sightings.QueryAll(query)
+        page.title:SetText(Style.Upper(L["All days"]))
+        page.date:SetText(ns.Plural(ns.BufferDays(), L["Last %d day|Last %d days##plural"]))
+        page.count:SetText(ns.Plural(#list, L["%d person|%d people##plural"]))
+    else
+        local entries = cache.list
+        list = ns.Sightings.QueryDay(entries, query)
+        local title, sub = DayTitle(selectedDay, ns.Now())
+        page.title:SetText(Style.Upper(title))
+        page.date:SetText(sub)
+        page.count:SetText(#list == #entries and ns.Plural(#entries, L["%d person|%d people##plural"])
+            or Fmt(L["%1$d of %2$d"], #list, #entries))
+    end
     for i = 1, #list do list[i].index = i end
     page.table:SetData(list, keepScroll)
 
-    page.count:SetText(#list == #entries and ns.Plural(#entries, L["%d person|%d people##plural"])
-        or Fmt(L["%1$d of %2$d"], #list, #entries))
     page.empty:SetText(#list == 0 and L["Nobody matches."] or "")
     page.filter:SetText(FilterLabel())
     PaintHeadings()
+    if searching ~= wasSearching then
+        wasSearching = searching
+        page.days:Refresh()
+    end
     -- (the pad's rows were handed round: UI/Journal/NearbyPad.lua)
     ns.UI.Pad.Refresh()
 end
@@ -493,16 +529,13 @@ function ns.UI.RefreshNearbyPage()
     page.right:SetShown(selectedDay ~= nil)
     if not selectedDay then
         cache = nil
+        wasSearching = false
         ns.UI.Pad.Refresh()
         return
     end
 
-    local sameDay = cache and cache.day == selectedDay
+    local sameDay = cache and cache.day == selectedDay and not wasSearching
     cache = { day = selectedDay, list = ns.Sightings.DayEntries(selectedDay) }
-
-    local title, sub = DayTitle(selectedDay, now)
-    page.title:SetText(Style.Upper(title))
-    page.date:SetText(sub)
     RefreshTable(sameDay)
 end
 
@@ -592,16 +625,14 @@ local function BuildPage(parent)
     return page
 end
 
--- For the pad (UI/Journal/NearbyPad.lua): the day shown, and showing
--- another, as a day's click does; the filter's menu.
+-- For the pad (UI/Journal/NearbyPad.lua): the day shown, whether the search
+-- is showing all days, showing a day as its click does, and the filter's menu.
 J.Nearby = {
     Day = function() return selectedDay end,
+    Searching = Searching,
     -- (the filter menu's generator, the mouse's own, for the pad's menu)
     FilterMenu = FilterMenu,
-    ShowDay = function(start)
-        selectedDay = start
-        ns.UI.RefreshNearbyPage()
-    end,
+    ShowDay = SelectDay,
 }
 
 -- The purple ribbon's page, second from the back (JNL-3;

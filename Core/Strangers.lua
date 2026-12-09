@@ -379,8 +379,9 @@ end
 -- Reading a line without unpacking it
 --------------------------------------------------------------------------
 
--- firstSeen, and where the rows begin and end in the line (`from` past
--- `to` where there are none). Nil for a line that is not one.
+-- firstSeen, where the rows begin and end in the line (`from` past `to`
+-- where there are none), and the first two semicolon positions (bounding
+-- the names part). Nil for a line that is not one.
 local function Parts(line)
     local a = find(line, ";", 1, true)
     local b = a and find(line, ";", a + 1, true)
@@ -388,7 +389,7 @@ local function Parts(line)
     local first = tonumber(match(line, "^%-?%d+"))
     if not first then return nil end
     local c = find(line, ";", b + 1, true)
-    return first, b + 1, c and c - 1 or #line
+    return first, b + 1, c and c - 1 or #line, a, b
 end
 
 -- The next row at `at`: its time, its last, and where the one after begins.
@@ -1508,6 +1509,101 @@ function Strangers.UnpackNamed(first)
         local a = find(line, ";", 1, true)
         local b = a and find(line, ";", a + 1, true)
         if b and find(sub(line, a + 1, b - 1):lower(), needle, 1, true) then Strangers.Unpack(guid) end
+    end
+end
+
+-- Check one lowercased term against a packed line's names and each row's
+-- mapID (via `mapMatch`), zone, and subZone -- never non-place fields like
+-- timestamps, coords, or `src`.
+local function TermHits(term, rawNames, namesLower, line, from, to, mapMatch, rowsPart)
+    if term == "" then return true, rowsPart end
+    if find(namesLower, term, 1, true) then return true, rowsPart end
+    if rawNames == "" and find("?", term, 1, true) then return true, rowsPart end
+
+    if not rowsPart then rowsPart = sub(line, from, to) end
+
+    local at = 1
+    while at do
+        local id, zone, subZone = match(
+            rowsPart,
+            "^[^,/]*,[^,/]*,[^,/]*,([^,/]*),[^,/]*,[^,/]*,[^,/]*,[^,/]*,[^,/]*,([^,/]*),([^,/]*)",
+            at
+        )
+        if id then
+            if id ~= "" then
+                local num = tonumber(id)
+                if num and mapMatch and mapMatch(num, term) then return true, rowsPart end
+            elseif zone == "" and find("?", term, 1, true) then
+                return true, rowsPart
+            end
+
+            local place
+            if zone ~= "" and subZone ~= "" then
+                place = zone .. " " .. subZone
+            elseif zone ~= "" then
+                place = zone
+            elseif subZone ~= "" then
+                place = subZone
+            end
+            if place then
+                if find(place, "%", 1, true) then place = Unescape(place) end
+                if find(place:lower(), term, 1, true) then return true, rowsPart end
+            end
+        end
+        local slash = find(rowsPart, "/", at, true)
+        at = slash and slash + 1
+    end
+    return false, rowsPart
+end
+
+-- Read-only search across packed strangers who have at least one raw sighting
+-- row: calls `fn(guid, record, rows)` for every candidate matching `needle`
+-- (lowercase plain string; `""` matches all) without unpacking anyone or
+-- marking any page dirty. `mapMatch(mapID, term)` tests whether a map's zone
+-- name contains `term` (only called with non-empty `term`).
+function Strangers.SearchSightings(needle, mapMatch, fn)
+    if not ns.db then return end
+    needle = needle or ""
+    local hands = type(ns.db.strangerMe) == "table" and ns.db.strangerMe or {}
+
+    local filter = needle ~= ""
+    local fallback
+    if filter then
+        if find(needle, " ", 1, true) then
+            -- A query with a space may span name/zone/subZone boundaries;
+            -- any non-empty space-free token must lie wholly inside one
+            -- field, guaranteeing zero false negatives. Only purely
+            -- whitespace queries skip the pre-filter.
+            fallback = match(needle, "%S+")
+            if not fallback then filter = false end
+        end
+    end
+
+    for guid, line in Each() do
+        if broken[guid] ~= line then
+            local first, from, to, a, b = Parts(line)
+            if first and from <= to then
+                local hit = not filter
+                if not hit then
+                    -- Turn field separator commas into spaces before Unescape
+                    -- so literal escaped commas (%2C) inside names stay commas.
+                    local rawNames = sub(line, a + 1, b - 1)
+                    local namesLower = rawNames:gsub(",", " ")
+                    if find(namesLower, "%", 1, true) then namesLower = Unescape(namesLower) end
+                    namesLower = namesLower:lower()
+
+                    local rowsPart
+                    hit, rowsPart = TermHits(needle, rawNames, namesLower, line, from, to, mapMatch)
+                    if not hit and fallback then
+                        hit = TermHits(fallback, rawNames, namesLower, line, from, to, mapMatch, rowsPart)
+                    end
+                end
+                if hit then
+                    local ok, record, rows = pcall(FromLine, guid, line, hands)
+                    if ok and record and rows and #rows > 0 then fn(guid, record, rows) end
+                end
+            end
+        end
     end
 end
 

@@ -832,7 +832,7 @@ hidden.scripts.OnLeave(hidden)
 Eq(NP.headings.zone:GetText(), "ZONE", "the zone column's heading")
 Eq(NP.headings.subzone:GetText(), "SUBZONE", "the subzone column's heading")
 
--- Filters, search and sorting only re-query the day.
+-- Filters and sorting re-query the day; searching queries across all days.
 NP.filter:Click()
 mock.MenuClick("Hostile")
 Eq(Names(), "Fenwick Hale", "hostile filter")
@@ -928,6 +928,160 @@ for _, row in ipairs(NP.days.rows) do
 end
 Eq(NP.title:GetText(), "YESTERDAY", "yesterday not chosen")
 Eq(#NP.table.data, 2, "yesterday's people")
+
+-- Cross-day search: typing in search queries across all days, clears day
+-- selection on the left, updates the heading, lets you add earlier matches,
+-- and returns cleanly on clear or picking a day.
+do
+    local function DayRow(start)
+        for _, row in ipairs(NP.days.rows) do
+            if row:IsShown() and row.item and row.item.start == start then return row end
+        end
+    end
+    local function SelectedDays()
+        local n = 0
+        for _, row in ipairs(NP.days.rows) do
+            if row:IsShown() and row.selected and row.selected:IsShown() then n = n + 1 end
+        end
+        return n
+    end
+    local function Search(text)
+        NP.search:SetText(text)
+        NP.search.scripts.OnTextChanged(NP.search)
+    end
+
+    DayRow(today):Click()
+    Eq(NP.title:GetText(), ns.Style.Upper("Today"), "setup: today not selected")
+    Check(DayRow(today).selected:IsShown(), "setup: today not highlighted on the left")
+    Eq(SelectedDays(), 1, "setup: expected one selected day")
+
+    -- Typing a non-empty query finds someone seen only on an earlier day.
+    Search("yesterday")
+    Eq(Names(), "Yesterday Only", "cross-day search did not find someone seen only yesterday")
+    Eq(SelectedDays(), 0, "left-page day row stayed highlighted while searching")
+    Eq(NP.title:GetText(), ns.Style.Upper("All days"), "right-page title is not ALL DAYS")
+    Eq(NP.date:GetText(), "Last 30 days", "all-days subtitle does not show Last 30 days")
+    Eq(NP.count:GetText(), "1 person", "all-days count for one match")
+
+    -- Searching by zone finds earlier-day sightings too (Bram in Mulgore yesterday),
+    -- and row tooltip uses dated Format.At (not bare clock) for dealtAt across days.
+    Search("mulgore")
+    Eq(NP.count:GetText(), "4 people", "all-days count for four matches")
+    local bramMul = RowFor(BRAM)
+    Check(bramMul ~= nil, "cross-day zone search missed Bram's earlier Mulgore row")
+    Eq(bramMul and bramMul.zone:GetText(), "Mulgore", "zone search did not show the matching Mulgore row")
+    Check(RowFor(OLD) ~= nil, "cross-day zone search missed Yesterday Only")
+    local function DealtLine()
+        for _, line in ipairs(GameTooltip.lines) do
+            if line[1]:find("^Traded with you") then return line[1] end
+        end
+    end
+    bramMul.scripts.OnEnter(bramMul)
+    Eq(DealtLine(), "Traded with you " .. ns.UI.Format.At(today + 14 * 3600, mock.now),
+        "all-days tooltip did not use dated Format.At for dealtAt")
+    bramMul.scripts.OnLeave(bramMul)
+
+    -- Filter and sort combined with all-days search.
+    NP.filter:Click()
+    mock.MenuClick("Hostile")
+    Eq(Names(), "Fenwick Hale", "all-days search + hostile filter")
+    Eq(NP.count:GetText(), "1 person", "all-days filtered count")
+    NP.filter:Click()
+    mock.MenuClick("Dealt with")
+    Eq(Names(), "Bram Redfen", "all-days search + dealt-with filter")
+    NP.filter:Click()
+    mock.MenuClick("Everyone")
+    NP.headings.name:Click()
+    Eq(Names(), "Bram Redfen, Fenwick Hale, Koko Skybluff, Yesterday Only", "all-days search + sort name A-Z")
+    NP.headings.name:Click()
+    Eq(Names(), "Yesterday Only, Koko Skybluff, Fenwick Hale, Bram Redfen", "all-days search + sort name Z-A")
+    NP.headings.name:Click()
+    NP.headings.level:Click()
+    Eq(NP.table.data[1].name, "Fenwick Hale", "all-days search + sort level highest first")
+    NP.headings.level:Click()
+    Eq(NP.table.data[1].name, "Koko Skybluff", "all-days search + sort level lowest first")
+    NP.headings.level:Click()
+
+    -- Empty results across all days.
+    Search("zzz")
+    Eq(#NP.table.data, 0, "unmatched search returned rows")
+    Eq(NP.empty:GetText(), "Nobody matches.", "empty state across all days")
+
+    -- + Add on an earlier-day match uses that sighting's location and marks Added.
+    Search("yesterday")
+    local prevMap, prevZone = mock.mapID, mock.zone
+    mock.mapID, mock.zone = 1413, "The Barrens"
+    RowFor(OLD).add:Click()
+    mock.mapID, mock.zone = prevMap, prevZone
+    Check(ns.Diary.IsDiary(OLD), "+ Add on an earlier-day search match did not add")
+    Eq(ns.UI.JournalView(), "nearby", "+ Add on an earlier-day match left the page")
+    local oldRow = RowFor(OLD)
+    Check(oldRow and oldRow.added:IsShown() and not oldRow.add:IsShown() and not oldRow.open:IsShown(),
+        "earlier-day match not marked Added")
+    local oldCtx = ns.Diary.Get(OLD).addedContext
+    Eq(oldCtx.source, "nearby", "earlier-day add source")
+    Eq(oldCtx.mapID, 1412, "earlier-day add did not use the sighting's map")
+    Eq(oldCtx.zone, "Mulgore", "earlier-day add did not use the sighting's zone")
+
+    -- Clearing search returns to selectedDay (today) with its title, highlight,
+    -- and bare-clock single-day dealtAt tooltip.
+    Search("")
+    Eq(NP.title:GetText(), ns.Style.Upper("Today"), "clearing search did not restore today's title")
+    Eq(Names(), "Bram Redfen, Fenwick Hale, Koko Skybluff, Restricted Map",
+        "clearing search did not restore today's people")
+    Check(DayRow(today).selected:IsShown(), "clearing search did not re-highlight today")
+    Check(not DayRow(yesterday).selected:IsShown(), "yesterday highlighted when returning to today")
+    local bramToday = RowFor(BRAM)
+    bramToday.scripts.OnEnter(bramToday)
+    Eq(DealtLine(), "Traded with you at 14:00", "single-day tooltip did not keep bare clock for dealtAt")
+    bramToday.scripts.OnLeave(bramToday)
+
+    -- Clicking another day row while searching clears search and shows that day.
+    Search("yesterday")
+    Eq(SelectedDays(), 0, "day highlighted while searching")
+    DayRow(yesterday):Click()
+    Eq(NP.search:GetText(), "", "clicking a day while searching did not clear search")
+    Eq(NP.title:GetText(), ns.Style.Upper("Yesterday"), "clicking yesterday did not show yesterday")
+    Eq(#NP.table.data, 2, "clicking yesterday did not show yesterday's people")
+    Check(DayRow(yesterday).selected:IsShown(), "clicking yesterday did not highlight yesterday")
+
+    -- Clicking the already-selected day while searching also clears search and restores it.
+    Search("barrens")
+    Eq(SelectedDays(), 0, "day highlighted while searching from yesterday")
+    DayRow(yesterday):Click()
+    Eq(NP.search:GetText(), "", "clicking the already-selected day did not clear search")
+    Eq(NP.title:GetText(), ns.Style.Upper("Yesterday"), "already-selected day title not restored")
+    Eq(#NP.table.data, 2, "already-selected day people not restored")
+    Check(DayRow(yesterday).selected:IsShown(), "already-selected day not re-highlighted")
+
+    -- Calling J.Nearby.ShowDay(day) while searching clears search and shows that day.
+    Search("yesterday")
+    ns.UI.Journal.Nearby.ShowDay(today)
+    Eq(NP.search:GetText(), "", "ShowDay while searching did not clear search")
+    Eq(NP.title:GetText(), ns.Style.Upper("Today"), "ShowDay did not show today")
+    Eq(#NP.table.data, 4, "ShowDay did not show today's people")
+    Check(DayRow(today).selected:IsShown(), "ShowDay did not highlight today")
+
+    -- Clicking the previously selected day while NP.search has focus clears
+    -- focus and resets a non-zero table scroll offset.
+    local extra = (NP.table.numRows or 12) + 5
+    for i = 1, extra do
+        local g = Person(("Player-4620-00CCDF%02X"):format(i), "Scroll" .. i, "Walker", "WARRIOR", 10, "Horde")
+        ns.Sightings.Record(g, { level = 10, source = "plate" }, MULGORE, today + 8 * 3600 + i * 10)
+    end
+    ns.UI.RefreshNearbyPage()
+    DayRow(today):Click()
+    Search("mulgore")
+    NP.table.bar:SetValue(3)
+    Eq(NP.table.offset, 3, "setup: table did not scroll while searching")
+    NP.search:SetFocus()
+    Check(NP.search:HasFocus(), "setup: search did not take focus")
+    DayRow(today):Click()
+    Eq(NP.search:GetText(), "", "clicking previously selected day while focused did not clear search")
+    Check(not NP.search:HasFocus(), "clicking previously selected day did not clear search focus")
+    Eq(NP.table.offset, 0, "clicking previously selected day did not reset table scroll")
+    Check(DayRow(today).selected:IsShown(), "previously selected day not re-highlighted")
+end
 
 -- Nothing at all.
 wipe(ns.db.sightings)

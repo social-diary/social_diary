@@ -5,15 +5,17 @@
 -- them (held, they repeat: the catcher's); the list is virtual, so a day's
 -- row is found as the pad lands on it and scrolled into view (List.lua's
 -- Reveal / RowOf). Landing on a day shows nothing: A (or right) shows it,
--- as its click does, and the pad crosses to its people; A on the day shown
--- crosses back to where the pad was on it.
+-- as its click does (clearing any active search), and the pad crosses to its
+-- people; A on the day shown (when not searching) crosses back to where the
+-- pad was on it.
 --
 -- The right page, as it lies:
 --   `bar`    the search and the filter, side by side. The search: A gives
 --            the box the keyboard's cursor (there is no on-screen keyboard
 --            to rely on); A again, B, or the pad moving off takes it back.
---            The table narrows as it is written in (Nearby.lua's
---            RefreshTable refreshes us). The filter: A opens its menu, the
+--            Writing in it searches across all days (Nearby.lua's
+--            RefreshTable refreshes us); picking a day on the left clears
+--            the search. The filter: A opens its menu, the
 --            pad's own (Pad.Menu), from the same generator as the mouse's
 --            Blizzard menu (Nearby.lua's J.Nearby.FilterMenu): Forever's Gamepad
 --            UI does not drive a menu an addon opens (8 Nov 2026)
@@ -271,14 +273,15 @@ function scope.build(f)
     end
 end
 
--- A (or right) on a day: shown, as its click does, and over onto its
--- people (the first, scrolled to the top; none: the search). The day
--- already shown: back where the pad was on it.
+-- A (or right) on a day: shown, as its click does (clearing any search),
+-- and over onto its people (the first, scrolled to the top; none: the
+-- search). The day already shown (and not searching): back where the pad
+-- was on it.
 function scope.Open(start)
     local f = scope.focus
     local page = Page()
     if not (f and page) then return end
-    if J.Nearby.Day() ~= start or not Shown() then
+    if J.Nearby.Searching() or J.Nearby.Day() ~= start or not Shown() then
         f:Remember("table", nil)
         J.Nearby.ShowDay(start)
         f:Remember("left", DayKey(start))
@@ -314,9 +317,13 @@ end
 
 -- X on a stranger's row: the row's click, their glimpse on the People page,
 -- the pad put on it (whether or not People's scope saw this glimpse before).
--- Only for a stranger with a glimpse: someone in the diary is A's.
+-- Only for a stranger with a glimpse: someone in the diary is A's. Check
+-- packed strangers without unpacking them (D-pad hover calls this on every
+-- row; X unpacks on demand via ShowJournal).
 local function Glimpsable(guid)
-    return not ns.Diary.IsDiary(guid) and J.Route(guid) == "glimpse"
+    if ns.Diary.IsDiary(guid) then return false end
+    if ns.Strangers.Packed(guid) and not ns.OwnCharacters()[guid] then return true end
+    return J.Route(guid) == "glimpse"
 end
 
 function scope.See(item)
@@ -376,7 +383,7 @@ function scope.legend()
     local page = Page()
     local k = at.kind
     if k == "day" then
-        return { (J.Nearby.Day() == at.start and Shown()) and PROMPT.people or PROMPT.day }
+        return { (not J.Nearby.Searching() and J.Nearby.Day() == at.start and Shown()) and PROMPT.people or PROMPT.day }
     end
     local out = {}
     if k == "search" then

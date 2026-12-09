@@ -340,9 +340,125 @@ Eq(At().key, at, "the pad not back where it was")
 Check(parts.pen:IsShown(), "the box not back")
 
 --------------------------------------------------------------------------
+Section("cross-day search with the pad")
+
+do
+    -- Someone seen only on an earlier day, never today, and packed as a stranger.
+    local PAST = "Player-0000-000B9999"
+    local pastDay = today - 5 * DAY
+    ns.Characters.Observe(PAST, { first = "Pastwalker", surname = "Dusk", level = 19, faction = "Horde",
+        class = "MAGE" })
+    ns.Sightings.Record(PAST, { level = 19, source = "plate" }, MULGORE, pastDay + 13 * 3600)
+    ns.UI.RefreshNearbyPage()
+    Eq(J.Nearby.Day(), today, "setup: today not selected")
+
+    ns.Strangers.Pack()
+    local function CheckPacked(what)
+        Check(ns.Strangers.Packed(PAST), what .. ": unpacked PAST")
+        Eq(rawget(ns.db.characters, PAST), nil, what .. ": materialized PAST's record")
+        Eq(rawget(ns.db.sightings, PAST), nil, what .. ": materialized PAST's sightings")
+        local pages = ns._test.StrangerPages()
+        Eq(next(pages and pages.dirty or {}), nil, what .. ": dirtied a stranger page")
+    end
+    CheckPacked("setup")
+
+    -- Typing into NP.search updates the table focus group to matches across all
+    -- days and lets the pad walk onto an earlier-day person without unpacking them.
+    Check(Scope().focus:Focus("search", "bar"), "setup: onto the search")
+    Press("PAD1")
+    Check(box:HasFocus(), "A did not focus search")
+    box:SetText("Pastwalker")
+    box:GetScript("OnTextChanged")(box)
+    Eq(At().key, "search", "typing moved the pad off search")
+    Check(box:HasFocus(), "cross-day search took the cursor away")
+    local items = Scope().focus.groups.table.items
+    Eq(#items, 1, "cross-day search did not update the table focus group")
+    Eq(items[1].guid, PAST, "table focus group does not hold the earlier-day match")
+    CheckPacked("after searching for PAST")
+
+    Press("PADDDOWN")
+    Check(not box:HasFocus(), "down off search did not release the cursor")
+    Eq(At().group, "heads", "down from search not on the headings")
+    Press("PADDDOWN")
+    Eq(At().group, "table", "down from headings not on the table")
+    Eq(At().guid, PAST, "the pad could not walk onto the earlier-day match")
+    Eq(Legend().PAD1, "Add to the diary", "A's legend on a packed stranger match")
+    CheckPacked("after walking onto PAST and reading Legend")
+
+    -- B out of search focus, then B again onto "left" (days) while searching:
+    -- on any day row (including J.Nearby.Day()), A's legend is "See this day",
+    -- and A clears the search and opens that day's table.
+    Check(Scope().focus:Focus("search", "bar"), "setup: back onto search")
+    Press("PAD1")
+    Check(box:HasFocus(), "setup: writing in search")
+    Press("PAD2")
+    Check(not box:HasFocus(), "first B did not stop writing")
+    Eq(At().key, "search", "first B left the search")
+    Press("PAD2")
+    Eq(At().group, "left", "second B while searching did not go to the days")
+    Eq(At().kind, "day", "not on a day row")
+    Eq(At().start, J.Nearby.Day(), "second B did not land on the selected day")
+    Eq(Legend().PAD1, "See this day", "A's legend on the selected day while searching")
+
+    Press("PADDDOWN")
+    local otherDay = At().start
+    Check(otherDay ~= today, "down did not move to another day")
+    Eq(Legend().PAD1, "See this day", "A's legend on another day while searching")
+    Press("PAD1")
+    Eq(box:GetText(), "", "A on another day while searching did not clear the search")
+    Eq(J.Nearby.Day(), otherDay, "A did not show the chosen day")
+    Eq(At().group, "table", "A did not open that day's table")
+
+    -- Pressing A on J.Nearby.Day() itself while searching also clears the search.
+    Check(Scope().focus:Focus("search", "bar"), "setup: onto search from another day")
+    box:SetText("Pastwalker")
+    box:GetScript("OnTextChanged")(box)
+    Press("PAD2")
+    Eq(At().group, "left", "B from search did not go to the days")
+    Eq(At().start, otherDay, "B did not land on the selected day")
+    Eq(Legend().PAD1, "See this day", "A's legend on the selected day while searching")
+    Press("PAD1")
+    Eq(box:GetText(), "", "A on the selected day while searching did not clear the search")
+    Eq(J.Nearby.Day(), otherDay, "re-opening the selected day changed the day")
+    Eq(At().group, "table", "A did not open the selected day's table")
+
+    -- Pressing Right on a day row while searching also clears the search and opens it.
+    Check(Scope().focus:Focus("search", "bar"), "setup: onto search for Right")
+    box:SetText("Pastwalker")
+    box:GetScript("OnTextChanged")(box)
+    Press("PAD2")
+    Eq(At().group, "left", "B from search did not go to the days")
+    for _ = 1, 10 do Press("PADDUP") end
+    Eq(At().start, today, "up to the top not today")
+    Eq(Legend().PAD1, "See this day", "A's legend on today while searching")
+    Press("PADDRIGHT")
+    Eq(box:GetText(), "", "Right on a day while searching did not clear the search")
+    Eq(J.Nearby.Day(), today, "Right did not show today")
+    Eq(At().group, "table", "Right did not open today's table")
+    Eq(#Scope().focus.groups.table.items, 30, "today's full table not restored")
+
+    -- Clearing the search returns to the previously selected day cleanly.
+    Check(Scope().focus:Focus("search", "bar"), "setup: onto search for clear")
+    box:SetText("Pastwalker")
+    box:GetScript("OnTextChanged")(box)
+    Eq(#Scope().focus.groups.table.items, 1, "setup: narrowed to the earlier-day match")
+    box:SetText("")
+    box:GetScript("OnTextChanged")(box)
+    Eq(J.Nearby.Day(), today, "clearing the search did not stay on today")
+    Eq(NP.title:GetText(), "TODAY", "clearing the search did not restore today's title")
+    Eq(#Scope().focus.groups.table.items, 30, "clearing the search did not restore today's focus items")
+    Press("PAD2")
+    Eq(At().group, "left", "B after clearing the search did not go to the days")
+    Eq(At().start, today, "not back on today's row")
+    Eq(Legend().PAD1, "Go to the people", "A's legend not restored after clearing the search")
+    CheckPacked("after full cross-day search flow")
+end
+
+--------------------------------------------------------------------------
 Section("no days: nothing walked, the D-pad goes on to the game")
 
 wipe(ns.db.sightings)
+wipe(ns.db.strangers)
 ns.UI.RefreshNearbyPage()
 Eq(At(), nil, "something walked with no days")
 Check(mock.PadPress(catcher, "PADDDOWN", true) == true, "the D-pad did not go on to the game")

@@ -906,3 +906,172 @@ do
     Eq(#list, 6, "a row with no time or GUID")
     ns.Characters.Forget(G)
 end
+
+--------------------------------------------------------------------------
+Section("searching across all days (Sightings.QueryAll)")
+
+do
+    wipe(ns.db.sightings)
+    wipe(ns.db.strangers)
+
+    local day = ns.DayStart(mock.now)
+    local MULGORE = { mapID = 1412, x = 0.4, y = 0.6, subZone = "Bloodhoof Village" }
+    local MULGORE_BARE = { mapID = 1412, x = 0.2, y = 0.3 }
+    local BARRENS = { mapID = 1413, x = 0.5, y = 0.5, subZone = "The Crossroads" }
+    local PLAIN = { zone = "Whispering Cove (East)" }
+
+    local Q1 = "Player-4620-00E10001"
+    local Q2 = "Player-4620-00E10002"
+    local Q3 = "Player-4620-00E10003"
+    local Q4 = "Player-4620-00E10004"
+    local Q5 = "Player-4620-00E10005"
+    local Q6 = "Player-4620-00E10006"
+
+    ns.Characters.Observe(Q1, { first = "Maren", surname = "Kestrel", class = "MAGE", faction = "Horde", level = 14 })
+    ns.Characters.Observe(Q2, { first = "Orin", surname = "Vale", class = "WARRIOR", faction = "Horde", level = 20 })
+    ns.Characters.Observe(Q3, { first = "Tamsin", surname = "Vale", class = "ROGUE", faction = "Alliance", level = 20 })
+    ns.Characters.Observe(Q4, { first = "Perrin", surname = "Vale", class = "DRUID", faction = "Horde", level = 12 })
+    ns.Characters.Observe(Q5, { first = "Sera", surname = "Vale", class = "PRIEST", faction = "Horde", level = 30 })
+    ns.Characters.Get(Q5).isSelf = true
+    ns.Characters.Observe(Q6, { first = "Kestrel", surname = "Rook", class = "HUNTER", faction = "Horde", level = 18 })
+
+    -- Q1: 3 days (two in Mulgore, latest in Barrens); hostile on the oldest row only.
+    ns.Sightings.Record(Q1, { level = 10, hostile = true, source = "plate" }, MULGORE, day - 4 * DAY + 3600)
+    ns.Sightings.Record(Q1, { level = 11, source = "plate" }, MULGORE, day - 2 * DAY + 7200)
+    ns.Sightings.Record(Q1, { level = 14, source = "plate" }, BARRENS, day + 10 * 3600)
+    -- Strongest interaction across the buffer wins: together > trade > talk;
+    -- two of the same strongest rank pick the newer timestamp.
+    ns.Interactions.Add(Q1, "whisper_in", { time = day + 10 * 3600 + 60 })
+    ns.Interactions.Add(Q1, "trade", { time = day - 2 * DAY + 7300 })
+    ns.Interactions.Add(Q1, "group_join", { time = day - 4 * DAY + 3700 })
+    ns.Interactions.Add(Q1, "group_join", { time = day - 2 * DAY + 7400 })
+
+    -- Q2: 2 days (Barrens earlier, Mulgore without subzone later); talk + two trades
+    -- (newer added before older) -> trade with the newer timestamp.
+    ns.Sightings.Record(Q2, { level = 18, source = "plate" }, BARRENS, day - 3 * DAY + 3600)
+    ns.Sightings.Record(Q2, { level = 20, source = "plate" }, MULGORE_BARE, day - DAY + 3600)
+    ns.Interactions.Add(Q2, "whisper_out", { time = day - 3 * DAY + 3700 })
+    ns.Interactions.Add(Q2, "trade", { time = day - DAY + 3700 })
+    ns.Interactions.Add(Q2, "trade", { time = day - 3 * DAY + 3800 })
+
+    -- Q3: 1 day, zone text only (no mapID) with literal parens; hostile; talk.
+    ns.Sightings.Record(Q3, { level = 20, hostile = true, source = "say" }, PLAIN, day - 5 * DAY + 3600)
+    ns.Interactions.Add(Q3, "whisper_in", { time = day - 5 * DAY + 3700 })
+
+    -- Q4: 1 day, exact same timestamp as Q1's latest Mulgore row (for tie-breaking).
+    ns.Sightings.Record(Q4, { level = 12, source = "plate" }, MULGORE, day - 2 * DAY + 7200)
+
+    -- Q5: user's own alt, must never appear.
+    ns.Sightings.Record(Q5, { level = 30, source = "plate" }, MULGORE, day + 11 * 3600)
+
+    -- Q6: 1 day in Barrens.
+    ns.Sightings.Record(Q6, { level = 18, source = "plate" }, BARRENS, day - DAY + 5000)
+
+    local function Names(list)
+        local out = {}
+        for i, e in ipairs(list) do out[i] = e.name end
+        return table.concat(out, ",")
+    end
+    local function QA(q)
+        return ns.Sightings.QueryAll({
+            search = q.search,
+            filter = q.filter or "everyone",
+            sort = q.sort or "last",
+            dir = q.dir or -1,
+        })
+    end
+
+    -- Self excluded.
+    Eq(Names(QA({ search = "sera" })), "", "QueryAll included isSelf")
+
+    -- Name search: first, surname, full name across space, case-insensitive;
+    -- picks the person's latest raw sighting row overall and populates all DayEntries fields.
+    local maren = QA({ search = "maren" })
+    Eq(#maren, 1, "deduplicated to one entry per person")
+    local e1 = maren[1]
+    Eq(e1.guid, Q1, "entry guid")
+    Eq(e1.record, ns.Characters.Get(Q1), "entry record")
+    Eq(e1.name, "Maren Kestrel", "entry name")
+    Eq(e1.zone, "The Barrens", "name match uses latest overall zone")
+    Eq(e1.subZone, "The Crossroads", "name match uses latest overall subzone")
+    Eq(e1.level, 14, "name match uses latest overall level")
+    Eq(e1.last, day + 10 * 3600, "name match uses latest overall timestamp")
+    Eq(e1.row and e1.row.time, day + 10 * 3600, "name match uses latest overall row")
+    Eq(e1.hostile, true, "hostile is true if any raw sighting row was hostile")
+    Eq(e1.days, 3, "days across all raw sightings")
+    Eq(e1.first, day - 4 * DAY + 3600, "earliest sighting timestamp")
+    Eq(e1.firstLevel, 10, "level when first seen")
+    Eq(e1.dealt, "together", "strongest interaction across buffer wins")
+    Eq(e1.dealtAt, day - 2 * DAY + 7400, "two same-rank interactions pick the newer timestamp")
+    Check(type(e1.haystack) == "string" and e1.haystack ~= "", "entry has haystack")
+
+    Eq(Names(QA({ search = "KESTREL" })), "Maren Kestrel,Kestrel Rook", "case-insensitive first or surname")
+    Eq(Names(QA({ search = "maren kestrel" })), "Maren Kestrel", "full name across space")
+    Eq(Names(QA({ search = "n kest" })), "Maren Kestrel", "partial match across space")
+
+    local tamsin = QA({ search = "tamsin" })
+    Eq(#tamsin, 1, "person from 5 days ago found by name")
+    Eq(tamsin[1].zone, "Whispering Cove (East)", "zone text without mapID")
+    Eq(tamsin[1].subZone, nil, "no subzone")
+    Eq(tamsin[1].dealt, "talk", "talk interaction")
+    Eq(tamsin[1].dealtAt, day - 5 * DAY + 3700, "talk timestamp")
+
+    -- Zone and subzone search checks ALL raw rows, picking the latest MATCHING row.
+    local mulgore = QA({ search = "mulgore" })
+    Eq(Names(mulgore), "Orin Vale,Maren Kestrel,Perrin Vale", "zone search finds earlier Mulgore rows and breaks ties by guid")
+    local q1Mul = mulgore[2]
+    Eq(q1Mul.guid, Q1, "Q1 found by earlier Mulgore row")
+    Eq(q1Mul.zone, "Mulgore", "zone search uses matching Mulgore row's zone")
+    Eq(q1Mul.subZone, "Bloodhoof Village", "zone search uses matching Mulgore row's subzone")
+    Eq(q1Mul.level, 11, "zone search uses latest Mulgore row's level, not oldest or Barrens")
+    Eq(q1Mul.last, day - 2 * DAY + 7200, "zone search uses latest Mulgore row's timestamp")
+    Eq(q1Mul.row and q1Mul.row.time, day - 2 * DAY + 7200, "zone search uses latest Mulgore row")
+    Eq(q1Mul.days, 3, "days still counts all days")
+    Eq(q1Mul.hostile, true, "hostile still reflects any raw row")
+    Eq(q1Mul.dealt, "together", "dealt still reflects strongest across buffer")
+    Eq(q1Mul.dealtAt, day - 2 * DAY + 7400, "dealtAt still picks newer same-rank timestamp")
+
+    local bloodhoof = QA({ search = "bloodhoof" })
+    Eq(Names(bloodhoof), "Maren Kestrel,Perrin Vale", "subzone search across days with guid tie-break")
+    Eq(bloodhoof[1].zone, "Mulgore", "subzone match zone")
+    Eq(bloodhoof[1].subZone, "Bloodhoof Village", "subzone match subzone")
+
+    local crossroads = QA({ search = "crossroads" })
+    Eq(Names(crossroads), "Maren Kestrel,Kestrel Rook,Orin Vale", "subzone search finds Q2's earlier Barrens row")
+    Eq(crossroads[3].guid, Q2, "Q2 found by earlier Crossroads row")
+    Eq(crossroads[3].zone, "The Barrens", "Q2 matching row zone")
+    Eq(crossroads[3].subZone, "The Crossroads", "Q2 matching row subzone")
+    Eq(crossroads[3].level, 18, "Q2 matching row level")
+    Eq(crossroads[3].last, day - 3 * DAY + 3600, "Q2 matching row timestamp")
+    Eq(crossroads[3].dealt, "trade", "Q2 strongest interaction is trade")
+    Eq(crossroads[3].dealtAt, day - DAY + 3700, "Q2 newer trade wins over older trade added later")
+
+    -- Plain literal search: Lua pattern characters do not act as patterns.
+    Eq(Names(QA({ search = "(" })), "Tamsin Vale", "literal open paren matches zone text only")
+    Eq(Names(QA({ search = "%a" })), "", "Lua pattern %a matches nothing")
+    Eq(Names(QA({ search = "." })), "", "Lua wildcard dot matches nothing")
+    Eq(Names(QA({ search = "[a-z]" })), "", "Lua character class matches nothing")
+
+    -- Filters: everyone, dealt, before, hostile.
+    Eq(Names(QA({ search = "vale", filter = "everyone" })), "Orin Vale,Perrin Vale,Tamsin Vale", "filter everyone")
+    Eq(Names(QA({ search = "vale", filter = "dealt" })), "Orin Vale,Tamsin Vale", "filter dealt")
+    Eq(Names(QA({ search = "vale", filter = "before" })), "Orin Vale", "filter seen before")
+    Eq(Names(QA({ search = "vale", filter = "hostile" })), "Tamsin Vale", "filter hostile")
+    Eq(Names(QA({ search = "mulgore", filter = "hostile" })), "Maren Kestrel", "hostile filter honors earlier hostile row")
+
+    -- Sorts and tie-breaking (latest last, then guid).
+    Eq(Names(QA({ search = "vale", sort = "name", dir = 1 })), "Orin Vale,Perrin Vale,Tamsin Vale", "sort name asc")
+    Eq(Names(QA({ search = "vale", sort = "name", dir = -1 })), "Tamsin Vale,Perrin Vale,Orin Vale", "sort name desc")
+    Eq(Names(QA({ search = "vale", sort = "last", dir = -1 })), "Orin Vale,Perrin Vale,Tamsin Vale", "sort last desc")
+    Eq(Names(QA({ search = "vale", sort = "last", dir = 1 })), "Tamsin Vale,Perrin Vale,Orin Vale", "sort last asc")
+    Eq(Names(QA({ search = "vale", sort = "level", dir = -1 })), "Orin Vale,Tamsin Vale,Perrin Vale",
+        "sort level desc, ties broken by latest last")
+    Eq(Names(QA({ search = "vale", sort = "level", dir = 1 })), "Perrin Vale,Orin Vale,Tamsin Vale",
+        "sort level asc, ties still broken by latest last")
+    Eq(Names(QA({ search = "mulgore", sort = "zone", dir = 1 })), "Orin Vale,Maren Kestrel,Perrin Vale",
+        "sort zone asc, no-subzone first then guid tie-break")
+    Eq(Names(QA({ search = "mulgore", sort = "subzone", dir = 1 })), "Maren Kestrel,Perrin Vale,Orin Vale",
+        "sort subzone asc, none last")
+    Eq(Names(QA({ search = "mulgore", sort = "subzone", dir = -1 })), "Maren Kestrel,Perrin Vale,Orin Vale",
+        "sort subzone desc, none still last")
+end

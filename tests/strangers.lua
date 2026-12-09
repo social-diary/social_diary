@@ -248,6 +248,72 @@ local function World(packed)
             return by
         end)
     end
+    local function StillPacked(what)
+        if not packed then return end
+        for _, who in ipairs({ "once", "often", "thrice", "namesake", "unseen", "old", "regular", "nomap" }) do
+            local guid = P[who]
+            Check(ns.Strangers.Packed(guid), what .. ": unpacked " .. who)
+            Eq(rawget(ns.db.characters, guid), nil, what .. ": wrote record for " .. who)
+            Eq(rawget(ns.db.sightings, guid), nil, what .. ": wrote sightings for " .. who)
+        end
+    end
+    local function QueryAll(q, what)
+        local list = ns.Sightings.QueryAll(q)
+        StillPacked(what)
+        return list
+    end
+    Ask("queryAllName", function()
+        return QueryAll({ search = "aldren", filter = "everyone", sort = "last", dir = -1 }, "queryAllName")
+    end)
+    Ask("queryAllFullName", function()
+        return QueryAll({ search = "aldren voss", filter = "everyone", sort = "last", dir = -1 }, "queryAllFullName")
+    end)
+    Ask("queryAllZone", function()
+        return QueryAll({ search = "barrens", filter = "everyone", sort = "last", dir = -1 }, "queryAllZone")
+    end)
+    Ask("queryAllSubZone", function()
+        return QueryAll({ search = "bloodhoof", filter = "everyone", sort = "name", dir = 1 }, "queryAllSubZone")
+    end)
+    Ask("queryAllNoMap", function()
+        return QueryAll({ search = "deeprun", filter = "everyone", sort = "last", dir = -1 }, "queryAllNoMap")
+    end)
+    Ask("queryAllMixed", function()
+        return QueryAll({ search = "hale", filter = "everyone", sort = "name", dir = 1 }, "queryAllMixed")
+    end)
+    Ask("queryAllHostile", function()
+        return QueryAll({ search = "mulgore", filter = "hostile", sort = "last", dir = -1 }, "queryAllHostile")
+    end)
+    Ask("queryAllDealt", function()
+        return QueryAll({ search = "mulgore", filter = "dealt", sort = "last", dir = -1 }, "queryAllDealt")
+    end)
+    Ask("queryAllBefore", function()
+        return QueryAll({ search = "mulgore", filter = "before", sort = "last", dir = -1 }, "queryAllBefore")
+    end)
+    Ask("queryAllSelf", function()
+        return QueryAll({ search = "jory", filter = "everyone", sort = "last", dir = -1 }, "queryAllSelf")
+    end)
+    Ask("queryAllCrossNameZone", function()
+        return QueryAll({ search = "voss mulgore", filter = "everyone", sort = "last", dir = -1 },
+            "queryAllCrossNameZone")
+    end)
+    Ask("queryAllCrossZoneSub", function()
+        return QueryAll({ search = "mulgore bloodhoof", filter = "everyone", sort = "name", dir = 1 },
+            "queryAllCrossZoneSub")
+    end)
+    Ask("queryAllLeadSpaceZone", function()
+        return QueryAll({ search = " mulgore", filter = "everyone", sort = "name", dir = 1 },
+            "queryAllLeadSpaceZone")
+    end)
+    Ask("queryAllSpaceOnly", function()
+        return QueryAll({ search = " ", filter = "everyone", sort = "name", dir = 1 }, "queryAllSpaceOnly")
+    end)
+    Ask("queryAllBothSpaceZone", function()
+        return QueryAll({ search = " mulgore ", filter = "everyone", sort = "name", dir = 1 },
+            "queryAllBothSpaceZone")
+    end)
+    Ask("queryAllSrcCode", function()
+        return QueryAll({ search = "p", filter = "everyone", sort = "last", dir = -1 }, "queryAllSrcCode")
+    end)
     Ask("since", function()
         local guids = {}
         for i, seen in ipairs(ns.Sightings.Since(now - 5 * DAY)) do guids[i] = seen.guid end
@@ -346,6 +412,22 @@ for _, key in ipairs(keys) do Same(tables[key], lines[key], key) end
 
 -- The answers are worth comparing: the questions found people.
 Check(#tables.days >= 6, "the world has too few days to prove anything")
+Eq(#tables.queryAllName, 2, "QueryAll by first name did not find both")
+Eq(#tables.queryAllFullName, 1, "QueryAll by full name")
+Eq(#tables.queryAllZone, 3, "QueryAll by zone across days")
+Eq(#tables.queryAllSubZone, 8, "QueryAll by subzone across days")
+Eq(#tables.queryAllNoMap, 1, "QueryAll for a row without mapID")
+Eq(#tables.queryAllMixed, 2, "QueryAll across packed and unpacked")
+Eq(#tables.queryAllHostile, 1, "QueryAll hostile filter")
+Eq(#tables.queryAllDealt, 1, "QueryAll dealt filter")
+Check(#tables.queryAllBefore >= 2, "QueryAll seen-before filter")
+Eq(#tables.queryAllSelf, 0, "QueryAll included the user's own alt")
+Eq(#tables.queryAllCrossNameZone, 1, "QueryAll cross-boundary surname + zone")
+Eq(#tables.queryAllCrossZoneSub, 8, "QueryAll cross-boundary zone + subzone")
+Eq(#tables.queryAllLeadSpaceZone, 8, "QueryAll leading space + zone")
+Eq(#tables.queryAllSpaceOnly, 9, "QueryAll single space")
+Eq(#tables.queryAllBothSpaceZone, 8, "QueryAll leading and trailing space around zone")
+Eq(#tables.queryAllSrcCode, 1, "QueryAll 'p' matched only Deeprun, not packed plate src codes")
 Eq(tables.byFirstName[2], 2, "two strangers share a first name")
 Eq(tables.byFullName[1], P.once, "the full name finds the one")
 Eq(tables.waiting[1], P.thrice, "nobody waits to be added")
@@ -629,6 +711,7 @@ Eq(ns.Characters.Get(BAD), nil, "asked again")
 Eq(ns.Strangers.Broken(), 1, "the broken line is not counted")
 ns.Sightings.Days()
 ns.Sightings.OnDay(ns.DayStart(now))
+ns.Sightings.QueryAll({ search = "not", filter = "everyone", sort = "last", dir = -1 })
 ns.Sightings.Rollup(now)
 ns.Characters.Prune()
 ns.Characters.FindByName("not")
@@ -697,6 +780,7 @@ local JUNK, TORN, STALE, MIXED, ROLLED, FINE = "Player-4620-00F00010", "Player-4
 local function Housekeeping()
     ns.Sightings.Days()
     ns.Sightings.OnDay(ns.DayStart(now))
+    ns.Sightings.QueryAll({ search = "vera", filter = "everyone", sort = "last", dir = -1 })
     ns.Sightings.Since(now - DAY)
     ns.Sightings.Rollup(now)
     ns.Characters.Prune()
@@ -937,6 +1021,203 @@ do
 end
 
 --------------------------------------------------------------------------
+Section("QueryAll over packed strangers: no unpack, no dirty pages, escapes, broken lines")
+
+do
+    mock.Reset()
+    local ns = T.Boot()
+    local now = mock.now
+    local ESC = "Player-4620-00EA0001"
+    local MOVE = "Player-4620-00EA0002"
+    local NOMAP = "Player-4620-00EA0003"
+    local ZONELESS = "Player-4620-00EA0004"
+    local NAMELESS = "Player-4620-00EA0005"
+    local ALL = { ESC, MOVE, NOMAP, ZONELESS, NAMELESS }
+
+    ns.Characters.Observe(ESC, {
+        first = "Al=en", surname = "D'Or,", guild = "Ash; Oak, Elm/Yew: 100%",
+        class = "MAGE", classID = 8, race = "Troll", raceID = 8, faction = "Horde", sex = 2, level = 17,
+        time = now - 3 * DAY,
+    })
+    ns.Sightings.Record(ESC, { source = "plate", level = 15, hostile = true },
+        { mapID = 1412, x = 0.4, y = 0.6, subZone = "Thoradin's Wall; east/west" }, now - 3 * DAY)
+    ns.Sightings.Record(ESC, { source = "board", level = 17 },
+        { zone = "Cove; A:B, C/D (100%)" }, now - 100)
+
+    ns.Characters.Observe(MOVE, {
+        first = "Taran", surname = "Briggs",
+        class = "WARRIOR", classID = 1, race = "Tauren", raceID = 6, faction = "Horde", sex = 2, level = 16,
+        time = now - 4 * DAY,
+    })
+    ns.Sightings.Record(MOVE, { source = "plate", level = 12 }, MULGORE, now - 4 * DAY)
+    ns.Sightings.Record(MOVE, { source = "plate", level = 16 }, BARRENS, now - 200)
+
+    ns.Characters.Observe(NOMAP, {
+        first = "Nessa", surname = "Firth",
+        class = "ROGUE", classID = 4, race = "Human", raceID = 1, faction = "Alliance", sex = 3, level = 22,
+        time = now - 2 * DAY,
+    })
+    ns.Sightings.Record(NOMAP, { source = "board", level = 22, hostile = true },
+        { zone = "Arathi Basin" }, now - 2 * DAY)
+
+    ns.Characters.Observe(ZONELESS, {
+        first = "Kora", surname = "Bell",
+        class = "HUNTER", classID = 3, race = "Troll", raceID = 8, faction = "Horde", sex = 3, level = 14,
+        time = now - 2 * DAY + 60,
+    })
+    ns.Sightings.Record(ZONELESS, { source = "plate", level = 14 }, {}, now - 2 * DAY + 60)
+
+    ns.Characters.Observe(NAMELESS, {
+        class = "MAGE", classID = 8, race = "Troll", raceID = 8, faction = "Horde", sex = 2, level = 13,
+        time = now - 2 * DAY + 120,
+    })
+    ns.Sightings.Record(NAMELESS, { source = "plate", level = 13 }, BARRENS, now - 2 * DAY + 120)
+
+    Eq(ns.Strangers.Pack(), 5, "setup: the five strangers were not all packed")
+    mock.fire("PLAYER_LOGOUT")
+    ns = Relog(Saved())
+
+    local function CheckClean(what)
+        for _, guid in ipairs(ALL) do
+            Check(ns.Strangers.Packed(guid), what .. ": unpacked " .. guid)
+            Eq(rawget(ns.db.characters, guid), nil, what .. ": materialized record for " .. guid)
+            Eq(rawget(ns.db.sightings, guid), nil, what .. ": materialized sightings for " .. guid)
+        end
+        local pages = ns._test.StrangerPages()
+        Eq(next(pages and pages.dirty or {}), nil, what .. ": dirtied a stranger page")
+    end
+    CheckClean("after login")
+
+    local function Q(search, filter, sort, dir)
+        return ns.Sightings.QueryAll({
+            search = search, filter = filter or "everyone", sort = sort or "last", dir = dir or -1,
+        })
+    end
+
+    -- Escaped characters in names, subzones, and zone-only rows.
+    local byFirst = Q("al=en")
+    Eq(#byFirst, 1, "escaped first name match")
+    Eq(byFirst[1].guid, ESC, "escaped first name guid")
+    Eq(byFirst[1].name, "Al=en D'Or,", "escaped full name")
+    Eq(byFirst[1].zone, "Cove; A:B, C/D (100%)", "name search picks latest row overall")
+    Eq(byFirst[1].level, 17, "latest row level")
+    Eq(byFirst[1].hostile, true, "hostile across earlier row")
+
+    local bySurname = Q("d'or,")
+    Eq(#bySurname, 1, "escaped surname match")
+    Eq(bySurname[1].guid, ESC, "escaped surname guid")
+
+    local byFull = Q("al=en d'or,")
+    Eq(#byFull, 1, "escaped full name across space")
+    Eq(byFull[1].guid, ESC, "escaped full name guid")
+
+    local bySub = Q("wall; east/west")
+    Eq(#bySub, 1, "escaped subzone match")
+    Eq(bySub[1].guid, ESC, "escaped subzone guid")
+    Eq(bySub[1].zone, "Mulgore", "subzone search picks the matching earlier row's zone")
+    Eq(bySub[1].subZone, "Thoradin's Wall; east/west", "subzone search keeps unescaped subzone")
+    Eq(bySub[1].level, 15, "subzone search picks the matching row's level")
+
+    local byEscZone = Q("a:b, c/d")
+    Eq(#byEscZone, 1, "escaped zone without mapID")
+    Eq(byEscZone[1].guid, ESC, "escaped zone guid")
+    Eq(#Q("100%"), 1, "literal percent in zone")
+    Eq(#Q("("), 1, "literal open paren in zone")
+    Eq(#Q("%d"), 0, "Lua pattern must not match digits")
+    Eq(#Q("[a-z]"), 0, "Lua character class must not match")
+
+    -- Multi-row zone search on a packed stranger picks their earlier matching row.
+    local byName = Q("taran")
+    Eq(#byName, 1, "packed stranger by name")
+    Eq(byName[1].zone, "The Barrens", "name search uses latest row")
+    Eq(byName[1].level, 16, "name search uses latest level")
+
+    local byMulgore = Q("mulgore")
+    Eq(#byMulgore, 2, "Mulgore matches both packed strangers with earlier Mulgore rows")
+    local mulBy = {}
+    for _, e in ipairs(byMulgore) do mulBy[e.guid] = e end
+    Check(mulBy[MOVE] and mulBy[ESC], "both earlier-Mulgore strangers present")
+    Eq(mulBy[MOVE].zone, "Mulgore", "earlier Mulgore row zone")
+    Eq(mulBy[MOVE].subZone, "Bloodhoof Village", "earlier Mulgore row subzone")
+    Eq(mulBy[MOVE].level, 12, "earlier Mulgore row level")
+    Eq(mulBy[ESC].zone, "Mulgore", "ESC earlier Mulgore row zone")
+    Eq(mulBy[ESC].level, 15, "ESC earlier Mulgore row level")
+
+    -- Row without mapID (zone text only).
+    local byArathi = Q("arathi")
+    Eq(#byArathi, 1, "zone-only packed row")
+    Eq(byArathi[1].guid, NOMAP, "zone-only guid")
+    Eq(byArathi[1].zone, "Arathi Basin", "zone-only name")
+    Eq(byArathi[1].hostile, true, "zone-only hostile")
+
+    -- Cross-boundary space queries, nameless/zoneless "?", and src-code false positive "p".
+    local specialQueries = { "briggs mulgore", "mulgore bloodhoof", " mulgore", " ", " mulgore ", "?", "p" }
+    local packedRes = {}
+    for _, needle in ipairs(specialQueries) do
+        packedRes[needle] = Copy(Q(needle))
+    end
+    Eq(#packedRes["briggs mulgore"], 1, "cross-boundary surname + zone match")
+    Eq(packedRes["briggs mulgore"][1].guid, MOVE, "cross-boundary surname + zone guid")
+    Eq(packedRes["briggs mulgore"][1].zone, "Mulgore", "cross-boundary surname + zone row")
+    Eq(#packedRes["mulgore bloodhoof"], 1, "cross-boundary zone + subzone match")
+    Eq(packedRes["mulgore bloodhoof"][1].guid, MOVE, "cross-boundary zone + subzone guid")
+    Eq(packedRes["mulgore bloodhoof"][1].subZone, "Bloodhoof Village", "cross-boundary zone + subzone row")
+    Eq(#packedRes[" mulgore"], 2, "leading space + zone matches both Mulgore strangers")
+    Eq(#packedRes[" "], 5, "single space matches all five strangers")
+    Eq(#packedRes[" mulgore "], 2, "leading and trailing space around zone matches both with subzones")
+
+    local qMark = packedRes["?"]
+    Eq(#qMark, 2, "searching '?' matches nameless and mapless-and-zoneless packed strangers")
+    local qBy = {}
+    for _, e in ipairs(qMark) do qBy[e.guid] = e end
+    Check(qBy[ZONELESS] and qBy[NAMELESS], "both ZONELESS and NAMELESS matched '?'")
+    Eq(qBy[ZONELESS] and qBy[ZONELESS].zone, "?", "mapless-and-zoneless row has '?' zone")
+    Eq(qBy[NAMELESS] and qBy[NAMELESS].name, "?", "nameless stranger has '?' name")
+
+    Eq(#packedRes["p"], 0, "searching 'p' does not falsely match packed 'plate' src codes")
+
+    CheckClean("after QueryAll calls")
+
+    -- Broken lines among valid packed strangers: skipped without raising.
+    local BAD_STR = "Player-4620-00EA00F1"
+    local BAD_TBL = "Player-4620-00EA00F2"
+    local BAD_TORN = "Player-4620-00EA00F3"
+    local badTbl = {}
+    ns.db.strangers[BAD_STR] = "not a line at all"
+    ns.db.strangers[BAD_TBL] = badTbl
+    local sample = ns.db.strangers[MOVE]
+    local a = sample:find(";", 1, true)
+    local b = sample:find(";", a + 1, true)
+    local tornLine = sample:sub(1, a) .. "Taran,Broken,x,y" .. sample:sub(b)
+    ns.db.strangers[BAD_TORN] = tornLine
+
+    local ok1, res1 = pcall(Q, "taran")
+    Check(ok1, "QueryAll raised on broken lines (name): " .. tostring(res1))
+    Eq(#res1, 1, "broken lines did not hide valid stranger")
+    Eq(res1[1].guid, MOVE, "valid stranger returned despite broken lines")
+
+    local ok2, res2 = pcall(Q, "mulgore")
+    Check(ok2, "QueryAll raised on broken lines (zone): " .. tostring(res2))
+    Eq(#res2, 2, "broken lines skipped on zone search")
+
+    local ok3, res3 = pcall(Q, "not")
+    Check(ok3, "QueryAll raised when broken text matched needle: " .. tostring(res3))
+    Eq(#res3, 0, "broken line did not return as a match")
+
+    Eq(ns.db.strangers[BAD_STR], "not a line at all", "broken string line left intact")
+    Eq(ns.db.strangers[BAD_TBL], badTbl, "non-string entry left intact")
+    Eq(ns.db.strangers[BAD_TORN], tornLine, "torn line left intact")
+    CheckClean("after QueryAll with broken lines")
+
+    -- Exact parity between packed and unpacked for cross-boundary, "?" and "p" queries.
+    ns.db.strangers[BAD_STR], ns.db.strangers[BAD_TBL], ns.db.strangers[BAD_TORN] = nil, nil, nil
+    ns.Strangers.UnpackAll()
+    for _, needle in ipairs(specialQueries) do
+        Same(Q(needle), packedRes[needle], "packed vs unpacked parity for " .. ("%q"):format(needle))
+    end
+end
+
+--------------------------------------------------------------------------
 Section("every walk over the records and the sightings knows of the lines")
 
 -- pairs(), next() or a count over db.characters or db.sightings finds the
@@ -951,8 +1232,8 @@ local WALKS = {
     ["Core/People.lua"] = 1,        -- PencilledCount: Strangers.Pencilled
     -- Forget(nil): DropRows; DeleteAll: a line has no `seen` to clear;
     -- Rollup: UnpackRolling; Count: Strangers.Count; Since and OnDay: UnpackSeen;
-    -- Days: Strangers.Days.
-    ["Core/Sightings.lua"] = 7,
+    -- Days: Strangers.Days; QueryAll: SearchSightings.
+    ["Core/Sightings.lua"] = 8,
 }
 
 -- The same stores named without a GUID asked of them and no walk on the
