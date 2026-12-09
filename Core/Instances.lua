@@ -104,6 +104,53 @@ function Instances.For(guid)
     return list
 end
 
+-- The runs with one person, by dungeon: { total, here, last, runs = {
+-- { instanceID, name, count, last }, ... } }. `total` is how many visits
+-- they were a member of; `runs` has a line per dungeon, most run first
+-- (as often: the more recent first), its `last` the newest startedAt among
+-- them and its `name` that visit's; the top `last` is the newest of all.
+-- `here` is the count for `instanceID`, 0 when none is given or they never
+-- ran it together. A visit without an instanceID goes by its name. Nobody,
+-- or no visit: { total = 0, here = 0, runs = {} }.
+--
+-- Worked out on each call, on For: the caller keeps what it asked for as
+-- long as it needs it.
+function Instances.Shared(guid, instanceID)
+    instanceID = ns.Plain(instanceID)
+    local shared = { total = 0, here = 0, runs = {} }
+    local byKey = {}
+
+    for _, visit in ipairs(Instances.For(guid)) do
+        local key = visit.instanceID or visit.name or ""
+        local started = visit.startedAt or 0
+        local run = byKey[key]
+        if not run then
+            run = { instanceID = visit.instanceID, name = visit.name, count = 0, last = started }
+            byKey[key] = run
+            shared.runs[#shared.runs + 1] = run
+        end
+        run.count = run.count + 1
+        if started > run.last or (run.name == nil and started == run.last) then
+            run.last = started
+            run.name = visit.name or run.name
+        end
+        shared.total = shared.total + 1
+        if not shared.last or started > shared.last then shared.last = started end
+    end
+
+    -- For walks the visits in no order, so the last word is the key: the
+    -- same data always sorts the same way.
+    table.sort(shared.runs, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        if a.last ~= b.last then return a.last > b.last end
+        return tostring(a.instanceID or a.name or "") < tostring(b.instanceID or b.name or "")
+    end)
+
+    local here = instanceID ~= nil and byKey[instanceID]
+    if here then shared.here = here.count end
+    return shared
+end
+
 -- One visit, by id. /sd testdata takes its made-up visits out this way.
 function Instances.Remove(id)
     if ns.db.instances[id] == nil then return false end

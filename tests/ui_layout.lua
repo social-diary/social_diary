@@ -77,6 +77,7 @@ local LOOSE = {
 -- Module tables: a table with functions of its own.
 local MODULES = {
     Chrome = true, Dialog = true, Entry = true, Format = true, Keys = true, Pool = true,
+    GroupFinder = true, GroupFinderText = true,
     Journal = true, Settings = true, Parcel = true, Tour = true, Toast = true, MinimapButton = true,
     Surface = true, Light = true, ItemBox = true, LinkSheet = true, NoteSheet = true, MapSheet = true, MapArt = true,
     Pen = true, InkTrail = true, InkBlot = true, Blood = true, InkWash = true, InkRelief = true, Hand = true, TimelineText = true,

@@ -191,6 +191,7 @@ Core/Reunions.lua
 Core/AutoAdd.lua
 Core/Timeline.lua
 Core/People.lua
+Core/Names.lua
 Core/Candidates.lua
 Core/Journey.lua
 Core/Sittings.lua
@@ -289,6 +290,7 @@ UI/Words/Timeline.lua
 # The person's page's words (ns.UI.PersonText): its strips, their tooltips,
 # its plate's marks.
 UI/Words/Person.lua
+UI/Words/GroupFinder.lua
 # Your Diary's words (ns.UI.JourneyText): the module and its grammar first,
 # then each file after those whose helpers it takes as it loads.
 UI/Journey/Text/Grammar.lua
@@ -373,6 +375,7 @@ UI/Windows/Reunion/Queue.lua
 UI/Windows/Reunion/Placing.lua
 UI/Windows/Reunion/Pad.lua
 UI/Blizzard/Tooltip.lua
+UI/Blizzard/GroupFinder.lua
 # Settings: the page first (ns.UI.Settings), then its kit, the quiet list,
 # the macros, and a file per section in the order the page lists them; the
 # signpost after them, where the page's PLAYER_LOGIN handler was.
@@ -576,6 +579,7 @@ Dev/Art.lua
 Dev/Diagnostics.lua
 Dev/LootProbe.lua
 Dev/CloseCallProbe.lua
+Dev/LfgProbe.lua
 Dev/HandTest.lua
 Dev/SightingsDebug.lua
 Dev/JourneyDebug.lua

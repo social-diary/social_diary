@@ -31,6 +31,15 @@ local function BuildInterface(pane, c)
     page.tooltipSeen = Switch(c, L["For everyone else, how often you have seen them"], "tooltipSeen", INDENT)
     DependsOn(page.tooltipSeen, "tooltips")
 
+    -- The slips on the game's group finder (UI/Blizzard/GroupFinder.lua,
+    -- which hears the setting change itself): one switch for the strip on
+    -- a listing and the leaf beside its hover. The label is the tooltip
+    -- switch's twin; the small print says which listings get a slip, what
+    -- the hover adds, and that nobody else sees it.
+    c:Heading(L["Group finder"])
+    page.groupFinder = Switch(c, L["Add diary slips to the group finder"], "groupFinder", nil, nil,
+        L["A listing with someone from your diary gets a slip with their tags and the dungeons you ran together. Point at it to read about everyone you know in that group. Nobody else sees the slips."])
+
     c:Heading(L["Minimap"])
     page.minimapButton = Switch(c, L["Show a button on the minimap"], "minimapButton", nil,
         function() ns.UI.MinimapButton.Refresh() end)

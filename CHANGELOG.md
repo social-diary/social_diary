@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Shiny new Things
+
+- The group finder now shows a diary slip on listings of people you know, with their tags and the dungeons you ran together (thanks SkullCandyTV)
+
 ## [5.1.4]
 
 This update brings in save file improvements and a new view to see exactly what parts make up your save file.

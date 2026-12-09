@@ -274,7 +274,9 @@ local Seed, Width, Turned = Surface.Seed, Surface.Width, Surface.Turned
 --            line, as laid, { lx, ly, w, h } as those; nil where none was
 --            asked); box ({ x, y, w, h } as laid); turn, flat
 --            and turnsText (how it lies as laid: its turn in radians, laid
---            flat, whether text can turn in this client); overfull; inkBoxes
+--            flat, whether text can turn in this client); torn (whether its
+--            right end was torn off, as laid: what is drawn along its edges
+--            keeps off the tear); overfull; inkBoxes
 --            (where its writing lies as laid, from its middle, y down: { name,
 --            lines, marks }, boxes { x0, y0, x1, y1 }: what blood keeps off,
 --            UI/Ink/Blood.lua)
@@ -633,17 +635,23 @@ function ns.UI.PaperStrip(parent, card)
     -- onClick }: a link flush right on the name's line), foot ({ text, font,
     -- colour, onClick, arrow }: a line under what happened, a link where it
     -- has an onClick, else plain words in `colour`; `arrow` ends it in a
-    -- drawn arrow, EXTRA.arrow) }.
+    -- drawn arrow, EXTRA.arrow) }; and for a slip laid on a frame that is
+    -- not the diary's (a listing of the game's group finder,
+    -- UI/Blizzard/GroupFinder.lua): still (it takes no mouse whatever else
+    -- the note says, and its button is hidden, so what it lies on keeps its
+    -- own clicks and hover and nothing can land on it).
     function strip:SetNote(note)
         self.note = note
         self.guid = note.guid
         self.nameLink = note.underlined == true
         self.onClick = note.onClick
         self.tip = note.tip
+        self.still = note.still == true
         self.name:SetText(note.name or "")
         local S = ((note.guid and not note.plain) or note.strong) and Style.INK_STRONG or Style.INK
         self.name:SetTextColor(S[1], S[2], S[3])
-        self.link:EnableMouse(note.guid ~= nil or note.tip ~= nil or self.onRight ~= nil)
+        self.link:EnableMouse(not self.still and (note.guid ~= nil or note.tip ~= nil or self.onRight ~= nil))
+        self.link:SetShown(not self.still)
         self.rival:SetShown(note.rival == true)
         -- Its quote in full again, or in as many lines as the page allows
         -- it (`quoteLines`), for the margin it is laid in next.
@@ -658,7 +666,7 @@ function ns.UI.PaperStrip(parent, card)
     -- mouse's right click calls fn() as ever.
     function strip:SetRight(fn, menu)
         self.onRight, self.rightMenu = fn, fn ~= nil and menu == true or nil
-        self.link:EnableMouse(self.guid ~= nil or self.tip ~= nil or fn ~= nil)
+        self.link:EnableMouse(not self.still and (self.guid ~= nil or self.tip ~= nil or fn ~= nil))
     end
 
     -- What happened, as written (for the tests).

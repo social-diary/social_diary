@@ -119,6 +119,8 @@ local FILES = {
     "person_page",
     "glimpse",
     "instances",
+    "group_finder_core",
+    "group_finder",
     "dungeons",
     "dungeon_run",
     "pace_model",
