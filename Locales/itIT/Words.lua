@@ -106,7 +106,6 @@ ns.Locale.Add("itIT", {
     ["You know %d here|You know %d here##plural"] = "Qui ne conosci %d|Qui ne conosci %d",
     ["%1$s, last %2$s##runs, when"] = "%1$s, l’ultima %2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s, l’ultima il %2$s",
-    ["From your diary"] = "Dal tuo diario",
     -- UI/Words/Person.lua
     ["No note yet. Click Edit to write one."] = "Ancora nessuna nota. Clicca su Modifica per scriverne una.",
     ["at level %d"] = "al Level %d",

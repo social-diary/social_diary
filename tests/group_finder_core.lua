@@ -1047,33 +1047,368 @@ do
 
     -- Three kinds whose newest rows share a second: the one with more
     -- rows first, then by the type's name. Written so that neither the
-    -- order of writing nor the name alone gives the right answer.
-    --   yell         2   at -1000, -200
-    --   party        1   at -200
-    --   say          1   at -200
-    --   trade        4   at -5000 .. -4000   the most rows, the oldest
+    -- order of writing nor the name alone gives the right answer. All
+    -- four are kinds that count as a dealing (Interactions.IsDealing;
+    -- 9 Dec 2026: talk in earshot, `say` and `yell`, no longer does, so
+    -- they are not what this is built from).
+    --   whisper_in    2   at -1000, -200
+    --   party         1   at -200
+    --   whisper_out   1   at -200
+    --   trade         4   at -5000 .. -4000   the most rows, the oldest
+    for _, kind in ipairs({ "whisper_in", "party", "whisper_out", "trade" }) do
+        local spec = ns.Rows.Get(kind)
+        Check(spec.observed ~= true and spec.hidden ~= true and not (spec.chat == true and spec.proximity == true),
+            kind .. " no longer counts as a dealing by its flags: the tie test needs another kind")
+    end
     local R = Guid(5)
     ns.Characters.Observe(R, { first = "Corbin", surname = "Hale" })
     Add(R, "trade", now - 5000)
     Add(R, "trade", now - 4700)
     Add(R, "trade", now - 4400)
     Add(R, "trade", now - 4000)
-    Add(R, "yell", now - 1000)
-    Add(R, "say", now - 200)
-    Add(R, "yell", now - 200)
+    Add(R, "whisper_in", now - 1000)
+    Add(R, "whisper_out", now - 200)
+    Add(R, "whisper_in", now - 200)
     Add(R, "party", now - 200)
 
     d = Dealings(R, "kinds of one moment")
     Eq(d.total, 8, "total")
     Eq(d.last, now - 200, "last")
     Eq(#d.kinds, 4, "the number of kinds")
-    Kind(1, "yell", 2, now - 200)
+    Kind(1, "whisper_in", 2, now - 200)
     Kind(2, "party", 1, now - 200)
-    Kind(3, "say", 1, now - 200)
+    Kind(3, "whisper_out", 1, now - 200)
     -- Recency before count: four old trades come last.
     Kind(4, "trade", 4, now - 4000)
 
     -- Forgotten (PRV-3): nothing on record.
     ns.Characters.Forget(R)
     Empty(R, "a forgotten person")
+end
+
+--------------------------------------------------------------------------
+-- What a dealing is (Interactions.IsDealing, 9 Dec 2026, after the
+-- review): a row counts unless its kind is `observed`, or `hidden`, or is
+-- talk heard in earshot (`chat` and `proximity` together). One rule, for
+-- the wide Find's buffer people and for Dealings alike. The kinds are
+-- picked by their flags at test time, so a feature that changes a flag
+-- moves the test's fixtures with it and not the rule.
+--------------------------------------------------------------------------
+
+do
+    mock.Reset()
+    local ns = T.Boot()
+    T.BlankDiary()
+    local Names, Instances, Interactions, Rows = ns.Names, ns.Instances, ns.Interactions, ns.Rows
+    local now = mock.now
+    local ME = F.SELF.guid
+    local function Guid(i) return ("Player-4620-0F3%05X"):format(i) end
+
+    Check(type(Interactions.IsDealing) == "function", "ns.Interactions.IsDealing is not there")
+
+    local function Flag(kind, flag) return Rows.Get(kind)[flag] == true end
+    -- Every declared kind that passes `test`, in Rows.All's (sorted) order.
+    local function Kinds(test)
+        local list = {}
+        for _, kind in ipairs(Rows.All()) do
+            if test(kind) then list[#list + 1] = kind end
+        end
+        return list
+    end
+    local function Out(kind) return Flag(kind, "observed") or Flag(kind, "hidden") end
+
+    local EARSHOT = Kinds(function(k) return Flag(k, "chat") and Flag(k, "proximity") and not Out(k) end)
+    local HIDDEN = Kinds(function(k) return Flag(k, "hidden") end)
+    local OBSERVED = Kinds(function(k) return Flag(k, "observed") end)
+    local ADDRESSED = Kinds(function(k) return Flag(k, "chat") and not Flag(k, "proximity") and not Out(k) end)
+    local NEAR = Kinds(function(k) return Flag(k, "proximity") and not Flag(k, "chat") and not Out(k) end)
+    Check(#EARSHOT >= 2, "fewer than two kinds of talk in earshot are declared: the test needs them")
+    Check(#HIDDEN >= 1, "no hidden kind is declared")
+    Check(#OBSERVED >= 1, "no observed kind is declared")
+    Check(#ADDRESSED >= 1, "no kind of talk addressed to the user is declared")
+    Check(#NEAR >= 1, "no kind with proximity alone is declared")
+
+    ----------------------------------------------------------------------
+    Section("IsDealing: by the kinds' flags")
+
+    local function Is(kind, expected, what)
+        local ok, got = pcall(Interactions.IsDealing, kind)
+        Check(ok, what .. " (" .. kind .. "): IsDealing raised " .. tostring(got))
+        Eq(got, expected, what .. " (" .. kind .. ")")
+    end
+    for _, kind in ipairs(EARSHOT) do Is(kind, false, "talk in earshot") end
+    for _, kind in ipairs(HIDDEN) do Is(kind, false, "a hidden kind") end
+    for _, kind in ipairs(OBSERVED) do Is(kind, false, "an observed kind") end
+    for _, kind in ipairs(ADDRESSED) do Is(kind, true, "talk addressed to the user or the group") end
+    for _, kind in ipairs(NEAR) do Is(kind, true, "near for an exchange") end
+
+    -- The kinds the decision named, by name: whoever changes one of these
+    -- answers changes what the strip says of a stranger.
+    Is("say", false, "said nearby")
+    Is("yell", false, "yelled nearby")
+    Is("group_leave", false, "a leave")
+    Is("level_up", false, "a level seen")
+    Is("whisper_in", true, "a whisper to the user")
+    Is("whisper_out", true, "a whisper from the user")
+    Is("party", true, "party chat")
+    Is("trade", true, "a trade")
+    Is("group_join", true, "a grouping")
+
+    -- Every kind is one or the other, and at least one of each exists.
+    local yes, no = 0, 0
+    for _, kind in ipairs(Rows.All()) do
+        local ok, got = pcall(Interactions.IsDealing, kind)
+        Check(ok and type(got) == "boolean", "IsDealing did not answer true or false for " .. kind)
+        if got then yes = yes + 1 else no = no + 1 end
+    end
+    Check(yes > 0 and no > 0, "IsDealing says the same of every kind")
+
+    ----------------------------------------------------------------------
+    Section("a dealing: Find and Dealings draw the same line")
+
+    local function Wide(name, guid, hits, what)
+        local ok, got, n = pcall(Names.Find, name, true)
+        Check(ok, what .. ": Find raised " .. tostring(got))
+        Eq(got, guid, what)
+        Eq(n, hits, what .. " (hits)")
+    end
+    local function Narrow(name, guid, hits, what)
+        local ok, got, n = pcall(Names.Find, name)
+        Check(ok, what .. ": Find raised " .. tostring(got))
+        Eq(got, guid, what)
+        if guid == nil then Eq(n, hits, what .. " (hits)") end
+    end
+    local function Dealings(guid, what)
+        local ok, d = pcall(Interactions.Dealings, guid)
+        Check(ok, what .. ": Dealings raised " .. tostring(d))
+        return d
+    end
+    local function Empty(guid, what)
+        local d = Dealings(guid, what)
+        Eq(d.total, 0, what .. ": total")
+        Eq(d.last, nil, what .. ": last")
+        Eq(next(d.kinds), nil, what .. ": kinds holds something")
+    end
+    local function Add(guid, kind, at)
+        local row = Interactions.Add(guid, kind, { time = at, excerpt = "well met" })
+        Check(row ~= nil, "the test could not write a " .. kind .. " row")
+        return row
+    end
+    local function Known(guid, first, surname)
+        ns.Characters.Observe(guid, { first = first, surname = surname, level = 20, faction = "Horde" })
+    end
+    -- The rows the test writes are of the plainest kind of each sort where
+    -- it is (still) of that sort, so no feature's row is written half
+    -- filled; else the first that is.
+    local function Prefer(list, kind)
+        for i = 1, #list do
+            if list[i] == kind then return kind end
+        end
+        return list[1]
+    end
+    local TALK = Prefer(ADDRESSED, "whisper_in")
+    local EXCHANGE = Prefer(NEAR, "trade")
+    local WATCHED = Prefer(OBSERVED, "level_up")
+    local LEAVE = Prefer(HIDDEN, "group_leave")
+
+    -- A bystander: only talk in earshot, every kind of it, the newest rows.
+    local BYSTANDER = Guid(1)
+    Known(BYSTANDER, "Emrys", "Dunn")
+    Wide("Emrys Dunn", nil, 0, "a record alone")
+    for i, kind in ipairs(EARSHOT) do
+        Add(BYSTANDER, kind, now - 900 + i)
+        Add(BYSTANDER, kind, now - 800 + i)
+    end
+    Eq(#Interactions.For(BYSTANDER), 2 * #EARSHOT, "the bystander's rows are not all there")
+    Check(not ns.Diary.IsDiary(BYSTANDER), "talk in earshot put the bystander into the diary")
+    Wide("Emrys Dunn", nil, 0, "someone only heard nearby")
+    Narrow("Emrys Dunn", nil, 0, "someone only heard nearby, without wide")
+    Empty(BYSTANDER, "someone only heard nearby")
+
+    -- One row addressed to the user: someone dealt with, and that row alone.
+    Add(BYSTANDER, TALK, now - 1000)
+    Wide("Emrys Dunn", BYSTANDER, 1, "a bystander, once they spoke to the user")
+    Narrow("Emrys Dunn", nil, 0, "the same, without wide")
+    local d = Dealings(BYSTANDER, "a bystander, once they spoke to the user")
+    Eq(d.total, 1, "the bystander's dealings: total")
+    Eq(#d.kinds, 1, "the bystander's dealings: the number of kinds")
+    Eq(d.kinds[1].type, TALK, "the bystander's dealings: the kind")
+    Eq(d.kinds[1].count, 1, "the bystander's dealings: count")
+    -- The talk in earshot is newer, and still not what `last` tells.
+    Eq(d.last, now - 1000, "the bystander's dealings: last")
+    Eq(d.kinds[1].last, now - 1000, "the bystander's dealings: the kind's last")
+
+    -- Only a hidden kind's rows (a leave whose join the prune took).
+    local LEFT = Guid(2)
+    Known(LEFT, "Isolde", "Marr")
+    for i, kind in ipairs(HIDDEN) do Add(LEFT, kind, now - 700 + i) end
+    Wide("Isolde Marr", nil, 0, "someone with only a hidden kind's rows")
+    Empty(LEFT, "someone with only a hidden kind's rows")
+    Add(LEFT, EXCHANGE, now - 650)
+    Wide("Isolde Marr", LEFT, 1, "the same, after an exchange")
+    d = Dealings(LEFT, "the same, after an exchange")
+    Eq(d.total, 1, "after an exchange: total")
+    Eq(d.kinds[1].type, EXCHANGE, "after an exchange: the kind")
+    Eq(d.last, now - 650, "after an exchange: last")
+
+    -- Hidden, observed and in earshot together are still nothing.
+    local NOBODY = Guid(3)
+    Known(NOBODY, "Osric", "Penhale")
+    Add(NOBODY, LEAVE, now - 600)
+    Add(NOBODY, WATCHED, now - 590)
+    Add(NOBODY, EARSHOT[1], now - 580)
+    Add(NOBODY, EARSHOT[2], now - 570)
+    Wide("Osric Penhale", nil, 0, "hidden, observed and overheard rows together")
+    Empty(NOBODY, "hidden, observed and overheard rows together")
+
+    -- A bystander is no namesake: a run mate of their name is found, alone.
+    local MATE = Guid(4)
+    Instances.New({ instanceID = 129, name = "Razorfen Downs", startedAt = now - 5000,
+        members = { { guid = ME, first = "Ulverston", surname = "Nye" },
+            { guid = MATE, first = "Osric", surname = "Penhale" } } })
+    Wide("Osric Penhale", MATE, 1, "a run mate with an overheard namesake")
+    -- ... until the namesake is dealt with.
+    Add(NOBODY, TALK, now - 560)
+    Wide("Osric Penhale", nil, 2, "a run mate and a namesake who spoke to the user")
+
+    -- A diary entry: found as ever, and their Dealings leave the talk in
+    -- earshot out all the same.
+    local ENTRY = Guid(5)
+    Known(ENTRY, "Bram", "Redfen")
+    ns.Diary.Add(ENTRY, { source = "test", quiet = true })
+    Add(ENTRY, EXCHANGE, now - 500)
+    for i, kind in ipairs(EARSHOT) do Add(ENTRY, kind, now - 400 + i) end
+    Add(ENTRY, LEAVE, now - 300)
+    Wide("Bram Redfen", ENTRY, 1, "a diary entry with overheard rows, wide")
+    Narrow("Bram Redfen", ENTRY, nil, "a diary entry with overheard rows")
+    d = Dealings(ENTRY, "a diary entry")
+    Eq(d.total, 1, "a diary entry's dealings: total")
+    Eq(d.last, now - 500, "a diary entry's dealings: last")
+    Eq(#d.kinds, 1, "a diary entry's dealings: the number of kinds")
+    Eq(d.kinds[1].type, EXCHANGE, "a diary entry's dealings: the kind")
+    for i = 1, #d.kinds do
+        Check(Interactions.IsDealing(d.kinds[i].type), "a kind that is no dealing is among a diary entry's kinds")
+    end
+
+    -- A diary entry with nothing but overheard rows: found (the diary
+    -- holds them), with no dealings to tell of.
+    local QUIET = Guid(6)
+    Known(QUIET, "Garrick", "Fallow")
+    ns.Diary.Add(QUIET, { source = "test", quiet = true })
+    Add(QUIET, EARSHOT[1], now - 200)
+    Wide("Garrick Fallow", QUIET, 1, "a diary entry only overheard, wide")
+    Empty(QUIET, "a diary entry only overheard")
+    ns.Diary.Remove(QUIET)
+    Wide("Garrick Fallow", nil, 0, "the same, out of the diary: a bystander")
+
+    -- Whoever Dealings tells of with a row in the buffer, the wide Find
+    -- knows, and nobody else of these.
+    local people = {
+        { BYSTANDER, "Emrys Dunn" }, { LEFT, "Isolde Marr" }, { ENTRY, "Bram Redfen" }, { QUIET, "Garrick Fallow" },
+    }
+    for _, who in ipairs(people) do
+        local total = Dealings(who[1], who[2]).total
+        local ok, got = pcall(Names.Find, who[2], true)
+        Check(ok, who[2] .. ": Find raised")
+        Eq(got ~= nil, total > 0 or ns.Diary.IsDiary(who[1]), who[2] .. ": Find and Dealings disagree")
+    end
+end
+
+--------------------------------------------------------------------------
+Section("wide Find: what a write costs")
+
+-- The runs' part of the wide index is read off every visit, so it is kept
+-- apart: someone seen or dealt with (ns.TouchSeen, every nameplate) must
+-- not make it read the visits again; a new visit or a change to the diary
+-- (ns.Touch) must. Counted by the index's own test counters.
+do
+    mock.Reset()
+    local ns = T.Boot()
+    T.BlankDiary()
+    local Names, Instances = ns.Names, ns.Instances
+    local now = mock.now
+    local ME = F.SELF.guid
+    local function Guid(i) return ("Player-4620-0F4%05X"):format(i) end
+
+    local RunsBuilds, WideBuilds = ns._test.NamesRunsBuilds, ns._test.NamesWideBuilds
+    Check(type(RunsBuilds) == "function", "ns._test.NamesRunsBuilds is not there")
+    Check(type(WideBuilds) == "function", "ns._test.NamesWideBuilds is not there")
+
+    local function Wide(name, guid, hits, what)
+        local ok, got, n = pcall(Names.Find, name, true)
+        Check(ok, what .. ": Find raised " .. tostring(got))
+        Eq(got, guid, what)
+        Eq(n, hits, what .. " (hits)")
+    end
+    local function Run(startedAt, guid, first, surname)
+        return Instances.New({ instanceID = 129, name = "Razorfen Downs", startedAt = startedAt,
+            members = { { guid = ME, first = "Ulverston", surname = "Nye" },
+                { guid = guid, first = first, surname = surname } } })
+    end
+
+    local MATE, DEALT, LATER, ENTRY = Guid(1), Guid(2), Guid(3), Guid(4)
+    Run(now - 5000, MATE, "Odalys", "Brenn")
+    ns.Characters.Observe(DEALT, { first = "Sorrel", surname = "Finch" })
+    ns.Characters.Observe(ENTRY, { first = "Bram", surname = "Redfen" })
+
+    -- Asked narrow only: the wide index is not built, the visits not read.
+    Names.Reset()
+    local runs, wide = RunsBuilds(), WideBuilds()
+    Eq(Names.Find("Odalys Brenn"), nil, "a run mate, without wide")
+    Eq(RunsBuilds(), runs, "a narrow Find read the visits")
+    Eq(WideBuilds(), wide, "a narrow Find built the wide index")
+
+    -- The first wide Find builds both, once.
+    Wide("Odalys Brenn", MATE, 1, "the run mate")
+    Eq(RunsBuilds(), runs + 1, "the first wide Find did not read the visits once")
+    Eq(WideBuilds(), wide + 1, "the first wide Find did not build the wide index once")
+
+    -- With nothing written, neither is built again: a hit, a miss, a name
+    -- that is none, and the narrow side between them.
+    runs, wide = RunsBuilds(), WideBuilds()
+    Wide("Odalys Brenn", MATE, 1, "the run mate, again")
+    Wide("Nobody Atall", nil, 0, "a name nobody has")
+    Wide(nil, nil, 0, "nil")
+    Names.Find("Odalys Brenn")
+    Wide("Odalys Brenn", MATE, 1, "the run mate, after a narrow Find")
+    Eq(RunsBuilds(), runs, "the visits were read again with nothing written")
+    Eq(WideBuilds(), wide, "the wide index was built again with nothing written")
+
+    -- Someone seen: the visits are not read again.
+    ns.TouchSeen()
+    Wide("Odalys Brenn", MATE, 1, "the run mate, after someone was seen")
+    Eq(RunsBuilds(), runs, "someone seen made the index read the visits again")
+
+    -- A stranger dealt with (the buffer's own write): they are found, and
+    -- the visits are still not read again.
+    Check(ns.Interactions.Add(DEALT, "trade", { time = now - 300 }) ~= nil, "the test could not write a trade")
+    Wide("Sorrel Finch", DEALT, 1, "someone traded with, after the index was built")
+    Wide("Odalys Brenn", MATE, 1, "the run mate, after a stranger's trade")
+    Eq(RunsBuilds(), runs, "a stranger's trade made the index read the visits again")
+    Check(WideBuilds() > wide, "a stranger's trade was found without the wide index being put together again")
+
+    -- A new visit: read again, lazily (at the next wide Find, not before).
+    runs = RunsBuilds()
+    Run(now - 100, LATER, "Jessamy", "Pike")
+    Wide("Jessamy Pike", LATER, 1, "a run mate of a new visit")
+    Check(RunsBuilds() > runs, "a new visit did not make the index read the visits again")
+    runs = RunsBuilds()
+    Wide("Jessamy Pike", LATER, 1, "the same, again")
+    Eq(RunsBuilds(), runs, "the visits were read twice for one new visit")
+
+    -- The data version moving (a diary add, here by itself and through
+    -- the diary): read again.
+    ns.Touch()
+    Wide("Odalys Brenn", MATE, 1, "the run mate, after the data version moved")
+    Check(RunsBuilds() > runs, "the data version moving did not make the index read the visits again")
+    runs = RunsBuilds()
+    ns.Diary.Add(ENTRY, { source = "test", quiet = true })
+    Wide("Bram Redfen", ENTRY, 1, "a new diary entry")
+    Check(RunsBuilds() > runs, "a diary add did not make the index read the visits again")
+
+    -- Reset drops the runs' part too.
+    runs = RunsBuilds()
+    Names.Reset()
+    Wide("Odalys Brenn", MATE, 1, "the run mate, after Reset")
+    Check(RunsBuilds() > runs, "Reset did not drop the runs' part")
 end

@@ -104,7 +104,6 @@ ns.Locale.Add("zhCN", {
     ["You know %d here|You know %d here##plural"] = "这里有%d位你认识的人",
     ["%1$s, last %2$s##runs, when"] = "%1$s，最近%2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s，最近%2$s",
-    ["From your diary"] = "来自你的日记",
     -- UI/Words/Person.lua
     ["No note yet. Click Edit to write one."] = "暂无笔记。点击「编辑」来写一条。",
     ["at level %d"] = "在%d级",

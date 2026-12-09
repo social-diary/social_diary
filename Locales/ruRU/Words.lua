@@ -106,7 +106,6 @@ ns.Locale.Add("ruRU", {
     ["You know %d here|You know %d here##plural"] = "Здесь %d знакомый|Здесь %d знакомых|Здесь %d знакомых",
     ["%1$s, last %2$s##runs, when"] = "%1$s, в последний раз %2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s, в последний раз %2$s",
-    ["From your diary"] = "Из твоего дневника",
     -- UI/Words/Person.lua
     ["No note yet. Click Edit to write one."] = "Заметок пока нет. Нажми «Изменить», чтобы написать.",
     ["at level %d"] = "на %d-м уровне",

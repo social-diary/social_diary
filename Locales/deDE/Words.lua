@@ -108,7 +108,6 @@ ns.Locale.Add("deDE", {
     ["You know %d here|You know %d here##plural"] = "Du kennst hier %d|Du kennst hier %d",
     ["%1$s, last %2$s##runs, when"] = "%1$s, zuletzt %2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s, zuletzt am %2$s",
-    ["From your diary"] = "Aus deinem Tagebuch",
 
     -- UI/Journey/Text/Grammar.lua and Time.lua: the ledger's times, numbers in words, spoken times
     ["%d h %02d"] = "%d:%02d Std.",

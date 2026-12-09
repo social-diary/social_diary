@@ -104,7 +104,6 @@ ns.Locale.Add("koKR", {
     ["You know %d here|You know %d here##plural"] = "아는 사람 %d명",
     ["%1$s, last %2$s##runs, when"] = "%1$s, 마지막 %2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s, 마지막 %2$s",
-    ["From your diary"] = "일기에서",
     -- UI/Words/Person.lua
     ["No note yet. Click Edit to write one."] = "아직 메모가 없어요. '편집'을 눌러 적어 보세요.",
     ["at level %d"] = "%d레벨 때",

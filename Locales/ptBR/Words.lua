@@ -107,7 +107,6 @@ ns.Locale.Add("ptBR", {
     ["You know %d here|You know %d here##plural"] = "Você conhece %d aqui|Você conhece %d aqui",
     ["%1$s, last %2$s##runs, when"] = "%1$s, por último %2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s, por último em %2$s",
-    ["From your diary"] = "Do seu diário",
     -- UI/Words/Person.lua
     ["No note yet. Click Edit to write one."] = "Ainda não há nenhuma nota. Clique em Editar para escrever uma.",
     ["at level %d"] = "no nível %d",

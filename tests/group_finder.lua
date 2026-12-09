@@ -1655,9 +1655,15 @@ do
     local HESPER = Dealt(Guid2(22), "Hesper", "Vale", "pvp_death", 1, "duel_series", 5)
     local IONE = Dealt(Guid2(23), "Ione", "Sedge", "trade", 2, "trade", 4, "whisper_in", 6, "group_join", 8)
     local LORCAN = Dealt(Guid2(24), "Lorcan", "Pye", WORDLESS, 2, WORDLESS, 3)
-    -- Found wide and nothing to say: their one row is of a kind the
-    -- timeline hides (a group left), which is no dealing.
+    -- No dealing at all (Interactions.IsDealing): Nessa's one row is of a
+    -- kind the timeline hides (a group left); Pippa only said something
+    -- in earshot, twice (`chat` and `proximity`: a bystander). Tobin said
+    -- something in earshot twice and traded once: one dealing, the trade.
     local NESSA = Dealt(Guid2(25), "Nessa", "Brook", "group_leave", 2)
+    local PIPPA = Dealt(Guid2(26), "Pippa", "Lark", "say", 1, "yell", 2)
+    local TOBIN = Dealt(Guid2(27), "Tobin", "Hale", "say", 1, "trade", 4, "say", 6)
+    Check(ns.Rows.Get("say").chat == true and ns.Rows.Get("say").proximity == true,
+        "the test's bystander kind (say) is not `chat` and `proximity`")
 
     -- One whole name, a diary entry and a different run mate.
     local ROWAN = Entry(Guid2(30), "Rowan", "Thistle", { "friend" })
@@ -1676,7 +1682,11 @@ do
     Eq(ns.Interactions.Dealings(IONE).total, 4, "the test's dealings with Ione")
     Eq(ns.Interactions.Dealings(LORCAN).total, 2, "the test's dealings with Lorcan")
     Eq(ns.Interactions.Dealings(NESSA).total, 0, "the test's Nessa has a dealing")
-    Eq((ns.Names.Find("Nessa Brook", true)), NESSA, "the test's Nessa is not found wide")
+    Eq((ns.Names.Find("Nessa Brook", true)), nil, "the test's Nessa, with a hidden row alone, is found wide")
+    Eq(ns.Interactions.Dealings(PIPPA).total, 0, "the test's Pippa has a dealing")
+    Eq((ns.Names.Find("Pippa Lark", true)), nil, "the test's Pippa, a bystander, is found wide")
+    Eq(ns.Interactions.Dealings(TOBIN).total, 1, "the test's dealings with Tobin")
+    Eq((ns.Names.Find("Tobin Hale", true)), TOBIN, "the test's Tobin is not found wide")
     Eq((ns.Names.Find("Wilmot Crane", true)), WILMOT, "the test's Wilmot is not found wide")
     Eq((ns.Names.Find("Wilmot Crane")), nil, "the test's Wilmot is found as stage 1 asks")
 
@@ -1688,7 +1698,10 @@ do
     local S_IONE = List(106, "Ione Sedge", nil, { 701 })
     local S_LORCAN = List(107, "Lorcan Pye", nil, { 701 })
     local S_NESSA = List(108, "Nessa Brook", nil, { 701 })
-    local S_NESSA_MEMBER = List(109, "Alder Voss", { "Nessa Brook", "Stranger Passing" }, { 701 })
+    local S_NESSA_MEMBER = List(109, "Alder Voss", { "Nessa Brook", "Pippa Lark" }, { 701 })
+    local S_PIPPA = List(125, "Pippa Lark", nil, { 701 })
+    local S_PIPPA_WITH_FRIEND = List(126, "Tamsin Reed", { "Pippa Lark", "Nessa Brook" }, { 900 })
+    local S_TOBIN = List(127, "Tobin Hale", nil, { 701 })
     local S_TAMSIN = List(110, "Tamsin Reed", nil, { 900 })
     local S_TAMSIN_AND_MATE = List(111, "Tamsin Reed", { "Stranger Passing", "Wilmot Crane" }, { 900 })
     local S_TWO_MATES = List(112, "Wilmot Crane", { "Sibyl Marsh", "Stranger Passing" }, { 701 })
@@ -1851,17 +1864,38 @@ do
     Eq(GF.lastError, nil, "an error was swallowed laying a dealing: " .. tostring(GF.lastError))
 
     ----------------------------------------------------------------------
-    Section("stage 2: found wide, nothing to say")
+    Section("stage 2: no dealing, no strip")
 
+    -- (That someone is found wide and then has neither a run nor a dealing
+    -- cannot be made from saved rows any more: the wide lookup and the
+    -- dealings share one rule. "stage 2: break it" has it with Dealings
+    -- answering nothing.)
     NewSearch()
+    -- Only a row the timeline hides.
     Update(row, S_NESSA)
-    Bare(row, "someone with neither a shared run nor a dealing")
-    Eq(GF.lastError, nil, "someone with nothing on record raised inside the hook")
-    -- ... and not counted as a member.
+    Bare(row, "someone with a hidden row alone")
+    -- Only talk heard in earshot: a bystander, not someone dealt with.
+    Update(row, S_PIPPA)
+    Bare(row, "someone who only said something in earshot")
+    Eq(GF.lastError, nil, "someone with no dealing raised inside the hook")
+    -- ... and neither is counted as a member.
     Update(row, S_NESSA_MEMBER)
-    Bare(row, "a member with neither a shared run nor a dealing")
-    Hover(tip, S_NESSA)
-    Check(GF.Leaf() == nil or not GF.Leaf():IsShown(), "a leaf for someone with nothing on record")
+    Bare(row, "members with no dealing under an unknown leader")
+    out, listing = Said(S_PIPPA_WITH_FRIEND, "members with no dealing beside a friend")
+    Eq(#listing.people, 1, "members with no dealing are counted among the known")
+    Hover(tip, S_PIPPA)
+    Check(GF.Leaf() == nil or not GF.Leaf():IsShown(), "a leaf for a bystander")
+
+    -- Talk in earshot beside a trade: the trade is the one dealing, and
+    -- the talk is not counted with it.
+    out, listing = Said(S_TOBIN, "a trade and talk in earshot")
+    Eq(listing.leader.dealings.total, 1, "talk in earshot is handed to the words as a dealing")
+    Check(Has(out.whats[#out.whats], "1"), "the count is not the one trade ('" .. out.whats[#out.whats] .. "')")
+    for i, form in ipairs(out.whats) do
+        Check(not Has(form, "3"), "talk in earshot is counted, form " .. i .. " ('" .. form .. "')")
+    end
+    Update(row, S_TOBIN)
+    PlainInk(Laid(row, "a trade and talk in earshot"), "a trade and talk in earshot")
 
     ----------------------------------------------------------------------
     Section("stage 2: the user's own characters")
@@ -2089,6 +2123,68 @@ do
     end
 
     ----------------------------------------------------------------------
+    Section("stage 2: one result changed, the room is measured again")
+
+    do
+        local CHANGED = "LFG_LIST_SEARCH_RESULT_UPDATED"
+        -- Where the row's words end, px along it; the strip may begin
+        -- 6 px after (proposal: STRIP.clear).
+        local function Words_end_at(r, px) r.ActivityName.right = r.left + px end
+
+        -- Our handler runs before Blizzard's refill: it judges the row
+        -- with Blizzard's old words still on it. When Blizzard then fills
+        -- the row with longer words, the hook must measure the room again
+        -- and not take the row for unchanged.
+        local L_MOVES = List(140, "Wilmot Crane", nil, { 701 })
+        local moves = NewRow(72)
+        client.visible = { moves }
+        NewSearch()
+        Update(moves, L_MOVES)
+        local before = Laid(moves, "before the result changed").box
+        Check(before[1] < 126, "the test's strip is not wide enough to be in the way of longer words (x " .. before[1] .. ")")
+        mock.fire(CHANGED, L_MOVES)
+        Laid(moves, "after the event, before Blizzard's refill")
+        Words_end_at(moves, 120)
+        Update(moves, L_MOVES, "Blizzard's refill with longer words")
+        local after = Laid(moves, "after Blizzard's refill with longer words").box
+        Check(after[1] >= 126 - 0.01,
+            "the strip lies over Blizzard's new words: it begins at x " .. after[1] .. ", the words end at 120")
+        Check(math.abs(after[1] + after[3] - 264) < 0.01, "the strip's right end moved")
+        Eq(GF.lastError, nil, "the changed result raised inside the addon: " .. tostring(GF.lastError))
+        -- ... and back: shorter words, the wider strip again.
+        mock.fire(CHANGED, L_MOVES)
+        Words_end_at(moves, 50)
+        Update(moves, L_MOVES)
+        Check(Laid(moves, "shorter words again").box[1] < 126, "the strip did not take the room that came back")
+
+        -- The leader's name not loaded at the event, there at Blizzard's
+        -- next update, the row's words longer by then: laid in the new
+        -- room.
+        client.listings[L_MOVES].leaderName = nil
+        mock.fire(CHANGED, L_MOVES)
+        Bare(moves, "the leader's name gone at the event")
+        client.listings[L_MOVES].leaderName = "Wilmot Crane"
+        Words_end_at(moves, 120)
+        Update(moves, L_MOVES)
+        after = Laid(moves, "the name arrived with Blizzard's next update").box
+        Check(after[1] >= 126 - 0.01, "the late name's strip lies over Blizzard's words (x " .. after[1] .. ")")
+        PlainInk(Laid(moves, "the late name's strip"), "the late name's strip")
+
+        -- The same with Blizzard's refill first and our handler after: the
+        -- handler itself measures.
+        Words_end_at(moves, 50)
+        mock.fire(CHANGED, L_MOVES)
+        Update(moves, L_MOVES)
+        Check(Laid(moves, "wide again").box[1] < 126, "the test's row is not wide again")
+        Words_end_at(moves, 120)
+        Update(moves, L_MOVES, "Blizzard's refill before our handler")
+        mock.fire(CHANGED, L_MOVES)
+        Check(Laid(moves, "our handler after Blizzard's refill").box[1] >= 126 - 0.01,
+            "our handler after Blizzard's refill left the strip over the new words")
+        client.visible = {}
+    end
+
+    ----------------------------------------------------------------------
     Section("stage 2: nobody is unpacked, and each is asked once per search")
 
     do
@@ -2114,8 +2210,11 @@ do
         -- Seen by the wrappers at all.
         Eq(asked.Shared[WILMOT], 1, "Instances.Shared calls for a run mate at the first update")
         Eq(asked.Dealings[WILMOT], 1, "Interactions.Dealings calls for a run mate at the first update")
-        -- Known only from a run: never asked for as a diary entry or by
-        -- their record, which could unpack a packed stranger.
+        -- Known only from a run: never asked for as a diary entry's
+        -- stats or by their record, which could unpack a packed stranger.
+        -- (Diary.Get is not held against them: Diary.IsDiary, which the
+        -- dossier names for telling the two apart, reads db.diary through
+        -- it and opens nobody. It is counted for the next check only.)
         Update(a, S_TWO_MATES)
         Update(b, S_UNKNOWN_BOTH)
         Hover(tip, S_BIG)
@@ -2123,12 +2222,14 @@ do
         Laid(b, "a run mate counted beside a friend")
         for _, guid in ipairs({ WILMOT, SIBYL }) do
             Eq(asked.Stats[guid], nil, "People.Stats was asked for a run mate")
-            Eq(asked.DiaryGet[guid], nil, "Diary.Get was asked for a run mate")
             Eq(asked.Get[guid], nil, "Characters.Get was asked for a run mate")
             Eq(asked.Name[guid], nil, "Characters.Name was asked for a run mate")
             Eq(rawget(ns.db.characters, guid), nil, "a run mate got a character record")
         end
         Eq(asked.Stats[TAMSIN], 1, "the test's counter does not see a diary entry's People.Stats")
+        -- Nothing was written for them either: no record, no buffer rows.
+        Eq(ns.db.interactions[WILMOT], nil, "a run mate got a list in the buffer")
+        Eq(ns.db.diary[WILMOT], nil, "a run mate got into the diary")
 
         -- Once per search, on every row and the hover.
         Update(a, S_WILMOT)

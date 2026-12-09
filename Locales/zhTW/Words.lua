@@ -104,7 +104,6 @@ ns.Locale.Add("zhTW", {
     ["You know %d here|You know %d here##plural"] = "這裡有%d位你認識的人",
     ["%1$s, last %2$s##runs, when"] = "%1$s，最近一次是%2$s",
     ["%1$s, last on %2$s##runs, when"] = "%1$s，最近一次是%2$s",
-    ["From your diary"] = "來自你的日記",
     -- UI/Words/Person.lua
     ["No note yet. Click Edit to write one."] = "還沒有筆記。點擊「編輯」來寫一則。",
     ["at level %d"] = "在%d級時",
