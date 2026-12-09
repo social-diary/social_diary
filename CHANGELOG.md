@@ -2,9 +2,26 @@
 
 ## [Unreleased]
 
+## [5.2.0]
+
+With this update, the diary now marks players you've already met in the Dungeon Finder window with a paper strip, so you can see who you know in a group before you join. Also, Searching _Recently nearby_ now searches all days instead of just the selected one, and the look and feel settings get a page of their own.
+
 ### Shiny new Things
 
-- The group finder now shows a diary slip on listings of people you know, with their tags and the dungeons you ran together (thanks SkullCandyTV)
+- Group finder listings of people you know now are marked with a paper strip
+  - Pointing at a listing names everyone in it you know
+  - Run mates and people you dealt with lately get a fainter strip
+  - Your labels (e.g. "avoid") are defining the style of the paper strip
+  - You can turn this off in the settings.
+
+### Changes
+
+- Searching _Recently nearby_ now looks through every day, not just one
+- _Settings > Look and Feel_ is now a page of its own
+
+### Fixes
+
+- Stranger preview pages now show more relevant moments, such as dungeon runs
 
 ## [5.1.4]
 

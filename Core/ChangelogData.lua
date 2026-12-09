@@ -7,6 +7,22 @@ local addonName, ns = ...
 
 ns.Changelog = {
     {
+        version = "5.2.0",
+        summary = "With this update, the diary now marks players you've already met in the Dungeon Finder window with a paper strip, so you can see who you know in a group before you join. Also, Searching _Recently nearby_ now searches all days instead of just the selected one, and the look and feel settings get a page of their own.",
+        groups = {
+            { heading = "Shiny new Things", entries = {
+                { text = "Group finder listings of people you know now are marked with a paper strip", sub = { { text = "Pointing at a listing names everyone in it you know" }, { text = "Run mates and people you dealt with lately get a fainter strip" }, { text = "Your labels (e.g. \"avoid\") are defining the style of the paper strip" }, { text = "You can turn this off in the settings." } } },
+            } },
+            { heading = "Changes", entries = {
+                { text = "Searching _Recently nearby_ now looks through every day, not just one" },
+                { text = "_Settings > Look and Feel_ is now a page of its own" },
+            } },
+            { heading = "Fixes", entries = {
+                { text = "Stranger preview pages now show more relevant moments, such as dungeon runs" },
+            } },
+        },
+    },
+    {
         version = "5.1.4",
         summary = "This update brings in save file improvements and a new view to see exactly what parts make up your save file.",
         groups = {
@@ -61,26 +77,6 @@ ns.Changelog = {
                 { text = "Boat and zeppelin rides no longer draw a road across the sea" },
                 { text = "_Close calls_ are no longer recorded for fights that never got low" },
                 { text = "Dying to your own spell no longer counts as a fight with a player" },
-            } },
-        },
-    },
-    {
-        version = "5.1.0",
-        summary = "This Update brings Arathi Basin into _Your Diary_: every match gets its own hand-drawn map, placing the fights where you likely fought them. The people you meet in battlegrounds now show up in _Recently Nearby_, so you'll spot the same opponents coming back more easily.",
-        groups = {
-            { heading = "Shiny new Things", entries = {
-                { text = "Each Arathi Basin match gets its own hand-drawn map page", sub = { { text = "It shows where you fought, fell, and took or held bases" }, { text = "Margin strips pick out the moments you'd remember, like a nemesis" } } },
-                { text = "Opening the diary during a battleground shows that match's page directly" },
-                { text = "Names on a battleground's scoreboard can be clicked to open their page" },
-                { text = "Everyone on a battleground's scoreboard now shows up in _Recently nearby_" },
-                { text = "_Recently nearby_ now also works in dungeons and battlegrounds" },
-                { text = "_Auto-Add Rules_ can now count battleground groups", sub = { { text = "Tick the new _Battlegrounds_ place in your existing rules" } } },
-            } },
-            { heading = "Changes", entries = {
-                { text = "Battleground teammates now show as fought with, in the battleground itself", sub = { { text = "This also updates people already in your diary" } } },
-            } },
-            { heading = "Fixes", entries = {
-                { text = "The diary no longer names you as your own killer if you added yourself to your Diary (why though?)" },
             } },
         },
     },
