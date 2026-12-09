@@ -489,3 +489,591 @@ do
         Eq(s.here, 1, "the other member: here")
     end
 end
+
+--------------------------------------------------------------------------
+-- Stage 2: people who are not in the diary (dossier, "Stage 2", signed
+-- 9 Dec 2026). Find(name, true) also knows the members of recorded runs
+-- and the people with a dealing in the buffer; Interactions.Dealings says
+-- what those dealings were. Everything above is Find without `wide`, and
+-- stands as it is.
+--------------------------------------------------------------------------
+
+do
+    mock.Reset()
+    local ns = T.Boot()
+    T.BlankDiary()
+    ns.db.instances = ns.db.instances or {}
+    local Names, Instances, Interactions = ns.Names, ns.Instances, ns.Interactions
+    local now = mock.now
+    local ME = F.SELF.guid
+
+    local function Guid(i) return ("Player-4620-0F%06X"):format(i) end
+
+    -- Find's two answers, wide or not, and that it raised nothing. A hit
+    -- on the wide side is `guid, 1`.
+    local function Finds(name, wide, guid, hits, what)
+        local ok, got, n = pcall(Names.Find, name, wide)
+        Check(ok, what .. ": Find raised " .. tostring(got))
+        Eq(got, guid, what)
+        if guid == nil or wide then Eq(n, hits, what .. " (hits)") end
+    end
+    local function Wide(name, guid, hits, what) Finds(name, true, guid, hits, what) end
+    local function Narrow(name, guid, hits, what) Finds(name, nil, guid, hits, what) end
+
+    local function Member(guid, first, surname) return { guid = guid, first = first, surname = surname } end
+    -- A run with the user in it, as every run has.
+    local function Run(name, startedAt, ...)
+        return Instances.New({ instanceID = 129, name = name, startedAt = startedAt, endedAt = startedAt + 40,
+            members = { Member(ME, "Ulverston", "Nye"), ... } })
+    end
+    local function Known(guid, first, surname)
+        return ns.Characters.Observe(guid, { first = first, surname = surname, level = 20, faction = "Horde" })
+    end
+    local function Row(guid, kind, at)
+        local row = Interactions.Add(guid, kind, { time = at })
+        Check(row ~= nil, "the test could not write a " .. kind .. " row")
+        Check(not ns.Diary.IsDiary(guid), "a " .. kind .. " row put the test's stranger into the diary")
+        return row
+    end
+
+    Check(ns.Rows.Get("level_up").observed == true, "level_up is no longer an observed kind: the test needs another")
+    Check(ns.Rows.Get("trade").observed ~= true, "trade became an observed kind: the test needs another")
+
+    local ENTRY = Guid(1)       -- in the diary
+    local MATE = Guid(2)        -- a run mate, nothing else
+    local DEALT = Guid(3)       -- traded with, nothing else
+    local WATCHED = Guid(4)     -- only seen levelling up
+
+    Known(ENTRY, "Bram", "Redfen")
+    ns.Diary.Add(ENTRY, { source = "test", quiet = true })
+
+    ----------------------------------------------------------------------
+    Section("wide Find: an empty book of runs and dealings")
+
+    Wide("Bram Redfen", ENTRY, 1, "a diary entry, wide")
+    Wide("Odalys Brenn", nil, 0, "a run mate before any run")
+    Wide("Sorrel Finch", nil, 0, "a dealing before any row")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: run mates")
+
+    -- Written through the addon's own API after the index was built: the
+    -- next Find has them.
+    Run("Razorfen Downs", now - 5000, Member(MATE, "Odalys", "Brenn"))
+    Wide("Odalys Brenn", MATE, 1, "a run mate")
+    Narrow("Odalys Brenn", nil, 0, "a run mate, without wide")
+    Finds("Odalys Brenn", false, nil, 0, "a run mate, wide false")
+    Wide("odalys brenn", MATE, 1, "a run mate, lower case")
+    Wide("ODALYS BRENN-ClassicBetaPvE", MATE, 1, "a run mate, upper case with a realm tail")
+    Wide("Odalys", nil, 0, "a run mate's first name alone")
+    Wide("Brenn", nil, 0, "a run mate's surname alone")
+    Wide("Odalys Redfen", nil, 0, "a run mate's first name with an entry's surname")
+    Wide("Odalys Bren", nil, 0, "the start of a run mate's surname")
+    Wide("Bram Redfen", ENTRY, 1, "the diary entry, beside a run mate")
+    Narrow("Bram Redfen", ENTRY, nil, "the diary entry, without wide, beside a run mate")
+
+    -- In a second run: still one person.
+    Run("Wailing Caverns", now - 4000, Member(MATE, "Odalys", "Brenn"))
+    Wide("Odalys Brenn", MATE, 1, "a run mate of two runs")
+
+    -- A member read by first name only is found by that whole name.
+    local BARE = Guid(5)
+    Run("Shadowfang Keep", now - 3900, Member(BARE, "Perrin"))
+    Wide("Perrin", BARE, 1, "a run mate with no surname")
+    Wide("Perrin Brenn", nil, 0, "a surname the run mate does not have")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: a run mate's name is their newest visit's")
+
+    -- Stored newest first, so "the last one written" is the wrong answer.
+    local RENAMED = Guid(6)
+    Run("The Deadmines", now - 1000, Member(RENAMED, "Edda", "Marsh"))
+    Run("The Deadmines", now - 9000, Member(RENAMED, "Edda", "Crane"))
+    Run("The Deadmines", now - 6000, Member(RENAMED, "Edda", "Crane"))
+    Wide("Edda Marsh", RENAMED, 1, "the name on the newest visit")
+    Wide("Edda Crane", nil, 0, "the name on older visits")
+
+    -- The name they left, on someone else's newer run: that someone, alone.
+    local TAKER = Guid(7)
+    Run("Gnomeregan", now - 500, Member(TAKER, "Edda", "Crane"))
+    Wide("Edda Crane", TAKER, 1, "another run mate under the name someone left")
+    Wide("Edda Marsh", RENAMED, 1, "the renamed run mate, beside whoever took the old name")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: dealings in the buffer")
+
+    Known(DEALT, "Sorrel", "Finch")
+    Wide("Sorrel Finch", nil, 0, "a character record alone, wide")
+    Row(DEALT, "trade", now - 300)
+    Wide("Sorrel Finch", DEALT, 1, "someone traded with")
+    Narrow("Sorrel Finch", nil, 0, "someone traded with, without wide")
+    Wide("sorrel finch-ClassicBetaPvE", DEALT, 1, "someone traded with, lower case with a realm tail")
+    Wide("Sorrel", nil, 0, "their first name alone")
+
+    local JOINED, WHISPERED = Guid(8), Guid(9)
+    Known(JOINED, "Ianthe", "Rook")
+    Row(JOINED, "group_join", now - 200)
+    Wide("Ianthe Rook", JOINED, 1, "someone grouped with")
+    Known(WHISPERED, "Corbin", "Hale")
+    Row(WHISPERED, "whisper_in", now - 100)
+    Wide("Corbin Hale", WHISPERED, 1, "someone who whispered")
+
+    -- Only seen levelling up: an observed row is no dealing.
+    Known(WATCHED, "Tobin", "Lark")
+    Row(WATCHED, "level_up", now - 50)
+    Wide("Tobin Lark", nil, 0, "someone with only an observed row")
+    -- ... until there is a dealing too.
+    Row(WATCHED, "trade", now - 40)
+    Wide("Tobin Lark", WATCHED, 1, "an observed row and a trade")
+
+    -- Their latest name, as the diary's entries: the earlier one is free.
+    mock.now = mock.now + HOUR
+    Known(DEALT, "Sorrel", "Wick")
+    Names.Reset()   -- a stranger's rename is not the diary's to announce
+    Wide("Sorrel Wick", DEALT, 1, "a dealt-with stranger's latest name")
+    Wide("Sorrel Finch", nil, 0, "a dealt-with stranger's earlier name")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: one person in several sources")
+
+    -- The diary entry is a run mate and was traded with: one person.
+    Run("Razorfen Kraul", now - 800, Member(ENTRY, "Bram", "Redfen"))
+    Interactions.Add(ENTRY, "trade", { time = now - 700 })
+    Wide("Bram Redfen", ENTRY, 1, "a diary entry who is a run mate and was traded with")
+    Narrow("Bram Redfen", ENTRY, nil, "the same entry, without wide")
+
+    -- Dealt with and a run mate.
+    Run("Razorfen Kraul", now - 600, Member(JOINED, "Ianthe", "Rook"))
+    Wide("Ianthe Rook", JOINED, 1, "a run mate who was also grouped with outside")
+
+    -- The record's latest name wins over the visit's, for the buffer ...
+    local MOVED = Guid(10)
+    Run("Scarlet Monastery", now - 2000, Member(MOVED, "Maren", "Holt"))
+    Wide("Maren Holt", MOVED, 1, "a run mate under the visit's name")
+    Known(MOVED, "Maren", "Quist")
+    Row(MOVED, "trade", now - 150)
+    Wide("Maren Quist", MOVED, 1, "a run mate in the buffer, by the record's name")
+    Wide("Maren Holt", nil, 0, "a run mate in the buffer, by the visit's older name")
+
+    -- ... and for the diary.
+    local KEPT = Guid(11)
+    Run("Uldaman", now - 2500, Member(KEPT, "Linus", "Thorne"))
+    Known(KEPT, "Linus", "Averill")
+    ns.Diary.Add(KEPT, { source = "test", quiet = true })
+    Wide("Linus Averill", KEPT, 1, "a diary entry who is a run mate, by the record's name")
+    Wide("Linus Thorne", nil, 0, "a diary entry who is a run mate, by the visit's older name")
+    Narrow("Linus Averill", KEPT, nil, "the same entry, without wide")
+    Narrow("Linus Thorne", nil, 0, "the visit's older name, without wide")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: several people of one name say nothing")
+
+    -- A diary entry and a different run mate.
+    local TWIN = Guid(12)
+    Run("Zul'Farrak", now - 450, Member(TWIN, "Bram", "Redfen"))
+    Wide("Bram Redfen", nil, 2, "a diary entry and a different run mate of one name")
+    Narrow("Bram Redfen", ENTRY, nil, "without wide, the entry alone")
+
+    -- Two run mates; the same two in a second run are still two.
+    local TWO_A, TWO_B = Guid(13), Guid(14)
+    Run("Maraudon", now - 440, Member(TWO_A, "Wilmot", "Ashe"))
+    Wide("Wilmot Ashe", TWO_A, 1, "the first of two namesakes")
+    Run("Maraudon", now - 430, Member(TWO_B, "Wilmot", "Ashe"))
+    Wide("Wilmot Ashe", nil, 2, "two run mates of one name")
+    Run("Maraudon", now - 420, Member(TWO_A, "Wilmot", "Ashe"), Member(TWO_B, "Wilmot", "Ashe"))
+    Wide("Wilmot Ashe", nil, 2, "the same two run mates, in another run together")
+
+    -- ... and someone dealt with makes three.
+    local THIRD = Guid(15)
+    Known(THIRD, "Wilmot", "Ashe")
+    Row(THIRD, "whisper_out", now - 30)
+    Wide("Wilmot Ashe", nil, 3, "two run mates and a dealing of one name")
+    Wide("wilmot ashe-ClassicBetaPvE", nil, 3, "the three, lower case with a realm tail")
+    Narrow("Wilmot Ashe", nil, 0, "the three, without wide")
+
+    -- Someone only observed is not one of them.
+    local FOURTH = Guid(16)
+    Known(FOURTH, "Wilmot", "Ashe")
+    Row(FOURTH, "level_up", now - 20)
+    Wide("Wilmot Ashe", nil, 3, "an only-observed namesake counted")
+
+    -- A dealing and a different run mate.
+    local OTHER = Guid(17)
+    Run("Blackfathom Deeps", now - 410, Member(OTHER, "Corbin", "Hale"))
+    Wide("Corbin Hale", nil, 2, "a dealing and a different run mate of one name")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: the user's own characters are nobody")
+
+    -- In every run above, and never found.
+    Wide("Ulverston Nye", nil, 0, "the user's own character, a member of every run")
+    Wide("ulverston nye-ClassicBetaPvE", nil, 0, "the user's own character, as a listing spells it")
+    Narrow("Ulverston Nye", nil, 0, "the user's own character, without wide")
+
+    -- An alt: one of the user's own by the account's list, a member of a
+    -- run made on the main.
+    local ALT = "Player-4707-0ABCDEF2"
+    Check(type(ns.OwnCharacters()) == "table", "the account's own characters are not a table")
+    ns.OwnCharacters()[ALT] = { first = "Quillon", surname = "Nye", realm = "ClassicBetaPvE", level = 12 }
+    Run("Stratholme", now - 400, Member(ALT, "Quillon", "Nye"))
+    Names.Reset()
+    Wide("Quillon Nye", nil, 0, "an alt of the user's, a member of a run")
+
+    -- Their own are no namesake either: a run mate called as the user is
+    -- found, alone.
+    local ECHO = Guid(18)
+    Run("Scholomance", now - 390, Member(ECHO, "Ulverston", "Nye"))
+    Wide("Ulverston Nye", ECHO, 1, "a run mate with the user's name")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: what is not a name")
+
+    Wide(nil, nil, 0, "nil, wide")
+    Wide("", nil, 0, "an empty string, wide")
+    Wide(42, nil, 0, "a number, wide")
+    Wide(true, nil, 0, "a boolean, wide")
+    Wide({ "Odalys Brenn" }, nil, 0, "a table, wide")
+    Wide(function() end, nil, 0, "a function, wide")
+    local secret = mock.secret("Odalys Brenn")
+    Check(ns.IsSecret(secret), "the test's secret is not one")
+    Wide(secret, nil, 0, "a secret name, wide")
+    Wide("Odalys Brenn", MATE, 1, "after a secret name, wide")
+    Wide("Nobody Atall", nil, 0, "a name nobody has, wide")
+
+    ----------------------------------------------------------------------
+    Section("wide Find: the index follows the data")
+
+    -- A diary add and remove of someone no run and no row knows.
+    local LONE = Guid(19)
+    Known(LONE, "Hesper", "Vane")
+    Wide("Hesper Vane", nil, 0, "before they were added")
+    ns.Diary.Add(LONE, { source = "test", quiet = true })
+    Wide("Hesper Vane", LONE, 1, "added to the diary, wide")
+    Narrow("Hesper Vane", LONE, nil, "added to the diary, without wide")
+    ns.Diary.Remove(LONE)
+    Wide("Hesper Vane", nil, 0, "removed from the diary, wide")
+    Narrow("Hesper Vane", nil, 0, "removed from the diary, without wide")
+
+    -- A diary entry who is a run mate, removed: a run mate still.
+    ns.Diary.Remove(KEPT)
+    Wide("Linus Averill", nil, 0, "removed from the diary: the record's name no longer theirs to be found by")
+    Wide("Linus Thorne", KEPT, 1, "removed from the diary: a run mate under the visit's name")
+    Narrow("Linus Thorne", nil, 0, "removed from the diary, without wide")
+
+    -- A new row, with both indexes built.
+    local LATE = Guid(20)
+    Known(LATE, "Ottilie", "Fenn")
+    Wide("Ottilie Fenn", nil, 0, "before the row")
+    Row(LATE, "trade", now - 10)
+    Wide("Ottilie Fenn", LATE, 1, "a row written after the index was built")
+
+    -- A new visit, likewise.
+    local NEWER = Guid(21)
+    Wide("Jessamy Pike", nil, 0, "before the visit")
+    Run("Dire Maul", now - 5, Member(NEWER, "Jessamy", "Pike"))
+    Wide("Jessamy Pike", NEWER, 1, "a visit written after the index was built")
+
+    -- Raw writes, as a wipe or an import makes them: after Reset.
+    local RAW = Guid(22)
+    local visit = Run("Dire Maul", now - 4)
+    Wide("Rosalind Ember", nil, 0, "before the raw write")
+    visit.members[#visit.members + 1] = Member(RAW, "Rosalind", "Ember")
+    Names.Reset()
+    Wide("Rosalind Ember", RAW, 1, "a member written raw, after Reset")
+    table.remove(visit.members)
+    Names.Reset()
+    Wide("Rosalind Ember", nil, 0, "a member taken out raw, after Reset")
+
+    local rows = ns.db.interactions[LATE]
+    ns.db.interactions[LATE] = nil
+    Names.Reset()
+    Wide("Ottilie Fenn", nil, 0, "rows taken out raw, after Reset")
+    ns.db.interactions[LATE] = rows
+    Names.Reset()
+    Wide("Ottilie Fenn", LATE, 1, "rows put back raw, after Reset")
+
+    -- Forgotten (PRV-3): out of the runs and the buffer, so nobody.
+    ns.Characters.Forget(MATE)
+    Names.Reset()
+    Wide("Odalys Brenn", nil, 0, "a forgotten run mate")
+    ns.Characters.Forget(LATE)
+    Names.Reset()
+    Wide("Ottilie Fenn", nil, 0, "a forgotten dealing")
+
+    -- The narrow side is as it was through all of it.
+    Narrow("Edda Marsh", nil, 0, "a run mate, without wide, at the end")
+    Narrow("Tobin Lark", nil, 0, "a dealing, without wide, at the end")
+end
+
+--------------------------------------------------------------------------
+Section("wide Find: packed strangers stay packed")
+
+do
+    mock.Reset()
+    local ns = T.Boot()
+    T.BlankDiary()
+    local Names, Instances = ns.Names, ns.Instances
+    local now = mock.now
+    local ME = F.SELF.guid
+    local MULGORE = { mapID = 1412, x = 0.421, y = 0.616, zone = "Mulgore", subZone = "Bloodhoof Village" }
+    local function Guid(i) return ("Player-4620-0F1%05X"):format(i) end
+
+    local function Wide(name, guid, hits, what)
+        local ok, got, n = pcall(Names.Find, name, true)
+        Check(ok, what .. ": Find raised " .. tostring(got))
+        Eq(got, guid, what)
+        Eq(n, hits, what .. " (hits)")
+    end
+
+    local function Stranger(guid, first, surname)
+        ns.Characters.Observe(guid, { first = first, surname = surname, time = now - 3 * HOUR })
+        ns.Sightings.Record(guid, { source = "plate" }, MULGORE, now - 2 * HOUR)
+        ns.Sightings.Record(guid, { source = "plate" }, MULGORE, now - HOUR)
+    end
+
+    -- PASSER: seen in passing, in no run, no row. NAMESAKE: the same, and
+    -- called as a run mate is. BOTH: a run mate who is also a packed
+    -- stranger (seen at the roadside, a record with nothing in the buffer).
+    local PASSER, NAMESAKE, BOTH = Guid(1), Guid(2), Guid(3)
+    local MATE, DEALT = Guid(4), Guid(5)
+    Stranger(PASSER, "Alder", "Voss")
+    Stranger(NAMESAKE, "Tamsin", "Reed")
+    Stranger(BOTH, "Greer", "Lowe")
+
+    local function Member(guid, first, surname) return { guid = guid, first = first, surname = surname } end
+    Instances.New({ instanceID = 129, name = "Razorfen Downs", startedAt = now - 5000,
+        members = { Member(ME, "Ulverston", "Nye"), Member(MATE, "Tamsin", "Reed"), Member(BOTH, "Greer", "Lowe") } })
+
+    ns.Characters.Observe(DEALT, { first = "Sorrel", surname = "Finch", level = 20, faction = "Horde" })
+    ns.Interactions.Add(DEALT, "trade", { time = now - 300 })
+
+    ns.Strangers.Pack()
+    local function Packed(what)
+        for _, guid in ipairs({ PASSER, NAMESAKE, BOTH }) do
+            Eq(type(ns.db.strangers[guid]), "string", what .. ": " .. guid .. " is not packed")
+            Check(ns.Strangers.Packed(guid), what .. ": Strangers.Packed says no of " .. guid)
+            Eq(rawget(ns.db.characters, guid), nil, what .. ": " .. guid .. " has a record again")
+        end
+    end
+    Packed("before any lookup")
+    -- Someone with a row is a table, never packed: what stage 2 leans on.
+    Check(not ns.Strangers.Packed(DEALT), "someone with a row in the buffer was packed")
+
+    Names.Reset()
+    -- Seen in passing and no more: out, by cost (decision 1).
+    Wide("Alder Voss", nil, 0, "a packed stranger who is no run mate and has no row")
+    Packed("after asking wide for a packed stranger's name")
+    Wide("Alder", nil, 0, "a packed stranger's first name, wide")
+
+    -- A run mate with a packed namesake: the run mate, not a doubt.
+    Wide("Tamsin Reed", MATE, 1, "a run mate with a packed namesake")
+    Packed("after asking wide for a run mate with a packed namesake")
+
+    -- A run mate who is packed: found by the visit's name, left packed.
+    Wide("Greer Lowe", BOTH, 1, "a run mate who is a packed stranger")
+    Packed("after asking wide for a packed run mate")
+
+    Wide("Sorrel Finch", DEALT, 1, "a dealing, with strangers packed")
+    Wide("Ulverston Nye", nil, 0, "the user's own, with strangers packed")
+    Wide("Nobody Atall", nil, 0, "a name nobody has, with strangers packed")
+    Wide(nil, nil, 0, "nil, wide, with strangers packed")
+    Wide(mock.secret("Alder Voss"), nil, 0, "a secret name, wide, with strangers packed")
+    Packed("after the wide lookups")
+
+    -- Built afresh, narrow first and then wide.
+    Names.Reset()
+    local ok, got, n = pcall(Names.Find, "Tamsin Reed")
+    Check(ok, "narrow Find raised with strangers packed: " .. tostring(got))
+    Eq(got, nil, "a run mate, without wide, with strangers packed")
+    Eq(n, 0, "a run mate, without wide, with strangers packed (hits)")
+    Wide("Tamsin Reed", MATE, 1, "the run mate, wide after narrow")
+    Wide("Alder Voss", nil, 0, "the passer, on a fresh index")
+    Packed("after a fresh index")
+
+    -- New writes beside them leave them too.
+    ns.Interactions.Add(DEALT, "whisper_in", { time = now - 100 })
+    Instances.New({ instanceID = 43, name = "Wailing Caverns", startedAt = now - 50,
+        members = { Member(ME, "Ulverston", "Nye"), Member(MATE, "Tamsin", "Reed") } })
+    Wide("Tamsin Reed", MATE, 1, "the run mate after new writes")
+    Wide("Greer Lowe", BOTH, 1, "the packed run mate after new writes")
+    Packed("after new writes and another lookup")
+end
+
+--------------------------------------------------------------------------
+Section("Dealings: nobody, and nothing that counts")
+
+do
+    mock.Reset()
+    local ns = T.Boot()
+    T.BlankDiary()
+    local Interactions = ns.Interactions
+    Check(type(Interactions.Dealings) == "function", "ns.Interactions.Dealings is not there")
+    local now = mock.now
+    local function Guid(i) return ("Player-4620-0F2%05X"):format(i) end
+
+    Check(ns.Rows.Get("level_up").observed == true, "level_up is no longer an observed kind")
+    Check(ns.Rows.Get("group_leave").hidden == true, "group_leave is no longer a hidden kind")
+
+    local function Dealings(guid, what)
+        local ok, d = pcall(Interactions.Dealings, guid)
+        Check(ok, what .. ": Dealings raised " .. tostring(d))
+        Check(type(d) == "table", what .. ": not a table")
+        return d
+    end
+    local function Empty(guid, what)
+        local d = Dealings(guid, what)
+        Eq(d.total, 0, what .. ": total")
+        Eq(d.last, nil, what .. ": last")
+        Check(type(d.kinds) == "table", what .. ": kinds is not a table")
+        Eq(next(d.kinds), nil, what .. ": kinds holds something")
+    end
+    local function Add(guid, kind, at) return Interactions.Add(guid, kind, { time = at }) end
+
+    local UNKNOWN = Guid(0xFF)
+    Empty(nil, "nil")
+    Empty(UNKNOWN, "an unknown GUID")
+    Empty("Creature-0-1-2-3-2955-000000", "a creature's GUID")
+    Empty("not a guid", "a string that is no GUID")
+    Empty(42, "a number")
+    Empty({}, "a table")
+    Empty(mock.secret(UNKNOWN), "a secret GUID")
+    -- Asking made no list for them.
+    Eq(rawget(ns.db.interactions, UNKNOWN), nil, "asking about an unknown GUID wrote them a list")
+
+    -- A record and no row.
+    local QUIET = Guid(1)
+    ns.Characters.Observe(QUIET, { first = "Hesper", surname = "Vane" })
+    Empty(QUIET, "a record with no rows")
+    Eq(rawget(ns.db.interactions, QUIET), nil, "asking about someone with no rows wrote them a list")
+
+    -- Only what was seen of them, and what the timeline never shows.
+    local SEEN = Guid(2)
+    ns.Characters.Observe(SEEN, { first = "Tobin", surname = "Lark" })
+    Add(SEEN, "level_up", now - 900)
+    Empty(SEEN, "only an observed row")
+    Add(SEEN, "group_leave", now - 800)
+    Add(SEEN, "level_up", now - 700)
+    Empty(SEEN, "only observed and hidden rows")
+    Eq(#Interactions.For(SEEN), 3, "the test's rows are not all there")
+
+    ----------------------------------------------------------------------
+    Section("Dealings: the rows with one person, by kind")
+
+    -- Written out of the order they are told in:
+    --   group_join    1   at -100           the most recent kind
+    --   trade         3   at -900, -300, -600
+    --   whisper_in    2   at -500, -400
+    -- and, never counted: level_up at -50 (observed), group_leave at -20
+    -- (hidden), both newer than everything that counts.
+    local P = Guid(3)
+    ns.Characters.Observe(P, { first = "Sorrel", surname = "Finch" })
+    Add(P, "trade", now - 900)
+    Add(P, "whisper_in", now - 500)
+    Add(P, "trade", now - 300)
+    Add(P, "group_join", now - 100)
+    Add(P, "level_up", now - 50)
+    Add(P, "whisper_in", now - 400)
+    Add(P, "group_leave", now - 20)
+    Add(P, "trade", now - 600)
+    Eq(#Interactions.For(P), 8, "the test's rows are not all there")
+
+    local version, seen = ns.dataVersion, ns.seenVersion
+    local d = Dealings(P, "the stranger")
+    Eq(d.total, 6, "total: the rows that are neither observed nor hidden")
+    Eq(d.last, now - 100, "last: the newest row that counts")
+    Eq(#d.kinds, 3, "the number of kinds")
+
+    local function Kind(i, kind, count, last)
+        local k = d.kinds[i]
+        Check(type(k) == "table", "kind " .. i .. " is missing")
+        Eq(k.type, kind, "kind " .. i .. ": type")
+        Eq(k.count, count, "kind " .. i .. ": count")
+        Eq(k.last, last, "kind " .. i .. ": last")
+    end
+    -- Most recent kind first: the one grouping leads the three trades.
+    Kind(1, "group_join", 1, now - 100)
+    Kind(2, "trade", 3, now - 300)
+    Kind(3, "whisper_in", 2, now - 400)
+
+    local sum = 0
+    for i = 1, #d.kinds do
+        sum = sum + d.kinds[i].count
+        Check(d.kinds[i].type ~= "level_up", "an observed kind is among the kinds")
+        Check(d.kinds[i].type ~= "group_leave", "a hidden kind is among the kinds")
+    end
+    Eq(sum, d.total, "the kinds' counts against the total")
+
+    -- Asking writes nothing.
+    Eq(#Interactions.For(P), 8, "Dealings added or dropped a row")
+    Eq(ns.dataVersion, version, "Dealings moved the data version")
+    Eq(ns.seenVersion, seen, "Dealings moved the seen version")
+    Eq(Interactions.For(P)[1].type, "trade", "Dealings reordered the rows")
+    Eq(Interactions.For(P)[1].time, now - 900, "Dealings reordered the rows (time)")
+    Eq(Interactions.For(P)[8].time, now - 600, "Dealings reordered the rows (the last)")
+
+    -- Asked again: the same.
+    d = Dealings(P, "the stranger, again")
+    Eq(d.total, 6, "total, asked again")
+    Kind(1, "group_join", 1, now - 100)
+    Kind(3, "whisper_in", 2, now - 400)
+
+    -- A newer row of an older kind lifts that kind to the front.
+    Add(P, "whisper_in", now - 10)
+    d = Dealings(P, "the stranger, after a newer whisper")
+    Eq(d.total, 7, "total, one more")
+    Eq(d.last, now - 10, "last, one more")
+    Kind(1, "whisper_in", 3, now - 10)
+    Kind(2, "group_join", 1, now - 100)
+    Kind(3, "trade", 3, now - 300)
+
+    -- Each person's are their own.
+    local Q = Guid(4)
+    ns.Characters.Observe(Q, { first = "Ianthe", surname = "Rook" })
+    Add(Q, "trade", now - 60)
+    d = Dealings(Q, "someone else")
+    Eq(d.total, 1, "someone else: total")
+    Eq(d.last, now - 60, "someone else: last")
+    Eq(#d.kinds, 1, "someone else: the number of kinds")
+    Kind(1, "trade", 1, now - 60)
+
+    -- A diary entry's rows count the same way.
+    ns.Diary.Add(P, { source = "test", quiet = true })
+    d = Dealings(P, "the same person, in the diary")
+    Eq(d.total, 7, "in the diary: total")
+    Kind(1, "whisper_in", 3, now - 10)
+
+    ----------------------------------------------------------------------
+    Section("Dealings: kinds of one moment")
+
+    -- Three kinds whose newest rows share a second: the one with more
+    -- rows first, then by the type's name. Written so that neither the
+    -- order of writing nor the name alone gives the right answer.
+    --   yell         2   at -1000, -200
+    --   party        1   at -200
+    --   say          1   at -200
+    --   trade        4   at -5000 .. -4000   the most rows, the oldest
+    local R = Guid(5)
+    ns.Characters.Observe(R, { first = "Corbin", surname = "Hale" })
+    Add(R, "trade", now - 5000)
+    Add(R, "trade", now - 4700)
+    Add(R, "trade", now - 4400)
+    Add(R, "trade", now - 4000)
+    Add(R, "yell", now - 1000)
+    Add(R, "say", now - 200)
+    Add(R, "yell", now - 200)
+    Add(R, "party", now - 200)
+
+    d = Dealings(R, "kinds of one moment")
+    Eq(d.total, 8, "total")
+    Eq(d.last, now - 200, "last")
+    Eq(#d.kinds, 4, "the number of kinds")
+    Kind(1, "yell", 2, now - 200)
+    Kind(2, "party", 1, now - 200)
+    Kind(3, "say", 1, now - 200)
+    -- Recency before count: four old trades come last.
+    Kind(4, "trade", 4, now - 4000)
+
+    -- Forgotten (PRV-3): nothing on record.
+    ns.Characters.Forget(R)
+    Empty(R, "a forgotten person")
+end

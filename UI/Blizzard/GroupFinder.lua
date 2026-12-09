@@ -121,6 +121,11 @@ end
 -- false for a name the diary does not have. Kept only as long as the data
 -- it was read from (ns.dataVersion): someone added to the diary while the
 -- list is open gets their strip at the row's next update.
+-- A stranger who whispers or trades while the list is open gets none until
+-- the next search or the next move of ns.dataVersion: the `false` kept for
+-- their name stands till then. Accepted, and on purpose the memory is not
+-- dropped on ns.seenVersion as well: that moves with every sighting, and
+-- each drop would have the wide name index (Core/Names.lua) built again.
 local people, version = {}, nil
 -- Every listing judged since then, by its result's id: the listing, or
 -- false for one of strangers. Kept only where every name of it read plain
@@ -150,10 +155,34 @@ local function Person(name)
     local known = people[name]
     if known ~= nil then return known or nil end
 
-    local guid = ns.Names.Find(name)
+    -- Stage 2 (`groupFinderStrangers`, on unless switched off): the name
+    -- is asked wide, which also finds run mates and people dealt with
+    -- lately. Off, it is asked as stage 1 asked it.
+    local wide = ns.Setting("groupFinderStrangers") ~= false
+    local guid
+    if wide then guid = ns.Names.Find(name, true) else guid = ns.Names.Find(name) end
     if not guid then
         people[name] = false
         return nil
+    end
+    if not ns.Diary.IsDiary(guid) then
+        -- Someone the diary knows without holding them. All that is asked
+        -- about them is their runs and their dealings: never People.Stats
+        -- or their character record, which for someone known only from a
+        -- run could unpack a packed stranger. With neither a run nor a
+        -- dealing (it should not happen) they are nobody.
+        local shared = ns.Instances.Shared(guid)
+        local Dealings = ns.Interactions.Dealings
+        local dealings = Dealings and Dealings(guid) or nil
+        if type(dealings) ~= "table" or type(dealings.kinds) ~= "table" then dealings = { total = 0, kinds = {} } end
+        if not wide or ((shared.total or 0) <= 0 and (dealings.total or 0) <= 0) then
+            people[name] = false
+            return nil
+        end
+        local stranger = { guid = guid, name = name, stranger = true, tags = {}, shared = shared,
+            dealings = dealings }
+        people[name] = stranger
+        return stranger
     end
     local stats = ns.People.Stats(guid)
     local entry = stats and stats.entry or ns.Diary.Get(guid) or {}
@@ -206,6 +235,25 @@ local function Listing(id, info)
     end
     if not leader and #members == 0 then return nil, read end
 
+    -- The diary's own before the strangers, among the members and on the
+    -- leaf (`people`: everyone known, the leader first of their kind).
+    local own, others, people = {}, {}, {}
+    for _, person in ipairs(members) do
+        local list = person.stranger and others or own
+        list[#list + 1] = person
+    end
+    members = {}
+    if leader and not leader.stranger then people[1] = leader end
+    for _, person in ipairs(own) do
+        members[#members + 1] = person
+        people[#people + 1] = person
+    end
+    if leader and leader.stranger then people[#people + 1] = leader end
+    for _, person in ipairs(others) do
+        members[#members + 1] = person
+        people[#people + 1] = person
+    end
+
     local maps = {}
     local activities = info.activityIDs
     if not ns.IsSecret(activities) and type(activities) == "table" then
@@ -220,7 +268,7 @@ local function Listing(id, info)
         read = false
     end
     -- `rows`: its slip's words by row height, said once (Lay).
-    return { leader = leader, members = members, maps = maps, rows = {} }, read
+    return { leader = leader, members = members, people = people, maps = maps, rows = {} }, read
 end
 
 -- A row's or a hover's listing: nil for the setting off, no result, the
@@ -387,7 +435,9 @@ local function Lay(row, listing, delisted)
     -- The same slip for the same person each time: its turn, its cut.
     local seed = "groupfinder:" .. who
     local function Try(hand, under, x, y, width)
-        strip:SetNote({ name = hand[1], names = hand, what = under[1], whats = under, lines = 1, strong = true,
+        -- A stranger's hand in the plainer ink (the strip's own for one).
+        strip:SetNote({ name = hand[1], names = hand, what = under[1], whats = under, lines = 1,
+            strong = not text.plain,
             seed = seed, turn = STRIP.turn, tapeAt = STRIP.tapeAt, still = true, warning = text.warning })
         local w, h = strip:Layout(x, y, width)
         -- Whether its words are whole: the hand's line inside its margins,
@@ -494,9 +544,7 @@ local function Build(tip)
     function host:Write(listing)
         local Words = ns.UI.GroupFinderText
         local M, width = LEAF.margin, LEAF.w - 2 * LEAF.margin
-        local list = {}
-        if listing.leader then list[1] = listing.leader end
-        for _, person in ipairs(listing.members) do list[#list + 1] = person end
+        local list = listing.people
         local shown = math.min(#list, LEAF.most)
 
         -- What each says, wrapped, and how tall that makes the leaf.
@@ -537,7 +585,11 @@ local function Build(tip)
         local INK = Style.INK
         local line = 0
         for i, block in ipairs(blocks) do
+            -- A stranger's name in the plainer ink; a diary entry's strong
+            -- again where the line was a stranger's last time.
             local name = Text(self.names, i, FONT.strong)
+            local N = block.words.plain and Style.INK or Style.INK_STRONG
+            name:SetTextColor(N[1], N[2], N[3])
             name:SetText(block.words.name)
             local left, w = K.PlaceText(name, M, block.y)
             -- Their tags after the name, in capitals in their inks: all of
@@ -760,16 +812,24 @@ ns.On("LFG_LIST_SEARCH_RESULTS_RECEIVED", function() GroupFinder.Reset() end)
 -- One result changed (someone joined or left, it was delisted): judged
 -- anew. Blizzard's row hears the same event and fills itself again, before
 -- or after this: so its row is judged here once more, with the listing
--- forgotten, whichever came first.
+-- forgotten, whichever came first. Where this runs first, the room was
+-- measured against the words Blizzard had on the row before (a name line
+-- still empty, say), so what the holder remembers of that is cleared: the
+-- hook's own pass, after the row is filled, measures once more (and lays
+-- again only if the room or the words moved).
 ns.On("LFG_LIST_SEARCH_RESULT_UPDATED", function(_, id)
     id = ns.Plain(id)
     if id == nil then return end
     listings[id] = nil
     if not hooked then return end
     Rows(function(row)
-        if ns.Plain(row.resultID) == id then OnRow(row) end
+        if ns.Plain(row.resultID) == id then
+            OnRow(row)
+            local holder = holders[row]
+            if holder then holder.same = nil end
+        end
     end)
 end)
 ns.On("SD_SETTING_CHANGED", function(_, key)
-    if key == "groupFinder" then GroupFinder.Refresh() end
+    if key == "groupFinder" or key == "groupFinderStrangers" then GroupFinder.Refresh() end
 end)

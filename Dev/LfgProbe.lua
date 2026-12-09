@@ -381,6 +381,22 @@ local function Blocked(event, addon, what)
 end
 
 ns.On("ADDON_ACTION_BLOCKED", Blocked)
+
+-- The real strips' last error (UI/Blizzard/GroupFinder.lua keeps it in
+-- memory and says it only with debug on): written to the save at logout or
+-- /reload, so a round without debug still leaves it behind. Whether the
+-- probe is on or not; nil when there was none.
+ns.On("PLAYER_LOGOUT", function()
+    local GF = ns.UI and ns.UI.GroupFinder
+    local err = GF and GF.lastError
+    local p = type(SocialDiaryCharDB) == "table" and SocialDiaryCharDB.lfgprobe
+    if type(p) ~= "table" then
+        if err == nil then return end
+        p = Store()
+    end
+    p.stripError = err ~= nil and (ns.IsSecret(err) and "<secret>" or tostring(err)) or nil
+    p.stripErrorAt = err ~= nil and ns.Now() or nil
+end)
 ns.On("ADDON_ACTION_FORBIDDEN", Blocked)
 
 --------------------------------------------------------------------------

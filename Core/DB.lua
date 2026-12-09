@@ -215,6 +215,7 @@ local CHARACTER_SETTINGS = {
     tooltipSeen = false,  -- REU-6: "Seen N times" for people outside the diary
     -- The slips on the game's group finder (UI/Blizzard/GroupFinder.lua).
     groupFinder = true,
+    groupFinderStrangers = true,  -- ...also for people who are not in the diary
     minimapButton = true,  -- the button on the minimap's edge (UI/Blizzard/Minimap.lua)
     minimapAngle = 225,  -- ...and where on the edge, in degrees from east: bottom left until dragged
     bookStack = true,   -- the journal's page stack grows with the diary and turns with the page

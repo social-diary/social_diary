@@ -39,6 +39,14 @@ local function BuildInterface(pane, c)
     c:Heading(L["Group finder"])
     page.groupFinder = Switch(c, L["Add diary slips to the group finder"], "groupFinder", nil, nil,
         L["A listing with someone from your diary gets a slip with their tags and the dungeons you ran together. Point at it to read about everyone you know in that group. Nobody else sees the slips."])
+    -- Stage 2: the same for people the diary knows without holding them
+    -- (ran a dungeon with you, or dealt with you lately).
+    -- "People outside the diary" is the Memory page's name for them; the
+    -- small print says who, and who not (seen in passing only).
+    page.groupFinderStrangers = Switch(c, L["Also for people outside the diary"], "groupFinderStrangers",
+        INDENT, nil,
+        L["A plainer slip for anyone you ran a dungeon or raid with, and anyone you grouped, traded, talked or fought with lately. Not for people you only saw in passing."])
+    DependsOn(page.groupFinderStrangers, "groupFinder")
 
     c:Heading(L["Minimap"])
     page.minimapButton = Switch(c, L["Show a button on the minimap"], "minimapButton", nil,

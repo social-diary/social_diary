@@ -42,6 +42,26 @@ local Rows = ns.Rows
 -- just dealt with" (Since, the picker) or count as interactions on record.
 local function Observed(kind) return Rows.Get(kind).observed == true end
 
+-- Whether a row of this kind is a dealing with them: something that passed
+-- between the two, for the surfaces that say "you dealt with this person"
+-- (Dealings below, the names index in Core/Names.lua). The one rule for
+-- both, told by the kinds' own flags (Core/Rows.lua), never by name:
+--
+--   not `observed`   that is something the user saw of them, no exchange;
+--   not `hidden`     the timeline never shows it, so there is nothing to
+--                    say of it (a leave whose join the prune took);
+--   not `chat` and `proximity` together: talk heard because they stood
+--                    near, said to everyone in earshot. In a city that is
+--                    nearly everyone, and a bystander is not someone the
+--                    user dealt with. Talk addressed to the user or their
+--                    group (`chat` alone) counts, and so does being near
+--                    for an exchange (`proximity` alone: a trade).
+function Interactions.IsDealing(kind)
+    local spec = Rows.Get(kind)
+    if spec.observed == true or spec.hidden == true then return false end
+    return not (spec.chat == true and spec.proximity == true)
+end
+
 --------------------------------------------------------------------------
 -- Reading
 --------------------------------------------------------------------------
@@ -115,6 +135,45 @@ function Interactions.Fights(guid)
     end
     if not t.last then return nil end
     return t
+end
+
+-- What there is on record with `guid`, by kind: { total, last, kinds = {
+-- { type, count, last }, ... } }. Only the rows that are a dealing
+-- (IsDealing above).
+-- `kinds` has a line per row type, the most recent first (then the more
+-- frequent, then by type, so the order never wavers); `total` counts the
+-- rows and `last` is the newest of them. Nobody, or no such row:
+-- { total = 0, kinds = {} }. Only row types are handed on: the words are
+-- each kind's own.
+function Interactions.Dealings(guid)
+    local dealings = { total = 0, kinds = {} }
+    local rows = Interactions.For(guid)
+    if not rows then return dealings end
+
+    local byType = {}
+    for i = 1, #rows do
+        local row = rows[i]
+        if Interactions.IsDealing(row.type) then
+            local at = row.time or 0
+            local kind = byType[row.type]
+            if not kind then
+                kind = { type = row.type, count = 0, last = at }
+                byType[row.type] = kind
+                dealings.kinds[#dealings.kinds + 1] = kind
+            end
+            kind.count = kind.count + 1
+            if at > kind.last then kind.last = at end
+            dealings.total = dealings.total + 1
+            if not dealings.last or at > dealings.last then dealings.last = at end
+        end
+    end
+
+    table.sort(dealings.kinds, function(a, b)
+        if a.last ~= b.last then return a.last > b.last end
+        if a.count ~= b.count then return a.count > b.count end
+        return a.type < b.type
+    end)
+    return dealings
 end
 
 -- The most recent row of a given type, or of any type when kind is nil.
@@ -322,6 +381,9 @@ function Interactions.Prune(now)
     if droppedRows > 0 then
         ns.Debug("pruned %d interaction(s) and %d character(s) past %d days",
             droppedRows, droppedCharacters, days)
+        -- Who the buffer still has changed: the views read from it by
+        -- name (Core/Names.lua) build anew.
+        ns.TouchSeen()
     end
 
     return droppedRows, droppedCharacters

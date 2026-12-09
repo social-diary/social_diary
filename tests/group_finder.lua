@@ -1562,3 +1562,786 @@ do
     Check(not GF.Leaf():IsShown(), "the leaf stays after the setting was switched off again")
     Eq(client.hooked[ROW_UPDATE], 1, "the row's update was hooked a second time")
 end
+
+--------------------------------------------------------------------------
+-- Stage 2: people who are not in the diary (dossier, "Stage 2: people who
+-- are not in the diary"; proposal, "Stage 2" and its "For the test
+-- engineer (stage 2)").
+--
+-- A world of its own: run mates known only as members of recorded runs
+-- (no character record at all), people with a dealing in the buffer, two
+-- diary entries beside them. The two core lookups under it
+-- (Names.Find(name, true), Interactions.Dealings) are tests/
+-- group_finder_core.lua's.
+--------------------------------------------------------------------------
+
+do
+    mock.Reset()
+    Client()
+    LoadPanel()
+    ns = T.Boot()
+    T.BlankDiary()
+    GF = ns.UI.GroupFinder
+    local Words = ns.UI.GroupFinderText
+    local INK, STRONG = ns.Style.INK, ns.Style.INK_STRONG
+    local ME = ns.ownGUID
+
+    local function Guid2(i) return ("Player-4620-0D%06X"):format(i) end
+    local function M(guid, first, surname) return { guid = guid, first = first, surname = surname } end
+    -- A run with names on its members, as a recorded run has them.
+    local function RunOf(instanceID, name, daysAgo, ...)
+        local at = mock.now - daysAgo * DAY
+        return ns.Instances.New({ instanceID = instanceID, name = name, startedAt = at, endedAt = at + 2400,
+            members = { ... } })
+    end
+    -- Someone dealt with: a record (the buffer's people are asked their
+    -- name by GUID) and rows in the buffer, written after the fact.
+    local function Dealt(guid, first, surname, ...)
+        ns.Characters.Observe(guid, { first = first, surname = surname, level = 30, faction = "Horde" })
+        for i = 1, select("#", ...), 2 do
+            local kind, daysAgo = select(i, ...)
+            Check(ns.Interactions.Add(guid, kind, { time = mock.now - daysAgo * DAY, session = false }) ~= nil,
+                "the test could not write a " .. kind .. " row")
+        end
+        return guid
+    end
+    local function IsInk(ink, r, g, b) return r == ink[1] and g == ink[2] and b == ink[3] end
+    local function Lower(text) return tostring(text):lower() end
+
+    Eq(ns.Setting("groupFinderStrangers"), true, "the setting `groupFinderStrangers` is not on by default")
+    Eq(client.hooked[ROW_UPDATE], 1, "the row's update is not hooked in the stage 2 world")
+
+    ----------------------------------------------------------------------
+    -- Who there is
+    ----------------------------------------------------------------------
+
+    local ULDAMAN, GNOMEREGAN = 70, 90
+    client.activities[701] = { mapID = ULDAMAN, fullName = "Uldaman" }
+    client.activities[702] = { mapID = GNOMEREGAN, fullName = "Gnomeregan" }
+    client.activities[900] = { mapID = 1, fullName = "Somewhere never run" }
+
+    -- The diary: a friend (Gnomeregan 5 times), a foe, a guildmate.
+    local TAMSIN = Entry(Guid2(1), "Tamsin", "Reed", { "friend" })
+    local ODRIC = Entry(Guid2(2), "Odric", "Vane", { "foe" })
+    local BREDA = Entry(Guid2(3), "Breda", "Quill", { "guildmate" })
+    local FRIEND, FOE = ns.Diary.TagLabel("friend"), ns.Diary.TagLabel("foe")
+
+    -- Run mates, in no diary and with no record: Wilmot (Uldaman 3 times,
+    -- Gnomeregan 4 times), Sibyl (Uldaman once, and once on the user's
+    -- other character).
+    local WILMOT, SIBYL = Guid2(10), Guid2(11)
+    local ALT = Guid2(12)
+    local me, wilmot, sibyl = M(ME, "Ulverston", "Nye"), M(WILMOT, "Wilmot", "Crane"), M(SIBYL, "Sibyl", "Marsh")
+    RunOf(ULDAMAN, "Uldaman", 30, me, wilmot, sibyl)
+    RunOf(ULDAMAN, "Uldaman", 29, me, wilmot)
+    RunOf(ULDAMAN, "Uldaman", 28, me, wilmot)
+    for i = 1, 4 do RunOf(GNOMEREGAN, "Gnomeregan", 20 - i, me, wilmot) end
+    for i = 1, 5 do RunOf(GNOMEREGAN, "Gnomeregan", 50 - i, me, M(TAMSIN, "Tamsin", "Reed")) end
+    local other = RunOf(GNOMEREGAN, "Gnomeregan", 60, M(ALT, "Yarrow", "Pike"), sibyl)
+    other.me = ALT
+
+    -- Dealt with, never run with. The kinds' own words are read off their
+    -- registrations now, whatever the content engineer makes of them.
+    local KILLED_YOU, DUELLED = ns.Rows.Get("pvp_death").reason, ns.Rows.Get("duel_series").reason
+    Check(type(KILLED_YOU) == "string" and type(DUELLED) == "string",
+        "the test's two kinds with a `reason` (pvp_death, duel_series) have none")
+    Check(ns.Rows.Get("trade").reason == nil and ns.Rows.Get("trade").dealt ~= nil,
+        "the test's kind with a `dealt` mark and no `reason` (trade) is not one")
+    local WORDLESS = "group_finder_test_wordless"
+    Check(ns.Rows.Get(WORDLESS).reason == nil and ns.Rows.Get(WORDLESS).dealt == nil,
+        "the test's kind without words has some")
+    local SORREL = Dealt(Guid2(20), "Sorrel", "Finch", "trade", 3)
+    local GARTH = Dealt(Guid2(21), "Garth", "Rook", "pvp_death", 2)
+    local HESPER = Dealt(Guid2(22), "Hesper", "Vale", "pvp_death", 1, "duel_series", 5)
+    local IONE = Dealt(Guid2(23), "Ione", "Sedge", "trade", 2, "trade", 4, "whisper_in", 6, "group_join", 8)
+    local LORCAN = Dealt(Guid2(24), "Lorcan", "Pye", WORDLESS, 2, WORDLESS, 3)
+    -- Found wide and nothing to say: their one row is of a kind the
+    -- timeline hides (a group left), which is no dealing.
+    local NESSA = Dealt(Guid2(25), "Nessa", "Brook", "group_leave", 2)
+
+    -- One whole name, a diary entry and a different run mate.
+    local ROWAN = Entry(Guid2(30), "Rowan", "Thistle", { "friend" })
+    RunOf(ULDAMAN, "Uldaman", 70, me, M(Guid2(31), "Rowan", "Thistle"))
+
+    ns.Touch()
+
+    -- The fixtures are what the sections below take them for.
+    Check(not ns.Diary.IsDiary(WILMOT) and not ns.Diary.IsDiary(SORREL), "the test's strangers are in the diary")
+    Eq(rawget(ns.db.characters, WILMOT), nil, "the test's run mate has a character record")
+    Eq(ns.Instances.Shared(WILMOT).total, 7, "the test's runs with Wilmot")
+    Eq(ns.Instances.Shared(SORREL).total, 0, "the test's Sorrel has a run")
+    Eq(ns.Interactions.Dealings(SORREL).total, 1, "the test's dealings with Sorrel")
+    Eq(#ns.Interactions.Dealings(HESPER).kinds, 2, "the test's kinds of dealing with Hesper")
+    Eq(#ns.Interactions.Dealings(IONE).kinds, 3, "the test's kinds of dealing with Ione")
+    Eq(ns.Interactions.Dealings(IONE).total, 4, "the test's dealings with Ione")
+    Eq(ns.Interactions.Dealings(LORCAN).total, 2, "the test's dealings with Lorcan")
+    Eq(ns.Interactions.Dealings(NESSA).total, 0, "the test's Nessa has a dealing")
+    Eq((ns.Names.Find("Nessa Brook", true)), NESSA, "the test's Nessa is not found wide")
+    Eq((ns.Names.Find("Wilmot Crane", true)), WILMOT, "the test's Wilmot is not found wide")
+    Eq((ns.Names.Find("Wilmot Crane")), nil, "the test's Wilmot is found as stage 1 asks")
+
+    local S_WILMOT = List(101, "Wilmot Crane", nil, { 701 })
+    local S_WILMOT_GNOMER = List(102, "Wilmot Crane", nil, { 702 })
+    local S_SORREL = List(103, "Sorrel Finch", nil, { 701 })
+    local S_GARTH = List(104, "Garth Rook", nil, { 701 })
+    local S_HESPER = List(105, "Hesper Vale", nil, { 701 })
+    local S_IONE = List(106, "Ione Sedge", nil, { 701 })
+    local S_LORCAN = List(107, "Lorcan Pye", nil, { 701 })
+    local S_NESSA = List(108, "Nessa Brook", nil, { 701 })
+    local S_NESSA_MEMBER = List(109, "Alder Voss", { "Nessa Brook", "Stranger Passing" }, { 701 })
+    local S_TAMSIN = List(110, "Tamsin Reed", nil, { 900 })
+    local S_TAMSIN_AND_MATE = List(111, "Tamsin Reed", { "Stranger Passing", "Wilmot Crane" }, { 900 })
+    local S_TWO_MATES = List(112, "Wilmot Crane", { "Sibyl Marsh", "Stranger Passing" }, { 701 })
+    local S_UNKNOWN_BOTH = List(113, "Alder Voss", { "Wilmot Crane", "Tamsin Reed" }, { 701 })
+    local S_UNKNOWN_MATES = List(114, "Alder Voss", { "Wilmot Crane", "Sibyl Marsh" }, { 701 })
+    local S_MATE_AND_FRIEND = List(115, "Wilmot Crane", { "Stranger Passing", "Tamsin Reed" }, { 701 })
+    local S_MATE_AND_FOE = List(116, "Wilmot Crane", { "Odric Vane" }, { 701 })
+    local S_BIG = List(117, "Wilmot Crane", { "Sibyl Marsh", "Sorrel Finch", "Tamsin Reed", "Garth Rook", "Odric Vane",
+        "Stranger Passing" }, { 701 })
+    local S_DIARY_THREE = List(118, "Tamsin Reed", { "Odric Vane", "Breda Quill" }, { 900 })
+    local S_OWN_LEADS = List(119, "Ulverston Nye", nil, { 701 })
+    local S_OWN_MEMBER = List(120, "Alder Voss", { "Ulverston Nye", "Yarrow Pike" }, { 701 })
+    local S_OWN_WITH_FRIEND = List(121, "Tamsin Reed", { "Ulverston Nye", "Yarrow Pike" }, { 900 })
+    local S_MATE_HAS_SELF = List(122, "Wilmot Crane", nil, { 701 }, { hasSelf = true })
+    local S_ROWAN = List(123, "Rowan Thistle", nil, { 701 })
+    local S_NOBODY = List(124, "Alder Voss", { "Stranger Passing" }, { 701 })
+
+    -- What the words were given for a listing and what they answered, as
+    -- the slip's own first laying of it has them (a new search each time,
+    -- so they are said again).
+    local realRow, given = Words.Row, nil
+    Words.Row = function(listing, tall, ...)
+        local out = realRow(listing, tall, ...)
+        given = { listing = listing, tall = tall, out = out }
+        return out
+    end
+    local probe = NewRow(72)
+    local function Said(id, what)
+        given = nil
+        NewSearch()
+        Update(probe, id)
+        Check(given ~= nil and type(given.out) == "table" and type(given.out.whats) == "table",
+            what .. ": the words were not asked for" .. Kept())
+        return given.out, given.listing
+    end
+    -- Every form of the line under the hand, in one string, lower case.
+    local function Forms(out) return Lower(table.concat(out.whats, " | ")) end
+    -- The strip says one of the forms the words gave.
+    local function OneOf(under, out, what)
+        local found = false
+        for _, form in ipairs(out.whats) do found = found or Plain(form) == under end
+        Check(found, what .. ": the line under the hand is none of the words' forms ('" .. under .. "')")
+    end
+    -- The hand's ink, as the strip was given it and as it is written.
+    local function PlainInk(strip, what)
+        Check(strip.note ~= nil and strip.note.strong ~= true, what .. ": the note was laid `strong`")
+        Check(IsInk(INK, strip.name:GetTextColor()), what .. ": the hand is not in the plainer ink")
+    end
+    local function StrongInk(strip, what)
+        Check(IsInk(STRONG, strip.name:GetTextColor()), what .. ": the hand is not in the strong ink")
+    end
+
+    NewSearch()
+    local row, tip = NewRow(72), NewHover()
+    local rowWas, tipWas = Snapshot(row), Snapshot(tip)
+    local hand, under, strip, out, listing
+
+    ----------------------------------------------------------------------
+    Section("stage 2: a run mate who is not in the diary")
+
+    Update(row, S_WILMOT)
+    strip = Laid(row, "a run mate leading a listing")
+    Eq(GF.lastError, nil, "an error was swallowed laying a run mate's strip")
+    PlainInk(strip, "a run mate")
+    hand, under = Says(strip)
+    Check(not tostring(strip.name:GetText()):find("|c", 1, true), "a stranger's hand carries a tag's ink ('" .. hand .. "')")
+    Check(not Has(hand, FRIEND) and not Has(hand, FOE), "a stranger's hand carries a tag ('" .. hand .. "')")
+    Check(hand ~= "", "a run mate's hand says nothing")
+    Unwarned(row, "a run mate")
+    -- The runs line as a diary entry's: the listing's dungeon and its 3,
+    -- though Gnomeregan was run 4 times.
+    Check(Has(under, "Uldaman") and Has(under, "3"), "the listing's dungeon and its runs ('" .. under .. "')")
+    if Has(under, "Gnomeregan") then
+        Check(under:find("Uldaman", 1, true) < under:find("Gnomeregan", 1, true),
+            "a more-run dungeon comes before the listing's ('" .. under .. "')")
+    end
+    Update(row, S_WILMOT_GNOMER)
+    hand, under = Says(Laid(row, "a run mate listed for Gnomeregan"))
+    Check(Has(under, "Gnomeregan") and Has(under, "4"), "listed for Gnomeregan ('" .. under .. "')")
+
+    -- Where it lies is where a diary entry's does.
+    Update(row, S_WILMOT)
+    local box = Laid(row, "a run mate, its place").box
+    Check(math.abs(box[1] + box[3] - 264) < 0.01 and math.abs(box[2] + box[4] - 68) < 0.01,
+        "a stranger's strip does not lie where a diary entry's does")
+
+    -- The short row: the hand only, the shortest fact (their 7 runs).
+    local short = NewRow(52)
+    Update(short, S_WILMOT)
+    strip = Laid(short, "a run mate on the short row")
+    hand, under = Says(strip)
+    Eq(under, "", "the short row's strip has a line under the hand")
+    Check(Has(hand, "7"), "the short row does not say the runs together ('" .. hand .. "')")
+    PlainInk(strip, "a run mate on the short row")
+
+    -- What the words were handed: a stranger, with runs, and say `plain`.
+    out, listing = Said(S_WILMOT, "a run mate")
+    Check(listing.leader ~= nil and listing.leader.stranger == true, "the words' leader is not marked a stranger")
+    Eq(listing.leader.guid, WILMOT, "the words' leader")
+    Eq(out.plain, true, "the words do not say the hand is a stranger's (`plain`)")
+    Eq(out.warning, nil, "the words warn of a stranger")
+
+    ----------------------------------------------------------------------
+    Section("stage 2: a dealing spelled out by its kind")
+
+    -- One kind with a `reason`, once: its own words.
+    out = Said(S_GARTH, "killed by them once")
+    Update(row, S_GARTH)
+    strip = Laid(row, "someone who killed you")
+    PlainInk(strip, "someone dealt with")
+    Unwarned(row, "someone dealt with")
+    hand, under = Says(strip)
+    Check(Has(Lower(under), Lower(KILLED_YOU)), "the kind's own words are not on the strip ('" .. under .. "')")
+    OneOf(under, out, "killed by them once")
+    Check(#out.whats >= 2, "one kind of dealing has no shorter form")
+    Check(Has(out.whats[#out.whats], "1"), "the shortest form is not the count, 1 ('" .. out.whats[#out.whats] .. "')")
+    Check(not Has(Lower(out.whats[#out.whats]), Lower(KILLED_YOU)), "the count form spells the kind out")
+
+    -- One kind with a `dealt` mark and no `reason` (a trade): spelled out
+    -- too, by the words' own for the mark. Not the count.
+    out, listing = Said(S_SORREL, "traded once")
+    Eq(listing.leader.dealings.kinds[1].type, "trade", "the words' kind of dealing")
+    Update(row, S_SORREL)
+    hand, under = Says(Laid(row, "someone traded with"))
+    OneOf(under, out, "traded once")
+    Check(#out.whats >= 2, "a trade has no spelled-out form beside the count")
+    Check(under ~= Plain(out.whats[#out.whats]), "a trade is counted where there is room to spell it out ('" .. under .. "')")
+    Check(not Has(out.whats[1], "1 "), "a trade's longest form is the count ('" .. out.whats[1] .. "')")
+
+    -- Two kinds, both with words: both in the longest form.
+    out = Said(S_HESPER, "two kinds of dealing")
+    Check(Has(Lower(out.whats[1]), Lower(KILLED_YOU)) and Has(Lower(out.whats[1]), Lower(DUELLED)),
+        "two kinds with words are not both spelled out ('" .. out.whats[1] .. "')")
+    Check(Lower(out.whats[1]):find(Lower(KILLED_YOU), 1, true) < Lower(out.whats[1]):find(Lower(DUELLED), 1, true),
+        "the more recent kind does not come first ('" .. out.whats[1] .. "')")
+    Check(Has(out.whats[#out.whats], "2"), "two dealings: the shortest form is not the count, 2")
+    Update(row, S_HESPER)
+    hand, under = Says(Laid(row, "two kinds of dealing"))
+    OneOf(under, out, "two kinds of dealing")
+
+    -- Three kinds: the count, in every form. Four rows.
+    out = Said(S_IONE, "three kinds of dealing")
+    for i, form in ipairs(out.whats) do
+        Check(Has(form, "4"), "three kinds: form " .. i .. " does not count the 4 dealings ('" .. form .. "')")
+    end
+    Update(row, S_IONE)
+    hand, under = Says(Laid(row, "three kinds of dealing"))
+    Check(Has(under, "4"), "three kinds: the strip does not count the 4 dealings ('" .. under .. "')")
+    OneOf(under, out, "three kinds of dealing")
+
+    -- A kind without words (neither `reason` nor `dealt`): the count.
+    out = Said(S_LORCAN, "a kind without words")
+    for i, form in ipairs(out.whats) do
+        Check(Has(form, "2"), "a kind without words: form " .. i .. " does not count the 2 dealings ('" .. form .. "')")
+        Check(not Has(form, WORDLESS), "a kind without words: its type is written out ('" .. form .. "')")
+    end
+    Update(row, S_LORCAN)
+    hand, under = Says(Laid(row, "a kind without words"))
+    Check(Has(under, "2"), "a kind without words: the strip does not count the 2 dealings ('" .. under .. "')")
+    Eq(GF.lastError, nil, "an error was swallowed laying a dealing: " .. tostring(GF.lastError))
+
+    ----------------------------------------------------------------------
+    Section("stage 2: found wide, nothing to say")
+
+    NewSearch()
+    Update(row, S_NESSA)
+    Bare(row, "someone with neither a shared run nor a dealing")
+    Eq(GF.lastError, nil, "someone with nothing on record raised inside the hook")
+    -- ... and not counted as a member.
+    Update(row, S_NESSA_MEMBER)
+    Bare(row, "a member with neither a shared run nor a dealing")
+    Hover(tip, S_NESSA)
+    Check(GF.Leaf() == nil or not GF.Leaf():IsShown(), "a leaf for someone with nothing on record")
+
+    ----------------------------------------------------------------------
+    Section("stage 2: the user's own characters")
+
+    -- Their names are on every run: never a strip for them, leading a
+    -- listing or as members of one, on this character or another.
+    Update(row, S_OWN_LEADS)
+    Bare(row, "the user's own name leading a listing")
+    Update(row, S_OWN_MEMBER)
+    Bare(row, "the user's own characters among the members")
+    Update(row, S_MATE_HAS_SELF)
+    Bare(row, "the user's own listing, led by a run mate (hasSelf)")
+    out, listing = Said(S_OWN_WITH_FRIEND, "the user's own characters beside a friend")
+    Eq(#listing.people, 1, "the user's own characters are counted among the known")
+    for i, form in ipairs(out.whats) do
+        Check(not Has(form, "2"), "the user's own characters are counted on the strip ('" .. form .. "')")
+    end
+
+    ----------------------------------------------------------------------
+    Section("stage 2: mixed listings, the count counts both")
+
+    -- A diary entry leads, a run mate among the members: the strip is the
+    -- diary entry's, strong, and its longest line counts one more known.
+    out, listing = Said(S_TAMSIN_AND_MATE, "a friend leading, a run mate with them")
+    Eq(#listing.people, 2, "a friend and a run mate: the known")
+    Eq(listing.people[1].guid, TAMSIN, "the diary entry is not first of the known")
+    Eq(listing.people[2].guid, WILMOT, "the run mate is not second of the known")
+    Eq(out.plain ~= true, true, "a diary entry's hand is called a stranger's")
+    Check(Has(out.whats[1], "1"), "the run mate is not counted after the leader's line ('" .. out.whats[1] .. "')")
+    Update(row, S_TAMSIN_AND_MATE)
+    strip = Laid(row, "a friend leading, a run mate with them")
+    StrongInk(strip, "a friend leading")
+    Check(Has(Hand(strip), FRIEND), "the diary entry's tag is not in the hand")
+    -- The same friend alone: no such count.
+    out = Said(S_TAMSIN, "the friend alone")
+    Check(not Has(out.whats[1], "1"), "the test's count of one more is in the friend's own line ('" .. out.whats[1] .. "')")
+
+    -- A run mate leads, another run mate with them, nobody of the diary:
+    -- the leader's strip, plain, and one more known.
+    out, listing = Said(S_TWO_MATES, "two run mates")
+    Eq(out.plain, true, "two run mates: the hand is not a stranger's")
+    Eq(#listing.people, 2, "two run mates: the known")
+    Eq(listing.people[1].guid, WILMOT, "the leader is not first among strangers")
+    Check(Has(out.whats[1], "1"), "the second run mate is not counted ('" .. out.whats[1] .. "')")
+    Update(row, S_TWO_MATES)
+    strip = Laid(row, "two run mates")
+    PlainInk(strip, "two run mates")
+    Check(Has(select(2, Says(strip)), "Uldaman"), "two run mates: the leader's runs are not said")
+
+    -- An unknown leader; a run mate and a diary entry among the members:
+    -- the count, both counted, in strong ink.
+    Update(row, S_UNKNOWN_BOTH)
+    strip = Laid(row, "an unknown leader, a run mate and a friend")
+    Check(Has(Hand(strip), "2"), "a run mate and a diary entry are not both counted ('" .. Hand(strip) .. "')")
+    StrongInk(strip, "the count")
+    Unwarned(row, "the count of a run mate and a friend")
+    -- ... and two run mates alone.
+    Update(row, S_UNKNOWN_MATES)
+    strip = Laid(row, "an unknown leader, two run mates")
+    Check(Has(Hand(strip), "2"), "two run mates are not counted ('" .. Hand(strip) .. "')")
+    Unwarned(row, "the count of two run mates")
+
+    ----------------------------------------------------------------------
+    -- NOT YET CONFIRMED BY THE USER (the UI engineer's reading, proposal
+    -- "Who the strip speaks for", third row). To flip it, change this
+    -- section alone.
+    Section("stage 2: a stranger leads, a diary entry among the members (the UI engineer's reading)")
+
+    -- The diary's people come first and the strip cannot name a member:
+    -- it does not speak for the stranger but counts, the leader included,
+    -- in strong ink.
+    out = Said(S_MATE_AND_FRIEND, "a run mate leading a friend")
+    Eq(out.plain ~= true, true, "a run mate leading a friend: the hand is a stranger's")
+    Update(row, S_MATE_AND_FRIEND)
+    strip = Laid(row, "a run mate leading a friend")
+    hand, under = Says(strip)
+    Check(Has(hand, "2"), "the count does not include the leader ('" .. hand .. "')")
+    Check(not Has(under, "Uldaman"), "the strip speaks for the stranger's runs ('" .. under .. "')")
+    StrongInk(strip, "a run mate leading a friend")
+    Unwarned(row, "a run mate leading a friend")
+    -- That member a foe: the red rule, and its words under the count.
+    Update(row, S_MATE_AND_FOE)
+    Warned(row, "a run mate leading a foe")
+    strip = Laid(row, "a run mate leading a foe")
+    hand, under = Says(strip)
+    Check(Has(hand, "2"), "a run mate leading a foe: the count ('" .. hand .. "')")
+    Check(under ~= "", "never colour alone: no words for the foe among them")
+    StrongInk(strip, "a run mate leading a foe")
+    -- The row handed back to the stranger alone: plain again, no rule.
+    Update(row, S_WILMOT)
+    PlainInk(Laid(row, "the run mate alone, after a foe's group"), "the run mate alone, after a foe's group")
+    Unwarned(row, "the run mate alone, after a foe's group")
+
+    ----------------------------------------------------------------------
+    Section("stage 2: the hover, diary entries before strangers")
+
+    do
+        local realPerson, asked, plains = Words.Person, {}, {}
+        Words.Person = function(person, ...)
+            local said = realPerson(person, ...)
+            asked[#asked + 1] = type(person) == "table" and person.name or "?"
+            plains[#plains + 1] = type(said) == "table" and said.plain == true
+            return said
+        end
+        -- A name as written on the leaf: its ink, and the line it is on.
+        local function NameInk(name)
+            local leaf = GF.Leaf()
+            for _, w in ipairs(mock.frames) do
+                if w.frameType == "FontString" and w:IsShown() and Under(w, leaf) and Plain(w:GetText()) == name then
+                    local r, g, b = w:GetTextColor()
+                    return r, g, b, w
+                end
+            end
+        end
+        local ALL = { "Wilmot Crane", "Sibyl Marsh", "Sorrel Finch", "Tamsin Reed", "Garth Rook", "Odric Vane",
+            "Breda Quill" }
+
+        -- Seven listed, six known: two of the diary deep in the listing,
+        -- a stranger leading. The diary's two first, then the strangers,
+        -- the leader first of them; five in all.
+        NewSearch()
+        asked, plains = {}, {}
+        Hover(tip, S_BIG, "a mixed group's hover")
+        Check(GF.Leaf() ~= nil and GF.Leaf():IsShown(), "no leaf for a mixed group" .. Kept())
+        Eq(GF.lastError, nil, "an error was swallowed writing a mixed leaf")
+        Eq(table.concat(asked, ", "), "Tamsin Reed, Odric Vane, Wilmot Crane, Sibyl Marsh, Sorrel Finch",
+            "who is on the leaf, in its order")
+        Eq(plains[1] or plains[2], false, "a diary entry is worded as a stranger")
+        Check(plains[3] and plains[4] and plains[5], "a stranger is not worded `plain`")
+        local found, n = NamesOn(GF.Leaf(), ALL)
+        Eq(n, 5, "names on a mixed leaf of six known")
+        Check(not found["Garth Rook"], "the sixth known is named on the leaf")
+        Check(IsInk(STRONG, NameInk("Tamsin Reed")), "a diary entry's name on the leaf is not in strong ink")
+        Check(IsInk(STRONG, NameInk("Odric Vane")), "the second diary entry's name is not in strong ink")
+        Check(IsInk(INK, NameInk("Wilmot Crane")), "a stranger's name on the leaf is not in the plainer ink")
+        Check(IsInk(INK, NameInk("Sibyl Marsh")), "the second stranger's name is not in the plainer ink")
+        local _, _, _, third = NameInk("Wilmot Crane")
+        Check(not MouseOn(GF.Leaf()), "the mixed leaf takes the mouse")
+        Eq(Landable(GF.Leaf()), 0, "something on the mixed leaf can be landed on")
+
+        -- Three of the diary next: the line that was a stranger's is a
+        -- diary entry's now, in strong ink again.
+        asked = {}
+        Hover(tip, S_DIARY_THREE, "three diary entries' hover")
+        Eq(table.concat(asked, ", "), "Tamsin Reed, Odric Vane, Breda Quill", "three diary entries on the leaf")
+        local r, g, b, line = NameInk("Breda Quill")
+        Check(IsInk(STRONG, r, g, b), "a diary entry on a line a stranger had is not in strong ink")
+        Eq(line, third, "the test's third line was not reused (its ink check proves less)")
+
+        -- ... and a stranger alone on the first line, plain.
+        asked = {}
+        Hover(tip, S_WILMOT, "a run mate's solo hover")
+        Check(GF.Leaf():IsShown(), "no leaf for a run mate's solo listing")
+        Eq(table.concat(asked, ", "), "Wilmot Crane", "a run mate alone on the leaf")
+        Check(IsInk(INK, NameInk("Wilmot Crane")), "a stranger on a line a diary entry had is not in the plainer ink")
+        local dungeon = false
+        for _, text in ipairs(Written(GF.Leaf())) do dungeon = dungeon or Has(text, "Uldaman") end
+        Check(dungeon, "the leaf does not name the listing's dungeon for a run mate")
+
+        -- Someone dealt with: their kind's words on the leaf.
+        Hover(tip, S_GARTH, "the hover of someone dealt with")
+        Check(GF.Leaf():IsShown(), "no leaf for someone dealt with")
+        local spelled = false
+        for _, text in ipairs(Written(GF.Leaf())) do spelled = spelled or Has(Lower(text), Lower(KILLED_YOU)) end
+        Check(spelled, "the leaf does not spell the dealing out")
+
+        -- Nobody known: gone.
+        Hover(tip, S_NOBODY, "strangers the diary knows nothing of")
+        Check(not GF.Leaf():IsShown(), "a leaf for people the diary knows nothing of")
+        Hover(tip, S_MATE_HAS_SELF, "the user's own listing")
+        Check(not GF.Leaf():IsShown(), "a leaf for the user's own listing")
+
+        Words.Person = realPerson
+    end
+
+    ----------------------------------------------------------------------
+    Section("stage 2: stage 1's guarantees, with a stranger on the row")
+
+    do
+        -- A name not loaded, then there; secret, then plain.
+        local L_LATE = List(130, "Wilmot Crane", nil, { 701 })
+        client.listings[L_LATE].leaderName = nil
+        local late = NewRow(72)
+        Update(late, L_LATE)
+        Bare(late, "a run mate's name not loaded")
+        client.listings[L_LATE].leaderName = mock.secret("Wilmot Crane")
+        GF.lastError = nil
+        Update(late, L_LATE, "a run mate's secret name")
+        Bare(late, "a run mate's secret name")
+        Eq(GF.lastError, nil, "a secret name raised inside the hook: " .. tostring(GF.lastError))
+        client.listings[L_LATE].leaderName = "Wilmot Crane"
+        Update(late, L_LATE)
+        PlainInk(Laid(late, "the run mate's name loaded by the next update"), "the run mate's name loaded")
+
+        -- A recycled row: stranger, diary entry, stranger, nobody.
+        local reused = NewRow(72)
+        Update(reused, S_WILMOT)
+        PlainInk(Laid(reused, "a run mate first"), "a run mate first")
+        Update(reused, S_TAMSIN)
+        strip = Laid(reused, "a friend on the run mate's row")
+        StrongInk(strip, "a friend on the run mate's row")
+        Check(Has(Hand(strip), FRIEND), "the row kept the stranger's hand")
+        Update(reused, S_GARTH)
+        strip = Laid(reused, "someone dealt with on the friend's row")
+        PlainInk(strip, "someone dealt with on the friend's row")
+        Check(not Has(Hand(strip), FRIEND), "the row kept the friend's tag for a stranger")
+        Check(not Has(select(2, Says(strip)), "Gnomeregan"), "the row kept the friend's runs for a stranger")
+        Update(reused, S_NOBODY)
+        Bare(reused, "the stranger's row reused for nobody known")
+
+        -- No mouse.
+        Update(reused, S_WILMOT)
+        strip = Laid(reused, "a stranger's strip to click through")
+        Check(not MouseOn(GF.Holder(reused)), "a stranger's holder takes the mouse")
+        Check(not strip.link:IsShown() and not MouseOn(strip.link), "a stranger's strip has its button")
+        Eq(Landable(GF.Holder(reused)), 0, "something on a stranger's strip can be landed on")
+
+        -- Delisted: at half.
+        client.listings[S_WILMOT].isDelisted = true
+        Update(reused, S_WILMOT)
+        Eq(GF.Holder(reused):GetAlpha(), 0.5, "a stranger's delisted listing is not at half")
+        client.listings[S_WILMOT].isDelisted = false
+        Update(reused, S_WILMOT)
+        Eq(GF.Holder(reused):GetAlpha(), 1, "a stranger's listing, listed again")
+    end
+
+    ----------------------------------------------------------------------
+    Section("stage 2: nobody is unpacked, and each is asked once per search")
+
+    do
+        local People, Diary, Characters, Instances, Interactions = ns.People, ns.Diary, ns.Characters, ns.Instances,
+            ns.Interactions
+        local real = { Stats = People.Stats, DiaryGet = Diary.Get, Get = Characters.Get, Name = Characters.Name,
+            Shared = Instances.Shared, Dealings = Interactions.Dealings }
+        local asked = { Stats = {}, DiaryGet = {}, Get = {}, Name = {}, Shared = {}, Dealings = {} }
+        local function Counting(key)
+            return function(guid, ...)
+                if type(guid) == "string" then asked[key][guid] = (asked[key][guid] or 0) + 1 end
+                return real[key](guid, ...)
+            end
+        end
+        People.Stats, Diary.Get = Counting("Stats"), Counting("DiaryGet")
+        Characters.Get, Characters.Name = Counting("Get"), Counting("Name")
+        Instances.Shared, Interactions.Dealings = Counting("Shared"), Counting("Dealings")
+
+        NewSearch()
+        local a, b = NewRow(72), NewRow(72)
+        Update(a, S_WILMOT)
+        Laid(a, "a run mate, counted")
+        -- Seen by the wrappers at all.
+        Eq(asked.Shared[WILMOT], 1, "Instances.Shared calls for a run mate at the first update")
+        Eq(asked.Dealings[WILMOT], 1, "Interactions.Dealings calls for a run mate at the first update")
+        -- Known only from a run: never asked for as a diary entry or by
+        -- their record, which could unpack a packed stranger.
+        Update(a, S_TWO_MATES)
+        Update(b, S_UNKNOWN_BOTH)
+        Hover(tip, S_BIG)
+        Hover(tip, S_WILMOT)
+        Laid(b, "a run mate counted beside a friend")
+        for _, guid in ipairs({ WILMOT, SIBYL }) do
+            Eq(asked.Stats[guid], nil, "People.Stats was asked for a run mate")
+            Eq(asked.DiaryGet[guid], nil, "Diary.Get was asked for a run mate")
+            Eq(asked.Get[guid], nil, "Characters.Get was asked for a run mate")
+            Eq(asked.Name[guid], nil, "Characters.Name was asked for a run mate")
+            Eq(rawget(ns.db.characters, guid), nil, "a run mate got a character record")
+        end
+        Eq(asked.Stats[TAMSIN], 1, "the test's counter does not see a diary entry's People.Stats")
+
+        -- Once per search, on every row and the hover.
+        Update(a, S_WILMOT)
+        Update(b, S_WILMOT_GNOMER)
+        Update(a, S_GARTH)
+        Update(b, S_GARTH)
+        Hover(tip, S_GARTH)
+        Eq(asked.Shared[WILMOT], 1, "Instances.Shared was asked again for a run mate within one search")
+        Eq(asked.Dealings[WILMOT], 1, "Interactions.Dealings was asked again for a run mate within one search")
+        Eq(asked.Shared[GARTH], 1, "Instances.Shared calls for someone dealt with")
+        Eq(asked.Dealings[GARTH], 1, "Interactions.Dealings was asked again for someone dealt with")
+        Eq(asked.Stats[GARTH], nil, "People.Stats was asked for someone dealt with")
+
+        -- The next search: anew.
+        mock.fire(SEARCH)
+        Update(a, S_WILMOT)
+        Laid(a, "a run mate after the next search")
+        Eq(asked.Shared[WILMOT], 2, "a new search did not read a run mate's runs anew")
+        Eq(asked.Dealings[WILMOT], 2, "a new search did not read a run mate's dealings anew")
+
+        People.Stats, Diary.Get = real.Stats, real.DiaryGet
+        Characters.Get, Characters.Name = real.Get, real.Name
+        Instances.Shared, Interactions.Dealings = real.Shared, real.Dealings
+    end
+
+    ----------------------------------------------------------------------
+    Section("stage 2: the second switch")
+
+    do
+        local Names = ns.Names
+        local realFind, wideOf = Names.Find, {}
+        Names.Find = function(name, wide, ...)
+            if type(name) == "string" then wideOf[name] = wide end
+            return realFind(name, wide, ...)
+        end
+
+        -- On (the default): names are asked wide.
+        NewSearch()
+        local mate, friend, dealt = NewRow(72), NewRow(72), NewRow(72)
+        Update(mate, S_WILMOT)
+        Update(friend, S_TAMSIN)
+        Update(dealt, S_GARTH)
+        Laid(mate, "a run mate, the switch on")
+        Laid(friend, "a friend, the switch on")
+        Laid(dealt, "someone dealt with, the switch on")
+        Eq(wideOf["Wilmot Crane"], true, "the switch on: a name is not asked wide")
+        Eq(wideOf["Tamsin Reed"], true, "the switch on: a diary entry's name is not asked wide")
+        Hover(tip, S_WILMOT)
+        Check(GF.Leaf():IsShown(), "no leaf for a run mate before the switch is off")
+
+        -- Off with the rows showing: the strangers' strips go at once, the
+        -- diary entry's stays.
+        wideOf = {}
+        ns.SetSetting("groupFinderStrangers", false)
+        Bare(mate, "a run mate, the switch off")
+        Bare(dealt, "someone dealt with, the switch off")
+        strip = Laid(friend, "a friend, the switch off")
+        Check(Has(Hand(strip), FRIEND), "the switch off: the diary entry's strip is not theirs")
+        StrongInk(strip, "a friend, the switch off")
+        Check(wideOf["Tamsin Reed"] ~= true, "the switch off: a name is still asked wide")
+        Check(wideOf["Wilmot Crane"] ~= true, "the switch off: a stranger's name is still asked wide")
+
+        -- Off is stage 1: no strip at an update, no leaf, not counted.
+        Update(mate, S_WILMOT, "a run mate's row, the switch off")
+        Bare(mate, "a run mate's row updated, the switch off")
+        Update(dealt, S_SORREL, "a dealt-with person's row, the switch off")
+        Bare(dealt, "a dealt-with person's row updated, the switch off")
+        Hover(tip, S_WILMOT, "a run mate's hover, the switch off")
+        Check(not GF.Leaf():IsShown(), "a leaf for a run mate, the switch off")
+        Update(dealt, S_UNKNOWN_MATES)
+        Bare(dealt, "an unknown leader's run mates, the switch off")
+        Update(dealt, S_UNKNOWN_BOTH)
+        Check(Has(Hand(Laid(dealt, "a run mate and a friend, the switch off")), "1"),
+            "the switch off: a run mate is counted beside the friend")
+        Update(dealt, S_MATE_AND_FRIEND)
+        Check(Has(Hand(Laid(dealt, "a run mate leading a friend, the switch off")), "1"),
+            "the switch off: a stranger leader is counted with the friend")
+        local _, off = Said(S_TAMSIN_AND_MATE, "a friend and a run mate, the switch off")
+        Eq(#off.members, 0, "the switch off: a run mate is a known member")
+        Eq(GF.lastError, nil, "the switch off raised inside the hook: " .. tostring(GF.lastError))
+
+        -- A whole name a diary entry and a different run mate share: off,
+        -- the diary entry's strip.
+        local shared = NewRow(72)
+        Update(shared, S_ROWAN)
+        strip = Laid(shared, "a name shared with a run mate, the switch off")
+        Check(Has(Hand(strip), FRIEND), "the switch off: the shared name's strip is not the diary entry's")
+
+        -- On again with the rows showing: the strangers' strips at once.
+        Update(dealt, S_GARTH)
+        Bare(dealt, "someone dealt with, before the switch is on again")
+        wideOf = {}
+        ns.SetSetting("groupFinderStrangers", true)
+        PlainInk(Laid(mate, "a run mate, the switch on again"), "a run mate, the switch on again")
+        PlainInk(Laid(dealt, "someone dealt with, the switch on again"), "someone dealt with, the switch on again")
+        Check(Has(Hand(Laid(friend, "a friend, the switch on again")), FRIEND), "the friend's strip after the switch")
+        Eq(wideOf["Wilmot Crane"], true, "the switch on again: a name is not asked wide")
+        -- ... and the shared name says nothing: never a guess.
+        Bare(shared, "a name a diary entry and a run mate share, the switch on")
+        Update(shared, S_ROWAN)
+        Bare(shared, "a name a diary entry and a run mate share, the switch on, updated")
+        Hover(tip, S_ROWAN)
+        Check(not GF.Leaf():IsShown(), "a leaf for a name two people share")
+        Eq(GF.lastError, nil, "a shared name raised inside the hook: " .. tostring(GF.lastError))
+
+        -- The first switch off: the second on lays nothing.
+        ns.SetSetting("groupFinder", false)
+        Bare(mate, "the first switch off")
+        ns.SetSetting("groupFinderStrangers", false)
+        ns.SetSetting("groupFinderStrangers", true)
+        Bare(mate, "the second switch changed with the first off")
+        Bare(friend, "the second switch changed with the first off (a friend)")
+        ns.SetSetting("groupFinder", true)
+        Laid(mate, "both switches on again")
+
+        Eq(client.hooked[ROW_UPDATE], 1, "the second switch hooked the row's update again")
+        Names.Find = realFind
+    end
+
+    ----------------------------------------------------------------------
+    Section("stage 2: break it")
+
+    do
+        local bad = NewRow(72)
+        local function Survives(what, bare)
+            local before = client.filled
+            local ok, err = pcall(_G[ROW_UPDATE], bad)
+            Check(ok, what .. ": raised into Blizzard's list: " .. tostring(err))
+            Eq(client.filled, before + 1, what .. ": Blizzard's own update did not complete")
+            if bare ~= false then Bare(bad, what) end
+        end
+        local Interactions = ns.Interactions
+        local realDealings = Interactions.Dealings
+
+        -- Dealings raising: swallowed and kept, no strip, the list goes on.
+        NewSearch()
+        Update(bad, S_TAMSIN)
+        Laid(bad, "before Dealings raises")
+        Interactions.Dealings = function() error("boom: Dealings") end
+        NewSearch()
+        GF.lastError = nil
+        bad.resultID = S_GARTH
+        Survives("Interactions.Dealings raising")
+        Check(Has(GF.lastError, "boom: Dealings"), "the swallowed error was not kept (" .. tostring(GF.lastError) .. ")")
+        local hovered = client.hovered
+        local ok, err = pcall(_G[HOVER_SHOW], tip, S_GARTH)
+        Check(ok, "Interactions.Dealings raising: raised into Blizzard's hover: " .. tostring(err))
+        Eq(client.hovered, hovered + 1, "Interactions.Dealings raising: Blizzard's own hover did not complete")
+        GF.Settle()
+        Check(GF.Leaf() == nil or not GF.Leaf():IsShown(), "a leaf though Dealings raised")
+        -- A diary entry does not need it.
+        bad.resultID = S_TAMSIN
+        Survives("a diary entry while Dealings raises", false)
+        Laid(bad, "a diary entry while Dealings raises")
+
+        -- Garbage for dealings: as none. A run mate keeps their strip (the
+        -- runs), someone only dealt with has nothing to show.
+        for _, case in ipairs({
+            { "Dealings nil", function() return nil end },
+            { "Dealings a string", function() return "garbage" end },
+            { "Dealings without kinds", function() return { total = 3 } end },
+        }) do
+            Interactions.Dealings = case[2]
+            NewSearch()
+            bad.resultID = S_WILMOT
+            Survives(case[1] .. ", a run mate", false)
+            Check(Has(select(2, Says(Laid(bad, case[1] .. ", a run mate"))), "Uldaman"), case[1] .. ": the run mate's runs")
+        end
+        Interactions.Dealings = function() return nil end
+        NewSearch()
+        bad.resultID = S_GARTH
+        Survives("Dealings nil, someone only dealt with")
+
+        -- Absent (an older core): as no dealings.
+        Interactions.Dealings = nil
+        NewSearch()
+        GF.lastError = nil
+        bad.resultID = S_WILMOT
+        Survives("no Interactions.Dealings, a run mate", false)
+        Laid(bad, "no Interactions.Dealings, a run mate")
+        bad.resultID = S_GARTH
+        Survives("no Interactions.Dealings, someone only dealt with")
+        Eq(GF.lastError, nil, "a core without Dealings raised inside the hook: " .. tostring(GF.lastError))
+
+        -- Over with the error: the next search lays the strip.
+        Interactions.Dealings = realDealings
+        NewSearch()
+        Update(bad, S_GARTH)
+        PlainInk(Laid(bad, "after Dealings raised"), "after Dealings raised")
+
+        -- The words raising for a stranger.
+        local saying = Words.Row
+        Words.Row = function() error("boom: a stranger's words") end
+        NewSearch()
+        bad.resultID = S_SORREL
+        Survives("the words raising for a stranger")
+        Words.Row = saying
+        NewSearch()
+        Update(bad, S_SORREL)
+        Laid(bad, "after the words raised for a stranger")
+    end
+
+    ----------------------------------------------------------------------
+    Section("stage 2: nothing of ours on Blizzard's frames")
+
+    Words.Row = realRow
+    NewSearch()
+    Update(row, S_WILMOT)
+    Laid(row, "the row the stage 2 snapshot was taken of")
+    Hover(tip, S_BIG)
+    Check(GF.Leaf():IsShown(), "the stage 2 hover frame has no leaf")
+    row.resultID = 0
+    Untouched(row, rowWas, "the row (stage 2)")
+    Untouched(tip, tipWas, "the hover frame (stage 2)")
+    GlobalsAsTheyWere("stage 2")
+end

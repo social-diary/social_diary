@@ -5,6 +5,7 @@ manual-changelog:
   markup-type: markdown
 
 ignore:
+  - .agents
   - .claude
   - .github
   - .impeccable.md
