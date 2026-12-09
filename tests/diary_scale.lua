@@ -1,4 +1,4 @@
--- "Diary Size" (Settings > Interface): the setting's default, the scale it
+-- "Diary Size" (Settings > Interface > Look and Feel): the setting's default, the scale it
 -- gives a window (UI/Kit/Scale.lua: the size chosen, held to what fits the
 -- screen, never under 1), the windows following it and going back to their
 -- place, the toast kept where it was put at any size, and the slider on
@@ -145,7 +145,7 @@ Section("the slider on the page")
 
 ns.UI.SetJournalView("settings")
 local P = ns.UI.SettingsPage()
-P.nav.interface:Click()
+P.nav.look:Click()
 local row, slider = P.diaryScale, P.diaryScale.slider
 
 Eq(row.label:GetText(), "Diary Size", "the label")
@@ -192,7 +192,7 @@ local function Press(key)
 end
 local function At() return Pad.Top().focus:Current() end
 
-P:ShowSection("interface")
+P:ShowSection("look")
 Pad.Refresh()
 Press("PAD1")
 for _ = 1, 20 do

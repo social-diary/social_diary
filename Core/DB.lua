@@ -144,16 +144,16 @@ local ACCOUNT_SETTINGS = {
     -- update (2.x to 3.0), linking the Changelog (Core/Hints.lua's
     -- Installed). Its own switch, beside Show hints.
     showUpdateHint = true,
-    -- A notice the first time the diary is read in a translation (each
-    -- language once, Core/Hints.lua's Languages): it is machine-made, and
-    -- how to suggest a better wording. Its own switch, beside the update's.
+    -- Stored, no longer read (9 Dec 2026): the translation notice now shows
+    -- once per language without a switch of its own; kept so no saved field
+    -- is dropped.
     showLanguageHint = true,
     -- The "Suggest Translation" slip behind the book's top edge, where the
     -- diary reads a translation (UI/Windows/Suggest/Strip.lua): out or
     -- put away, Settings > Language. The account's, as the language is.
     -- An added field: an older table gets it from here, no step.
     showSuggestStrip = true,
-    -- "Diary Size" (Settings > Interface): the diary's windows, in percent
+    -- "Diary Size" (Settings > Interface > Look and Feel): the diary's windows, in percent
     -- of their designed size, 100 to 200, held to what fits the screen
     -- (UI/Kit/Scale.lua). The account's: a screen is the person's, not the
     -- character's.

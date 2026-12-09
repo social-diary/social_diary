@@ -56,7 +56,7 @@ Eq(P.panes.about, nil, "About has a page of its own")
 Check(P.brackets.about ~= nil, "About's subpages hang off no bracket")
 Check(not P.brackets.about.pieces[1]:IsShown(), "About's bracket drawn with the group collapsed")
 Check(P.brackets.interface.pieces[1]:IsShown(), "Interface's bracket hidden: it never collapses")
-for _, key in ipairs({ "toasts", "shortcuts", "dungeons" }) do
+for _, key in ipairs({ "look", "toasts", "shortcuts", "dungeons" }) do
     Check(Listed(key), "Interface's subpage " .. key .. " collapsed")
 end
 local short = P.navBottom

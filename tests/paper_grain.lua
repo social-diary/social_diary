@@ -1,4 +1,4 @@
--- "Paper Texture Intensity" (Settings > Interface): the setting's default,
+-- "Paper Texture Intensity" (Settings > Interface > Look and Feel): the setting's default,
 -- the slider on the page (UI/Style/Widgets.lua, Style.Slider), and the
 -- grain following it: from the saved value at load and on every paper that
 -- carries the grain art.
@@ -51,14 +51,15 @@ Section("the slider on the page")
 ns.UI.ShowJournal()
 ns.UI.SetJournalView("settings")
 local P = ns.UI.SettingsPage()
-P.nav.interface:Click()
+P.nav.look:Click()
 local row, slider = P.paperGrain, P.paperGrain.slider
 
+Eq(row.parent, P.panes.look, "Paper Texture Intensity is not on Look and Feel")
 Eq(row.label:GetText(), "Paper Texture Intensity", "the label")
 Eq(row.hint, nil, "the slider has small print")
 local function Y(widget) return widget.recorded.points[1].args[4] end
+Check(Y(row) > Y(P.diaryScale), "the slider is not above Diary Size")
 Check(Y(row) > Y(P.bookStack), "the slider is not above the first switch of Look and Feel")
-Check(Y(row) < Y(P.minimapButton), "the slider is not under the Minimap section")
 
 local lo, hi = slider:GetMinMaxValues()
 Eq(lo .. "-" .. hi, "0-200", "the range")

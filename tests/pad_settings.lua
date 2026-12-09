@@ -177,9 +177,9 @@ Eq(At().group, "nav", "B did not come back to the sections")
 --------------------------------------------------------------------------
 Section("a scale steps with left and right")
 
-page:ShowSection("interface")
+page:ShowSection("look")
 Pad.Refresh()
-Eq(At().key, "nav:interface", "not on Interface")
+Eq(At().key, "nav:look", "not on Look and Feel")
 Press("PAD1")
 Eq(At().group, "pane", "A did not go into the settings")
 for _ = 1, 20 do
@@ -199,6 +199,10 @@ Eq(ns.Setting("paperGrain"), grain, "the step back")
 --------------------------------------------------------------------------
 Section("links are found and followed with A")
 
+Press("PAD2")
+page:ShowSection("interface")
+Pad.Refresh()
+Press("PAD1")
 local found = false
 for _ = 1, 20 do
     Press("PADDDOWN")

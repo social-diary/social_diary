@@ -160,8 +160,6 @@ ns.Locale.Add("itIT", {
     ["Hints"] = "Suggerimenti",
     ["Show hints about things you may have missed"] = "Mostra suggerimenti su cose che potresti esserti perso",
     ["Now and then a small note on the page points something out. Applies to every character."] = "Ogni tanto una piccola nota sulla pagina segnala qualcosa. Vale per tutti i personaggi.",
-    ["Show a hint about a new language"] = "Mostra un suggerimento su una nuova lingua",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "La prima volta che il diario è scritto in un’altra lingua, il libro avvisa che la traduzione è automatica e come proporre una formulazione migliore. Vale per tutti i personaggi.",
     ["the hints come again, each the next time its page is open."] = "i suggerimenti ricompaiono, ciascuno la prossima volta che si apre la sua pagina.",
     ["Show hints again"] = "Mostra di nuovo i suggerimenti",
     ["Show a hint after a big update"] = "Mostra un suggerimento dopo un grande aggiornamento",

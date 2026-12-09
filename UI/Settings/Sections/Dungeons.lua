@@ -1,4 +1,4 @@
--- Settings: Dungeons and Raids, Interface's third subpage (UI/Settings/Page.lua
+-- Settings: Dungeons and Raids, Interface's fourth subpage (UI/Settings/Page.lua
 -- lists the sections; the controls are UI/Settings/Kit.lua's): how a run's
 -- map is drawn on the table spread (UI/Dungeon/), and whether the diary
 -- opens on it while inside (ns.UI.OpenJournal).

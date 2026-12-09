@@ -202,8 +202,6 @@ ns.Locale.Add("zhCN", {
     ["Show hints again"] = "再次显示提示",
     ["Show a hint after a big update"] = "大更新后显示提示",
     ["When a new major version such as 3.0 is installed, the book points you to what changed. Applies to every character."] = "安装 3.0 这样的新大版本后，书里会指出改了些什么。适用于所有角色。",
-    ["Show a hint about a new language"] = "显示关于新语言的提示",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "第一次用别的语言写日记时，书里会说明这份翻译是机翻的，以及怎么提出更好的译法。适用于所有角色。",
     ["Interface"] = "界面",
     -- UI/Settings/Sections/Language.lua
     ["The game's language"] = "游戏语言",

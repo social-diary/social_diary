@@ -1,4 +1,4 @@
--- The diary's size (ns.UI.Scale): "Diary Size" in Settings > Interface,
+-- The diary's size (ns.UI.Scale): "Diary Size" in Settings > Interface > Look and Feel,
 -- 100% to 200%, the account's. Each window the diary opens over the game
 -- registers here as it is built (the book, the entry sheet, the picker,
 -- the quick note, the reunion toast, the parcel at login); everything

@@ -204,8 +204,6 @@ ns.Locale.Add("ptBR", {
     ["Show hints again"] = "Mostrar sugestões novamente",
     ["Show a hint after a big update"] = "Mostrar uma sugestão após uma grande atualização",
     ["When a new major version such as 3.0 is installed, the book points you to what changed. Applies to every character."] = "Quando uma nova versão maior como 3.0 é instalada, o livro aponta para o que mudou. Aplica-se a todos os personagens.",
-    ["Show a hint about a new language"] = "Mostrar uma sugestão sobre um novo idioma",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "A primeira vez que o diário é escrito em outro idioma, o livro diz que a tradução é feita por máquina e como sugerir uma redação melhor. Aplica-se a todos os personagens.",
     ["Interface"] = "Interface",
     -- UI/Settings/Sections/Language.lua
     ["The game's language"] = "Idioma do jogo",

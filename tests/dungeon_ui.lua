@@ -502,8 +502,8 @@ Check(pools.route[1].recorded.calls.SetColorTexture[1] < 0.4, "the way gone not 
 Eq(ns.SettingDefault("dungeonRoute"), true, "the usual way is not drawn by default")
 Eq(ns.IsAccountSetting("dungeonRoute"), false, "the usual way is not the character's setting")
 local SP = ns.UI.SettingsPage()
-Eq(ns.UI.Settings.Sections()[5].key, "dungeons", "Dungeons and Raids is not after Keybinds & Shortcuts")
-Eq(ns.UI.Settings.Sections()[5].parent, "interface", "Dungeons and Raids is not Interface's subpage")
+Eq(ns.UI.Settings.Sections()[6].key, "dungeons", "Dungeons and Raids is not after Keybinds & Shortcuts")
+Eq(ns.UI.Settings.Sections()[6].parent, "interface", "Dungeons and Raids is not Interface's subpage")
 Eq(SP.nav.dungeons.label:GetText(), "Dungeons and Raids", "the subpage's name")
 -- The book turned to the settings puts the run away.
 ns.UI.ShowSettings("dungeons")

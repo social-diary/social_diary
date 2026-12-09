@@ -381,8 +381,12 @@ words.onLink()
 Check(Pick.Picking(), "its link did not begin picking")
 Pick.Stop()
 
+-- The notice has no switch of its own: it shows once per language even if
+-- hints are off (or an older save had showLanguageHint false).
+ns.SetSetting("showHints", false)
 ns.SetSetting("showLanguageHint", false)
-Eq(Due(), nil, "its own switch off: no notice")
+Eq(Due(), "translation", "a switch took the one-time translation notice away")
+ns.SetSetting("showHints", true)
 ns.SetSetting("showLanguageHint", true)
 
 -- The strip's switch is not the notice's: due all the same, its link picks.

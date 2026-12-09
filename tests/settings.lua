@@ -86,7 +86,7 @@ P.nav.recording:Click()
 
 -- Interface's subpages: always listed, under it, each with its own pane.
 -- Open, a subpage is marked and its section's name goes dark with it.
-local SUBPAGES = { toasts = "Toasts", shortcuts = "Keybinds & Shortcuts", dungeons = "Dungeons and Raids" }
+local SUBPAGES = { look = "Look and Feel", toasts = "Toasts", shortcuts = "Keybinds & Shortcuts", dungeons = "Dungeons and Raids" }
 for key, label in pairs(SUBPAGES) do
     Check(P.nav[key] and P.panes[key], "no row or pane for the subpage " .. key)
     Eq(P.nav[key].label:GetText(), label, "the subpage's name on the left")
@@ -120,16 +120,37 @@ local BOOK = ns.UI.Journal.BOOK
 Check(P.navBottom < BOOK.BOOK_H - 22 - 18 - 8,
     ("the sections run down to %d, into the introduction's link"):format(P.navBottom))
 
--- What moved: the toasts and the blacklist are on Toasts, and Interface
--- keeps the tooltips and the look.
+-- What moved: the toasts and the blacklist are on Toasts, Look and Feel has
+-- the paper, size, turns, flat sheets and map, and Interface keeps the
+-- tooltips, group finder, minimap and hints.
 for _, name in ipairs({ "toasts", "nearbyToasts", "toastCooldown", "foeToastsUncooled", "moveToast", "quiet" }) do
     Eq(P[name].parent, P.panes.toasts, name .. " is not on the Toasts page")
 end
 Eq(P.quietSearch.holder.parent, P.panes.toasts, "the blacklist's search is not on the Toasts page")
-for _, name in ipairs({ "tooltips", "tooltipSeen", "bookStack", "flatSheets", "revealMap" }) do
+for _, name in ipairs({ "paperGrain", "diaryScale", "bookStack", "flatSheets", "revealMap" }) do
+    Eq(P[name].parent, P.panes.look, name .. " is not on the Look and Feel page")
+end
+for _, name in ipairs({ "tooltips", "tooltipSeen", "groupFinder", "groupFinderStrangers", "minimapButton",
+    "showHints", "hintsAgain", "showUpdateHint" }) do
     Eq(P[name].parent, P.panes.interface, name .. " left the Interface page")
 end
+Eq(P.showLanguageHint, nil, "Show a hint about a new language is still on Interface")
 Eq(P.panes.interface.about:GetText() or "", "", "Interface has small print beside its title (the pages have none)")
+Eq(P.panes.look.about:GetText() or "", "", "Look and Feel has small print beside its title (the pages have none)")
+
+-- Both Interface and Look and Feel stay inside the right page vertically.
+for _, spec in ipairs({
+    { "interface", { "tooltips", "tooltipSeen", "groupFinder", "groupFinderStrangers", "minimapButton",
+        "showHints", "hintsAgain", "showUpdateHint" } },
+    { "look", { "paperGrain", "diaryScale", "bookStack", "flatSheets", "revealMap" } },
+}) do
+    for _, name in ipairs(spec[2]) do
+        local w = P[name]
+        local bottom = -w.recorded.points[1].args[4] + (w.height or w:GetHeight() or 0)
+        Check(bottom <= BOOK.RIGHT_H,
+            ("%s on %s runs down to %d, past the right page (%d)"):format(name, spec[1], bottom, BOOK.RIGHT_H))
+    end
+end
 
 -- Move the toast comes back to Toasts, whatever was opened meanwhile.
 P:ShowSection("toasts")

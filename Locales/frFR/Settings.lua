@@ -183,8 +183,6 @@ ns.Locale.Add("frFR", {
     -- UI/Settings/Sections/Interface.lua
     ["Diary Size"] = "Taille du journal",
     ["On a smaller screen, the diary grows only as large as fits. Applies to every character."] = "Sur un écran plus petit, le journal ne grandit que jusqu’à ce qui tient. S’applique à tous les personnages.",
-    ["Show a hint about a new language"] = "Signaler une nouvelle langue",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "La première fois que le journal est écrit dans une autre langue, le livre précise que la traduction est faite par machine et explique comment proposer une meilleure formulation. S’applique à tous les personnages.",
     ["Tooltips"] = "Infobulles",
     ["Add diary lines to player tooltips"] = "Ajouter des lignes du journal aux infobulles des joueurs",
     ["For everyone else, how often you have seen them"] = "Pour les autres, le nombre de croisements",

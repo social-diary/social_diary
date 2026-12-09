@@ -202,8 +202,6 @@ ns.Locale.Add("plPL", {
     ["Show hints again"] = "Pokaż podpowiedzi ponownie",
     ["Show a hint after a big update"] = "Pokaż podpowiedź po dużej aktualizacji",
     ["When a new major version such as 3.0 is installed, the book points you to what changed. Applies to every character."] = "Po większej aktualizacji, np. do wersji 3.0, dziennik wskaże nowości. Dotyczy wszystkich postaci.",
-    ["Show a hint about a new language"] = "Pokazuj podpowiedź po zmianie języka",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "Po pierwszym włączeniu tłumaczenia dziennik wyjaśni, jak zgłosić poprawkę. Dotyczy wszystkich postaci.",
     ["Interface"] = "Interfejs",
     -- UI/Settings/Sections/Language.lua
     ["The game's language"] = "Język gry",

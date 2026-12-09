@@ -106,8 +106,8 @@ Hints.Register("major-update", {
 
 -- e) News, not teaching: the first time the book opens in a translation
 -- (any language but English that the diary has words for), once for each
--- language, on whatever page it opens on, past the clocks, behind its own
--- switch (showLanguageHint, Interface beside the update's). It comes after
+-- language, on whatever page it opens on, past the clocks, with no switch
+-- of its own. It comes after
 -- the update's notice, never in the same opening as another notice, so the
 -- two come over two openings. Its link begins picking a line to correct
 -- (UI/Windows/Suggest/), or, with the pad in hand or without that folder,
@@ -141,7 +141,6 @@ Hints.Register("translation", {
     order = 1.5,
     page = "any",
     notice = true,
-    setting = "showLanguageHint",
     dwell = 1.5,
     eligible = function()
         local id = ns.Locale.id

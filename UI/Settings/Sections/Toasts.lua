@@ -1,4 +1,4 @@
--- Settings: Toasts, Interface's first subpage (UI/Settings/Page.lua lists
+-- Settings: Toasts, Interface's second subpage (UI/Settings/Page.lua lists
 -- the sections; the controls are UI/Settings/Kit.lua's): when a toast
 -- shows, where it lies, and the quiet-nearby list (UI/Settings/Quiet.lua).
 
@@ -13,7 +13,7 @@ local Kit = SettingsUI.Kit
 local Switch, Number, DependsOn, Saved = Kit.Switch, Kit.Number, Kit.DependsOn, Kit.Saved
 local INDENT = Kit.INDENT
 
--- Interface's first subpage: the toasts, moved out of Interface when it
+-- Interface's second subpage: the toasts, moved out of Interface when it
 -- grew too busy, the blacklist with them.
 local function BuildToasts(pane, c)
     local page = SettingsUI.page

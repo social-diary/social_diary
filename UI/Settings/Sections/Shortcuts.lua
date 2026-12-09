@@ -1,4 +1,4 @@
--- Settings: Keybinds & Shortcuts, Interface's second subpage
+-- Settings: Keybinds & Shortcuts, Interface's third subpage
 -- (UI/Settings/Page.lua lists the sections; the controls are
 -- UI/Settings/Kit.lua's): both keys, the books to drag onto a bar
 -- (UI/Settings/Macro.lua), and the slash commands. With the pad in hand,
@@ -86,7 +86,7 @@ local function Layout(pane, blocks, pad)
     for _, p in ipairs(blocks.commands.placed) do Place(p) end
 end
 
--- Interface's second subpage: both keys, the book to drag onto a bar, and
+-- Interface's third subpage: both keys, the book to drag onto a bar, and
 -- the slash commands.
 local function BuildShortcuts(pane, c)
     local page = SettingsUI.page

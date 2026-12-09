@@ -202,8 +202,6 @@ ns.Locale.Add("ruRU", {
     ["When a new major version such as 3.0 is installed, the book points you to what changed. Applies to every character."] = "Когда устанавливается новая крупная версия, например 3.0, книга подскажет, что изменилось. Действует для всех персонажей.",
     ["Diary Size"] = "Размер дневника",
     ["On a smaller screen, the diary grows only as large as fits. Applies to every character."] = "На небольшом экране дневник вырастет лишь настолько, насколько поместится. Действует для всех персонажей.",
-    ["Show a hint about a new language"] = "Совет о новом языке",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "Когда дневник впервые написан на другом языке, книга сообщает, что перевод сделан машиной, и подсказывает, как предложить формулировку получше. Действует для всех персонажей.",
     ["Interface"] = "Интерфейс",
     -- UI/Settings/Sections/Memory.lua
     ["%1$d in the diary, %2$s, %3$s, %4$s and %5$s.  About %6$d KB on disk."] = "Людей в дневнике: %1$d; %2$s, %3$s, %4$s и %5$s.  Около %6$d КБ на диске.",

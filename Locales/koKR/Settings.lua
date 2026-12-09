@@ -202,8 +202,6 @@ ns.Locale.Add("koKR", {
     ["Show hints again"] = "안내 다시 보기",
     ["Show a hint after a big update"] = "큰 업데이트 뒤 안내 표시",
     ["When a new major version such as 3.0 is installed, the book points you to what changed. Applies to every character."] = "3.0 같은 새 주 버전이 설치되면, 책이 바뀐 점을 알려 줘요. 모든 캐릭터에 적용돼요.",
-    ["Show a hint about a new language"] = "새 언어 안내 표시",
-    ["The first time the diary is written in another language, the book says the translation is machine-made and how to suggest a better wording. Applies to every character."] = "일기가 처음 다른 언어로 쓰일 때, 기계 번역이라는 것과 더 나은 표현을 제안하는 방법을 알려 줘요. 모든 캐릭터에 적용돼요.",
     ["Interface"] = "인터페이스",
     -- UI/Settings/Sections/Language.lua
     ["The game's language"] = "게임 언어",
