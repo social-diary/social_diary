@@ -92,6 +92,24 @@ ns.Locale.Add("deDE", {
     ["%1$s, %2$s"] = "%1$s, %2$s",
     ["%d%% health"] = "%d %% Gesundheit",
 
+    -- UI/Words/GroupFinder.lua: the group finder's slips and their leaf
+    ["%1$s %2$s##a dungeon, how often"] = "%1$s %2$s",
+    ["%d run together|%d runs together##plural"] = "ein gemeinsamer Durchlauf|%d gemeinsame Durchläufe",
+    ["%d run in all|%d runs in all##plural"] = "ein Durchlauf insgesamt|%d Durchläufe insgesamt",
+    ["%1$s, %2$s##slip facts"] = "%1$s, %2$s",
+    ["Met %d time|Met %d times##plural"] = "Einmal getroffen|%d-mal getroffen",
+    ["a foe in the group"] = "ein Feind in der Gruppe",
+    ["someone to avoid in the group"] = "jemand in der Gruppe, den du meidest",
+    ["A foe here"] = "Ein Feind hier",
+    ["Someone to avoid here"] = "Zu meiden: jemand hier",
+    ["%1$s, and %2$d more you know|%1$s, and %2$d more you know##plural"] =
+        "%1$s, und du kennst noch %2$d|%1$s, und du kennst noch %2$d",
+    ["You know %d more here|You know %d more here##plural"] = "Du kennst hier noch %d|Du kennst hier noch %d",
+    ["You know %d here|You know %d here##plural"] = "Du kennst hier %d|Du kennst hier %d",
+    ["%1$s, last %2$s##runs, when"] = "%1$s, zuletzt %2$s",
+    ["%1$s, last on %2$s##runs, when"] = "%1$s, zuletzt am %2$s",
+    ["From your diary"] = "Aus deinem Tagebuch",
+
     -- UI/Journey/Text/Grammar.lua and Time.lua: the ledger's times, numbers in words, spoken times
     ["%d h %02d"] = "%d:%02d Std.",
     ["a##one"] = "ein", ["one"] = "ein", ["two"] = "zwei", ["three"] = "drei", ["four"] = "vier",

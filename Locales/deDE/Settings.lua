@@ -269,6 +269,10 @@ ns.Locale.Add("deDE", {
     ["Tooltips"] = "Tooltips",
     ["Add diary lines to player tooltips"] = "Tagebuchzeilen in Spieler-Tooltips zeigen",
     ["For everyone else, how often you have seen them"] = "Bei allen anderen, wie oft du sie gesehen hast",
+    ["Group finder"] = "Gruppensuche",
+    ["Add diary slips to the group finder"] = "Tagebuchzettel in der Gruppensuche zeigen",
+    ["A listing with someone from your diary gets a slip with their tags and the dungeons you ran together. Point at it to read about everyone you know in that group. Nobody else sees the slips."] =
+        "Ein Eintrag mit jemandem aus deinem Tagebuch bekommt einen Zettel mit den Tags und den Dungeons, die ihr zusammen gelaufen seid. Zeig darauf, um von allen zu lesen, die du in dieser Gruppe kennst. Niemand sonst sieht die Zettel.",
     ["Minimap"] = "Minikarte",
     ["Show a button on the minimap"] = "Eine Schaltfläche an der Minikarte zeigen",
     ["Look and Feel"] = "Aussehen",
