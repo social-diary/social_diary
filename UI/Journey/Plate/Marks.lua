@@ -721,6 +721,10 @@ function Parts.Marks(shared)
                 hoverPool:Next(x, y, function() return Tip(Text.Dungeon(DoorAccount(segs), now)) end, nil, "door")
                     .moments = d.moments
                 Own(d.moments)
+                local px, py = OnPage(x, y)
+                for _, m in ipairs(d.moments) do
+                    where[m] = { px, py, x = x, y = y }
+                end
             end
 
             -- The levels reached in its time (the entry's own, and in a week

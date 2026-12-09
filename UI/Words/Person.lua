@@ -207,7 +207,7 @@ function PersonText.RowTip(row, guid, now)
     else
         title = row.type
     end
-    lines[#lines + 1] = When(row.time, now)
+    if row.time and row.time > 0 then lines[#lines + 1] = When(row.time, now) end
     return title, lines
 end
 
@@ -264,14 +264,16 @@ end
 --   click      its third line, the click hint: names what the click opens
 --              (and the witness card's line for a stranger)
 --   first      note 1's heading
---   after      the ledger's heading
+--   after      the ledger's heading when every line came after note 2
+--   also       the ledger's heading when lines sit on both sides of note 2
 --   moments    note 2's heading where the hinge came within a minute
 --   nextDay    ... on the next calendar day, 12 h or more after
 --   dayBefore  ... the calendar day before (the hinge came first)
 --   later, earlier, daysLater, daysEarlier   ... "{duration} later", "{n}
 --              days later" and their mirrors, as templates (ns.Fmt; the
 --              days ns.Plural)
---   levels     note 2's sub line, both levels known; `mine` only yours
+--   levels     note 2's sub line, both levels known; `mine` only yours,
+--              `theirs` only theirs
 --   stood      a hinge off the print where only you are placed (a group
 --              join, a whisper: the diary keeps your position, never
 --              theirs); where they were beside you (a trade, a /say) the
@@ -286,12 +288,13 @@ PersonText.GLIMPSE = {
     click = L["Click to see their page, pencilled in"],
     first = L["First seen"],
     after = L["After that"],
+    also = L["Also noted"],
     moments = L["Moments later"],
     nextDay = L["The next day"],
     dayBefore = L["The day before"],
     later = L["%s later"], earlier = L["%s earlier"],
     daysLater = L["%d day later|%d days later##plural"], daysEarlier = L["%d day earlier|%d days earlier##plural"],
-    levels = L["you at level %1$d, they at %2$d"], mine = L["at level %d"],
+    levels = L["you at level %1$d, they at %2$d"], mine = L["you at level %d"], theirs = L["they at level %d"],
     stood = L["you were %s##zone"],
     joinLevels = L["%1$s, %2$s"],
     more = L["and %d more|and %d more##plural"],
@@ -342,7 +345,8 @@ end
 -- by calendar days; mirrored where the hinge came first. No first
 -- sighting: the hinge's time is the heading's clock.
 local function After(from, t, now)
-    if not from then return AtCapital(t, now) end
+    if not t or t <= 0 then return "" end
+    if not from or from <= 0 then return AtCapital(t, now) end
     local d = t - from
     local gap = math.abs(d)
     if gap < 60 then return GW.moments end
@@ -365,12 +369,14 @@ PersonText.GlimpseAfter = After
 function PersonText.GlimpseHinge(row, first, onPrint, now, guid)
     now = now or ns.Now()
     local spec = ns.Rows.Get(row.type)
-    local line = spec.text and spec.text(row, guid) or row.type
+    local line = spec.text and spec.text(row, guid, true) or row.type
     local levels
     if row.myLevel and row.theirLevel then
         levels = Fmt(GW.levels, row.myLevel, row.theirLevel)
     elseif row.myLevel then
         levels = Fmt(GW.mine, row.myLevel)
+    elseif row.theirLevel then
+        levels = Fmt(GW.theirs, row.theirLevel)
     end
     local heading = After(first and first.t, row.time, now)
     if onPrint then return heading, line, levels, nil end
@@ -387,6 +393,122 @@ function PersonText.GlimpseHinge(row, first, onPrint, now, guid)
     return heading, line, place, levels and Fmt(GW.joinLevels, place, levels) or nil
 end
 
+-- Comma-joined ledger facts, nil when none.
+local function JoinComma(parts)
+    local text = parts[1]
+    for i = 2, #parts do text = Fmt(L["%1$s, %2$s"], text, parts[i]) end
+    return text
+end
+
+-- Everyone else in the run (TimelineText.OtherMembers), formatted the
+-- same way the profile's timeline does ("with Kaelith, Brom and 2 others").
+local VISIT_MEMBERS = { max = 3, shown = 2, more = Format.OTHERS }
+
+local function VisitMembers(visit, guid)
+    local names = {}
+    for _, member in ipairs(ns.UI.TimelineText.OtherMembers(visit, guid)) do
+        names[#names + 1] = member.first or L["someone"]
+    end
+    local list = Format.List(names, VISIT_MEMBERS)
+    return list and Fmt(L["with %s"], list)
+end
+
+-- A dungeon or raid visit for note 2 or a ledger line: its title (with
+-- non-Normal difficulty in parens), compact facts (duration, bosses,
+-- deaths) and full tooltip lines (adding wipes, party and bosses by name).
+-- Reuses Timeline.lua's exact L[...] keys so translations stay one.
+local function VisitWords(visit, guid, now)
+    local title = (visit.name and visit.name ~= "") and visit.name or L["An instance"]
+    if visit.difficulty and visit.difficulty ~= "" and visit.difficulty ~= "Normal" then
+        title = Fmt(L["%1$s (%2$s)##difficulty"], title, visit.difficulty)
+    end
+
+    local brief, tip = {}, {}
+    local seconds = visit.startedAt and ((visit.endedAt or now) - visit.startedAt) or 0
+    if seconds >= 60 then
+        local dur = Format.Duration(seconds)
+        brief[#brief + 1] = dur
+        tip[#tip + 1] = dur
+    end
+    local bosses = visit.bossesKilled or {}
+    local bossText
+    if visit.bossTotal then
+        bossText = ns.Plural(visit.bossTotal,
+            L["%1$d of %2$d boss|%1$d of %2$d bosses##plural"], #bosses, visit.bossTotal)
+    elseif #bosses > 0 then
+        bossText = ns.Plural(#bosses, L["%d boss|%d bosses##plural"])
+    end
+    if bossText then
+        brief[#brief + 1] = bossText
+        tip[#tip + 1] = bossText
+    end
+    if (visit.deaths or 0) > 0 then
+        local deaths = ns.Plural(visit.deaths, L["%d death|%d deaths##plural"])
+        brief[#brief + 1] = deaths
+        tip[#tip + 1] = deaths
+    end
+
+    local wipes = ns.DungeonRun and ns.DungeonRun.Wipes and ns.DungeonRun.Wipes(visit) or (visit.wipes or 0)
+    if wipes > 0 then tip[#tip + 1] = ns.Plural(wipes, L["%d wipe|%d wipes##plural"]) end
+    local members = VisitMembers(visit, guid)
+    if members then tip[#tip + 1] = members end
+    if #bosses > 0 then tip[#tip + 1] = Fmt(L["killed %s##timeline"], Format.List(bosses)) end
+
+    return title, brief, tip
+end
+
+-- A battleground match for note 2 or a ledger line: its map and side
+-- ("Arathi Basin, on your side"), and its facts (result, duration,
+-- killing blows, or "still going"). Same L[...] keys as Timeline.lua.
+local MATCH_SIDE = {
+    with = L["%s, on {your} side"],
+    against = L["%s, against {you}"],
+}
+
+local function MatchWords(item, now)
+    local m, row = item.match, item.row or {}
+    local mapName = ns.UI.TimelineText.MatchName(m)
+    local side = MATCH_SIDE[item.side]
+    local title = side and Fmt(Format.You(m.me, side), mapName) or mapName
+
+    local facts = {}
+    local won = ns.Matches and ns.Matches.Won and ns.Matches.Won(m)
+    if m.state == "left" then
+        facts[#facts + 1] = Format.You(m.me, L["{you} left before the end"])
+    elseif won == true then
+        facts[#facts + 1] = Format.You(m.me, L["{you} won"])
+    elseif won == false then
+        facts[#facts + 1] = Format.You(m.me, L["{you} lost"])
+    end
+    local ended = m.endedAt or (m.state == "open" and now) or m.startedAt or 0
+    local seconds = m.duration or (m.startedAt and (ended - m.startedAt) or 0)
+    if m.state ~= "open" and seconds >= 60 then facts[#facts + 1] = Format.Duration(seconds) end
+    if (row.kb or 0) > 0 then facts[#facts + 1] = ns.Plural(row.kb, L["%d killing blow|%d killing blows##plural"]) end
+    if m.state == "open" then facts[#facts + 1] = L["still going"] end
+
+    return title, facts
+end
+
+-- Note 2, the featured shared moment (`item`, a unified glimpse item or a
+-- raw interaction row): returns heading, line, sub, long, tipTitle,
+-- tipLines. Rows delegate to GlimpseHinge; visits and matches carry their
+-- full details in tipLines for hover.
+function PersonText.GlimpseFeatured(item, first, onPrint, now, guid)
+    now = now or ns.Now()
+    if item.kind == "visit" then
+        local visit = item.visit
+        local title, brief, tip = VisitWords(visit, guid, now)
+        return After(first and first.t, visit.startedAt or item.time or 0, now), title, JoinComma(brief), nil, title, tip
+    elseif item.kind == "match" then
+        local m = item.match
+        local title, facts = MatchWords(item, now)
+        return After(first and first.t, m.startedAt or item.time or 0, now), title, JoinComma(facts), nil, title, facts
+    end
+    local row = item.kind == "row" and item.row or item
+    local heading, line, sub, long = PersonText.GlimpseHinge(row, first, onPrint, now, guid)
+    return heading, line, sub, long, line, nil
+end
+
 -- The note in the hinge's place for someone an import keeps and nothing
 -- the addon wrote made matter (`imp`, ns.Glimpse.Of's `imported`): its
 -- heading, its line (how often grouped, how long together) and its sub
@@ -395,7 +517,7 @@ end
 -- Its words: the time as the margin notes say it ("1 h 5 min together",
 -- Format.Duration), dropped where under a minute or none was kept; only
 -- that you met where no count came in; the sub line in lower case, as
--- the other notes' ("at level %d").
+-- the other notes' ("you at level %d").
 GW.importHeading = L["From Road to Sixty"]
 GW.importGrouped = L["Grouped %1$d time, %2$s together|Grouped %1$d times, %2$s together##import glimpse##plural"]
 GW.importGroupedBrief = L["Grouped %d time|Grouped %d times##import glimpse##plural"]
@@ -434,6 +556,7 @@ end
 -- 76 px column (Format.DayLabel is three times that); the page sets it in
 -- capitals.
 function PersonText.GlimpseDay(t, now)
+    if not t or t <= 0 then return "" end
     return Day(t, now or ns.Now(), true)
 end
 
@@ -441,6 +564,25 @@ end
 function PersonText.GlimpseRow(row, guid)
     local spec = ns.Rows.Get(row.type)
     return spec.text and spec.text(row, guid) or row.type
+end
+
+-- A ledger line for any glimpse item (visit, match, or row / raw row):
+-- returns words, tipTitle, tipLines.
+function PersonText.GlimpseItem(item, guid, now)
+    now = now or ns.Now()
+    if item.kind == "visit" then
+        local title, brief, tip = VisitWords(item.visit, guid, now)
+        local summary = JoinComma(brief)
+        local words = summary and Fmt(L["%1$s, %2$s"], title, summary) or title
+        return words, title, tip
+    elseif item.kind == "match" then
+        local title, facts = MatchWords(item, now)
+        local summary = JoinComma(facts)
+        local words = summary and Fmt(L["%1$s, %2$s"], title, summary) or title
+        return words, title, facts
+    end
+    local words = PersonText.GlimpseRow(item.kind == "row" and item.row or item, guid)
+    return words, words, nil
 end
 
 function PersonText.GlimpseMore(n)
@@ -452,7 +594,7 @@ end
 -- own "Not seen nearby yet.".
 function PersonText.GlimpseSeen(g, now)
     now = now or ns.Now()
-    local seen = g.record and g.record.seen
+    local seen = g.lastSeen or (g.record and g.record.seen)
     local text = Format.SeenText(seen, now)
     if seen and not text:find("%.$") then text = text .. "." end
     if g.seen and (g.seen.days or 0) > 1 and g.seen.since then

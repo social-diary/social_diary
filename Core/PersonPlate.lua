@@ -32,7 +32,10 @@ ns.PersonPlate = PersonPlate
 local LOOK = 10
 -- A thing ranks this when nobody said otherwise.
 local LAST = 9
-PersonPlate.LOOK, PersonPlate.LAST = LOOK, LAST
+-- Ranks at or below this are headline moments (fights, witnesses, visits,
+-- matches, duels, campfires) that take Note 2 and centre a glimpse's print.
+local HEADLINE_RANK = 6
+PersonPlate.LOOK, PersonPlate.LAST, PersonPlate.HEADLINE_RANK = LOOK, LAST, HEADLINE_RANK
 
 -- The timeline's own items (Core/Timeline.lua). A session in a group is
 -- questing together; one nearby is being around each other. Not here: a
@@ -284,40 +287,98 @@ function PersonPlate.For(guid)
     return plate
 end
 
--- The print on a stranger's glimpse (the stranger-glimpse proposal, 5 Nov
--- 2026; UI/Journal/Glimpse.lua): Met's fallback with no entry, centred on
--- where they were first seen (the glimpse's `first`, ns.Glimpse.Of), the
--- hinge (the row that made them matter) as a mark where it lies on the
--- same map, and the road between the two: the first sighting's character's
--- route from that sight to the hinge, cut to the map and the times, the
--- ink trail the person plate draws for a session. Nil where the first
--- sighting has no spot on a zone map (a thin glimpse has no print). `g` is
--- the glimpse, read again where not given.
---   mapID, x, y, t, me   the first sighting's spot (key "first")
---   hinge                { mapID, x, y, t, me, row } on the same map, or nil
---   road                 { me, mapID, from, to } or nil (no hinge, or a
---                        hinge that is not after the sight)
---   marks                {} (nothing else is weighed: a stranger has no
---                        timeline)
+-- The print on a stranger's glimpse (stranger-glimpse-v2, 9 Dec 2026;
+-- UI/Journal/Glimpse.lua): places the first sighting (when outdoor) and
+-- the featured moment (falling back to g.hinge for callers passing a
+-- synthetic glimpse). A placed headline featured item (rank <= 6: a
+-- dungeon's door, a fight, a witness, a duel, a campfire) centres the
+-- print just as PersonPlate.Pick weighs moments; otherwise the first
+-- sighting centres it when placed, else a placed featured item alone,
+-- else nil. The other spot appears on the same map, and the road runs
+-- from `first` to `featured` when both share the map (or from `first`
+-- forward when centred on `first`). `g` is read again where not given.
+--   mapID, x, y, t, me   where the print is centred
+--   firstSpot            { mapID, x, y, t, me, first } on the print's map, or nil
+--   featured             { kind, mapID, x, y, t, me, visit, row } on the print's map, or nil
+--   hinge                alias of `featured` when `featured.kind == "row"`, for compatibility
+--   road                 { me, mapID, from, to } or nil
+--   marks                {} (nothing else is weighed: a stranger has no timeline)
 function PersonPlate.GlimpsePick(guid, g)
     g = g or (ns.Glimpse and ns.Glimpse.Of(guid))
-    local first = g and g.first
-    if not (first and first.t) then return nil end
-    local map, x, y = Spot(first.me, first.mapID, first.x, first.y, first.t)
-    if not x then return nil end
-    local pick = { key = "first", rank = LAST, t = first.t, me = first.me, mapID = map, x = x, y = y,
-        first = first, marks = {} }
-    local row = g.hinge
-    if row then
-        local hm, hx, hy = Spot(row.me or first.me, row.mapID, row.x, row.y, row.time)
-        if hx and hm == map then
-            pick.hinge = { mapID = hm, x = hx, y = hy, t = row.time, me = row.me, row = row }
-        end
-        if row.time and row.time > first.t and first.me then
-            pick.road = { me = first.me, mapID = map, from = first.t, to = row.time }
+    if not g then return nil end
+
+    local first = g.first
+    local m1, x1, y1
+    if first and first.t and not first.match then
+        m1, x1, y1 = Spot(first.me, first.mapID, first.x, first.y, first.t)
+    end
+
+    local f = g.featured
+    if not f and g.hinge then
+        local row = g.hinge
+        local spec = ns.Rows.Get(row.type)
+        f = { kind = "row", time = row.time or 0,
+            rank = type(spec.plate) == "number" and spec.plate or LAST,
+            row = row, me = row.me }
+    end
+
+    local fm, fx, fy
+    if f then
+        if f.kind == "visit" and f.visit then
+            fm, fx, fy = Stretch(f.me or f.visit.me, f.visit.startedAt, f.visit.endedAt or ns.Now())
+        elseif f.kind == "row" and f.row then
+            local row = f.row
+            fm, fx, fy = Spot(f.me or row.me or (first and first.me), row.mapID, row.x, row.y, row.time)
         end
     end
-    return pick
+
+    local function FirstSpot()
+        return { mapID = m1, x = x1, y = y1, t = first.t, me = first.me, first = first }
+    end
+    local function FeaturedSpot()
+        local who = f.me or (f.visit and f.visit.me) or (f.row and f.row.me)
+        return { kind = f.kind, mapID = fm, x = fx, y = fy, t = f.time, me = who, visit = f.visit, row = f.row }
+    end
+
+    if f and fx and (f.rank or LAST) <= HEADLINE_RANK then
+        local feat = FeaturedSpot()
+        local pick = { key = f.kind == "visit" and "visit" or f.row.type, rank = f.rank or LAST,
+            t = f.time, me = feat.me, mapID = fm, x = fx, y = fy, featured = feat, marks = {} }
+        if f.kind == "row" then pick.hinge = feat end
+        if x1 and m1 == fm then
+            pick.firstSpot = FirstSpot()
+            if f.time and f.time > first.t and first.me then
+                pick.road = { me = first.me, mapID = fm, from = first.t, to = f.time }
+            end
+        end
+        return pick
+    end
+
+    if x1 then
+        local pick = { key = "first", rank = LAST, t = first.t, me = first.me,
+            mapID = m1, x = x1, y = y1, first = first, firstSpot = FirstSpot(), marks = {} }
+        if f then
+            if fx and fm == m1 then
+                local feat = FeaturedSpot()
+                pick.featured = feat
+                if f.kind == "row" then pick.hinge = feat end
+            end
+            if f.time and f.time > first.t and first.me then
+                pick.road = { me = first.me, mapID = m1, from = first.t, to = f.time }
+            end
+        end
+        return pick
+    end
+
+    if f and fx then
+        local feat = FeaturedSpot()
+        local pick = { key = f.kind == "visit" and "visit" or f.row.type, rank = f.rank or LAST,
+            t = f.time, me = feat.me, mapID = fm, x = fx, y = fy, featured = feat, marks = {} }
+        if f.kind == "row" then pick.hinge = feat end
+        return pick
+    end
+
+    return nil
 end
 
 -- Cached as For is, apart from it: the same GUID is a stranger's glimpse

@@ -283,11 +283,13 @@ function Glimpse.New(parent)
         else
             page.first:Hide()
         end
-        if g.hinge then
-            local heading, line, sub, long = PersonText.GlimpseHinge(g.hinge, g.first, onPrint, now, g.guid)
-            local whole = line
+        local featured = g.featured or g.hinge
+        if featured then
+            local heading, line, sub, long, tipTitle, tipLines =
+                PersonText.GlimpseFeatured(featured, g.first, onPrint, now, g.guid)
+            local whole = tipTitle or line
             pieces[#pieces + 1] = { note = page.hinge, which = "hinge", heading = heading, line = line, sub = sub,
-                long = long, tip = function() return Style.TipList(whole) end }
+                long = long, tip = function() return Style.TipList(whole, tipLines) end }
         elseif g.imported then
             -- Someone an import keeps, with nothing the addon wrote to make
             -- them matter: what the import knows, in the hinge's place, on
@@ -343,17 +345,19 @@ function Glimpse.New(parent)
         end
         if #g.after == 0 then return top end
         local y = top + L.gap
-        page.ledgerHeading:SetText(Style.Upper(PersonText.GLIMPSE.after))
+        page.ledgerHeading:SetText(Style.Upper(g.afterAllLater == false and PersonText.GLIMPSE.also
+            or PersonText.GLIMPSE.after))
         At(page.ledgerHeading, block, L.x, y, L.right - L.x)
         y = y + L.headH
         for i = 1, shown do
             local row, r = page.rows[i], g.after[i]
             row.day:SetText(Style.Upper(PersonText.GlimpseDay(r.time, now)))
             At(row.day, block, L.x, y + 2, L.dayRight - L.x)
-            local words = PersonText.GlimpseRow(r, g.guid)
+            local words, tipTitle, tipLines = PersonText.GlimpseItem(r, g.guid, now)
             row.words:SetText(words)
             At(row.words, block, L.words, y, L.right - L.words)
-            row.hover:Over(row.words, L.right - L.words, L.step, function() return Style.TipList(words) end)
+            row.hover:Over(row.words, L.right - L.words, L.step,
+                function() return Style.TipList(tipTitle or words, tipLines) end)
             y = y + L.step
         end
         if more > 0 then
@@ -387,11 +391,11 @@ function Glimpse.New(parent)
         now = now or ns.Now()
         self.g = g
         LayHeader(g)
-        -- (first seen as a battleground's raid formed: no print. The
-        -- route there is the city you queued in, and a battleground's map
-        -- is no zone map the plates draw; the notes lie side by side, the
-        -- first naming the battleground. Jan, 30 Nov 2026)
-        local pick = not (g.first and g.first.match) and ns.PersonPlate.Glimpse(g.guid, g) or nil
+        -- PersonPlate.Glimpse decides whether anything of them can be placed:
+        -- a battleground-only glimpse returns nil, while first seen in a
+        -- battleground with an open-world or dungeon featured event still gets
+        -- its print.
+        local pick = ns.PersonPlate.Glimpse(g.guid, g)
         local plated = self.print:DrawGlimpse(pick, g, now)
         self.plated = plated
         local bottom = LayNotes(g, plated, now)

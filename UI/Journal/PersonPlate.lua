@@ -442,18 +442,33 @@ end
 -- leader, the last-seen X untagged.
 function PersonPlate.GlimpseMoments(pick, g)
     local guid = g.guid
-    local list = { { kind = "first", mapID = pick.mapID, x = pick.x, y = pick.y, t = pick.t, guid = guid,
-        glimpse = "first", from = pick,
-        tip = function(_, now) return PersonText.FirstSeenTip(pick.t, now) end } }
-    local hinge = pick.hinge
-    if hinge then
-        local row = hinge.row
-        local spec = ns.Rows.Get(row.type)
-        list[#list + 1] = { kind = spec.fight and "fight" or row.type == "group_join" and "session" or "dot",
-            mapID = hinge.mapID, x = hinge.x, y = hinge.y, t = hinge.t, guid = guid, glimpse = "hinge", from = hinge,
-            tip = function(_, now) return PersonText.RowTip(row, guid, now) end }
+    local list = {}
+    local firstSpot = pick.firstSpot or (pick.key == "first" and pick or nil)
+    if firstSpot then
+        list[#list + 1] = { kind = "first", mapID = firstSpot.mapID, x = firstSpot.x, y = firstSpot.y,
+            t = firstSpot.t, guid = guid, glimpse = "first", from = firstSpot,
+            tip = function(_, now) return PersonText.FirstSeenTip(firstSpot.t, now) end }
     end
-    local seen = g.record and g.record.seen
+    local f = pick.featured or pick.hinge
+    if f then
+        if f.kind == "visit" and f.visit then
+            local visit = f.visit
+            local door = Door(visit, f.me, f.mapID)
+            local x, y = door and door.x or f.x, door and door.y or f.y
+            local seconds = (visit.endedAt or ns.Now()) - visit.startedAt
+            -- Its own words, no level (Text.Dungeon reads none here).
+            list[#list + 1] = { kind = "dungeon", mapID = f.mapID, x = x, y = y, t = f.t, guid = guid,
+                glimpse = "hinge", from = f,
+                seg = { name = visit.name, seconds = seconds, from = visit.startedAt } }
+        elseif f.row then
+            local row = f.row
+            local spec = ns.Rows.Get(row.type)
+            list[#list + 1] = { kind = spec.fight and "fight" or row.type == "group_join" and "session" or "dot",
+                mapID = f.mapID, x = f.x, y = f.y, t = f.t, guid = guid, glimpse = "hinge", from = f,
+                tip = function(_, now) return PersonText.RowTip(row, guid, now) end }
+        end
+    end
+    local seen = g.lastSeen or (g.record and g.record.seen)
     if seen and seen.mapID == pick.mapID and seen.x and ns.ZoneOf(seen.mapID) == seen.mapID then
         list[#list + 1] = { kind = "seen", mapID = seen.mapID, x = seen.x, y = seen.y, t = seen.time, guid = guid,
             tip = function(_, now) return PersonText.SeenTip(seen, now) end }

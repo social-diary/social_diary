@@ -24,16 +24,35 @@ local addonName, ns = ...
 local Glimpse = {}
 ns.Glimpse = Glimpse
 
--- What the glimpse gathers of the rows after the hinge: at most `after`
--- of them, newest first (the page's ledger lines, UI/Journal/Glimpse.lua's
--- GLIMPSE.ledger), the rest counted as `more`.
+-- What the glimpse gathers for its ledger: at most `after` items, newest
+-- first (the page's ledger lines, UI/Journal/Glimpse.lua's GLIMPSE.ledger),
+-- the rest counted as `more`.
 local LOOK = { after = 3 }
 Glimpse.LOOK = LOOK
 
--- Whether `kind` (an interaction row's type) is one that makes a person
--- matter (Core/Rows.lua's `matters`): grouping, trading, a whisper, a /say.
+-- Ranks at or below this are headline moments (stranger-glimpse-v2, 9 Dec
+-- 2026: fights, witnesses, dungeon visits, battleground matches, duels,
+-- campfires). Everyday `matters` rows rank 7..9.
+local HEADLINE_RANK = ns.PersonPlate and ns.PersonPlate.HEADLINE_RANK or 6
+local VISIT_RANK = ns.PersonPlate and ns.PersonPlate.RANK and ns.PersonPlate.RANK.visit or 5
+local MATCH_RANK = 5
+local LAST = ns.PersonPlate and ns.PersonPlate.LAST or 9
+Glimpse.HEADLINE_RANK = HEADLINE_RANK
+
+-- Whether `row`'s kind is one that makes a person matter (Core/Rows.lua's
+-- `matters`): grouping, trading, a whisper, a /say.
 local function Matters(row)
     return ns.Rows.Get(row.type).matters == true
+end
+
+-- Whether `row` belongs on a stranger's glimpse: any non-hidden,
+-- non-observed row that either `matters` or marks a timeline `moment`
+-- (Core/Rows.lua metadata only; Core names no feature).
+local function NotableRow(row)
+    local spec = ns.Rows.Get(row.type)
+    if spec.hidden or spec.observed then return false end
+    if spec.matters == true then return true end
+    return type(spec.moment) == "function" and spec.moment(row) == true
 end
 
 -- The match moment `t` of character `me` belongs to (Matches.Around: from
@@ -166,8 +185,15 @@ end
 --   first         where they were first seen (First, above), or nil
 --   hinge         the first interaction row that `matters`, or nil (a thin
 --                 glimpse: opened from a witness card or a free card's strip)
---   after         the rows that matter after the hinge, newest first, at
---                 most LOOK.after; `more` how many past those
+--   featured      the headline item for Note 2 (best item with rank <= 6,
+--                 lowest rank then newest time; else `hinge` wrapped as a
+--                 "row" item; else nil). Items are { kind = "row"|"visit"|
+--                 "match", time, rank, me, ... }
+--   after         up to LOOK.after other collected items (headline items
+--                 prioritized over everyday rows, then sorted newest-first
+--                 by time); `more` how many unshown candidates remain
+--   afterAllLater true when every item in `after` is at or after `featured`
+--   lastSeen      newest of record.seen and Sightings.Latest(guid), or nil
 --   seen          { days, since, count } from the sightings' summary, or
 --                 nil where they were never sighted
 --   ["until"]     Glimpse.Until's time; nil when `kept`
@@ -176,7 +202,7 @@ end
 --                 The foot strip says so instead of a date
 --                 (UI/Words/Person.lua's GlimpseFoot)
 --   imported      what imports keep of them (Imported, above), or nil: the
---                 page's note in the hinge's place where there is no hinge
+--                 page's note in the hinge's place where there is no featured
 function Glimpse.Of(guid, now)
     guid = ns.SafeGUID(guid)
     if not guid or ns.Diary.Get(guid) then return nil end
@@ -189,32 +215,162 @@ function Glimpse.Of(guid, now)
     g.first = First(guid, record, now)
 
     -- The hinge, through the plate's own reader (they are not in the
-    -- diary, so it is a row or nothing); then what came after it.
+    -- diary, so it is a row or nothing).
     local ctx = { diary = ns.db.diary, interactions = ns.db.interactions, characters = ns.db.characters }
     local hinge, _, how = ns.JourneyRecap.Hinge(guid, ctx)
     if how == "row" then g.hinge = hinge end
+    local interactions = ns.Interactions.For(guid) or {}
     if not g.hinge then
         -- No firstSeen to gate on: the first row that matters all the same.
-        for _, row in ipairs(ns.Interactions.For(guid) or {}) do
+        for _, row in ipairs(interactions) do
             if Matters(row) then
                 g.hinge = row
                 break
             end
         end
     end
-    local later = {}
-    local past = false
-    for _, row in ipairs(ns.Interactions.For(guid) or {}) do
-        if row == g.hinge then
-            past = true
-        elseif past and Matters(row) then
-            later[#later + 1] = row
+
+    -- Collect real shared history: live dungeon/raid visits, battleground
+    -- matches, and notable interaction rows (skipping any group_join that
+    -- belongs to a collected battleground match so a BG is never duplicated).
+    local items = {}
+
+    local visits = {}
+    for _, visit in ipairs(ns.Instances.For(guid)) do
+        if not visit.imported then visits[#visits + 1] = visit end
+    end
+    table.sort(visits, function(a, b)
+        local at, bt = a.startedAt or 0, b.startedAt or 0
+        if at ~= bt then return at < bt end
+        return (a.id or 0) < (b.id or 0)
+    end)
+    for _, visit in ipairs(visits) do
+        items[#items + 1] = { kind = "visit", time = visit.startedAt or 0, rank = VISIT_RANK,
+            visit = visit, me = visit.me }
+    end
+
+    local matchSet, hasMatches = {}, false
+    if ns.Matches and ns.Matches.For then
+        for _, hit in ipairs(ns.Matches.For(guid)) do
+            matchSet[hit.match] = true
+            hasMatches = true
+            items[#items + 1] = { kind = "match", time = hit.match.startedAt or 0, rank = MATCH_RANK,
+                match = hit.match, row = hit.row, side = hit.side, me = hit.match.me }
         end
     end
-    g.after, g.more = {}, 0
-    for i = #later, 1, -1 do
-        if #g.after < LOOK.after then g.after[#g.after + 1] = later[i] else g.more = g.more + 1 end
+
+    local pastHinge = false
+    local hingeItem
+    local afterHinge = {}
+    for _, row in ipairs(interactions) do
+        local isHinge = row == g.hinge
+        if NotableRow(row) then
+            local dupBG = hasMatches and row.type == "group_join" and row.time
+                and matchSet[MatchOf(guid, row.time, row.me)]
+            if not dupBG then
+                local spec = ns.Rows.Get(row.type)
+                local rank = type(spec.plate) == "number" and spec.plate or LAST
+                local item = { kind = "row", time = row.time or 0, rank = rank, row = row, me = row.me }
+                items[#items + 1] = item
+                if isHinge then
+                    hingeItem = item
+                elseif pastHinge then
+                    afterHinge[item] = true
+                end
+            end
+        end
+        if isHinge then pastHinge = true end
     end
+
+    -- Featured item for Note 2: best headline moment (lowest rank, newest
+    -- time on tie), else `g.hinge` wrapped as a row item, else nil.
+    local best
+    for _, item in ipairs(items) do
+        if item.rank <= HEADLINE_RANK then
+            if not best or item.rank < best.rank or (item.rank == best.rank and item.time > best.time) then
+                best = item
+            end
+        end
+    end
+    local featuredIsHeadline = best ~= nil
+    if best then
+        g.featured = best
+    elseif g.hinge then
+        if hingeItem then
+            g.featured = hingeItem
+        else
+            local spec = ns.Rows.Get(g.hinge.type)
+            local rank = type(spec.plate) == "number" and spec.plate or LAST
+            g.featured = { kind = "row", time = g.hinge.time or 0, rank = rank, row = g.hinge, me = g.hinge.me }
+        end
+    end
+
+    -- Ledger candidates: every other item when featured is a headline, else
+    -- only the items strictly after `g.hinge` (matching JRN-23 chronological
+    -- behaviour). Headlines beat everyday rows when trimming to LOOK.after;
+    -- chosen items are ordered newest-first, preserving pick order on ties.
+    local candidates = {}
+    if featuredIsHeadline then
+        for i, item in ipairs(items) do
+            if item ~= g.featured then candidates[#candidates + 1] = { item = item, seq = i } end
+        end
+    elseif g.featured then
+        for i, item in ipairs(items) do
+            if afterHinge[item] then candidates[#candidates + 1] = { item = item, seq = i } end
+        end
+    end
+
+    local headlines, everyday = {}, {}
+    for _, entry in ipairs(candidates) do
+        if entry.item.rank <= HEADLINE_RANK then
+            headlines[#headlines + 1] = entry
+        else
+            everyday[#everyday + 1] = entry
+        end
+    end
+    table.sort(headlines, function(a, b)
+        if a.item.time ~= b.item.time then return a.item.time > b.item.time end
+        if a.item.rank ~= b.item.rank then return a.item.rank < b.item.rank end
+        return a.seq > b.seq
+    end)
+    table.sort(everyday, function(a, b)
+        if a.item.time ~= b.item.time then return a.item.time > b.item.time end
+        return a.seq > b.seq
+    end)
+
+    local chosen = {}
+    for _, entry in ipairs(headlines) do
+        if #chosen < LOOK.after then chosen[#chosen + 1] = entry end
+    end
+    for _, entry in ipairs(everyday) do
+        if #chosen < LOOK.after then chosen[#chosen + 1] = entry end
+    end
+    for i, entry in ipairs(chosen) do entry.pickPos = i end
+    table.sort(chosen, function(a, b)
+        if a.item.time ~= b.item.time then return a.item.time > b.item.time end
+        return a.pickPos < b.pickPos
+    end)
+
+    g.after = {}
+    for i, entry in ipairs(chosen) do g.after[i] = entry.item end
+    g.more = #candidates - #g.after
+
+    local featuredTime = g.featured and g.featured.time or 0
+    local allLater = true
+    for _, item in ipairs(g.after) do
+        if (item.time or 0) < featuredTime then
+            allLater = false
+            break
+        end
+    end
+    g.afterAllLater = allLater
+
+    local seen = record.seen
+    local latest = ns.Sightings.Latest(guid)
+    if latest and (not seen or (latest.time or 0) > (seen.time or 0)) then
+        seen = latest
+    end
+    g.lastSeen = seen
 
     local summary = ns.Sightings.Summary(guid)
     if summary then g.seen = { days = summary.days or 1, since = summary.first, count = summary.count } end
@@ -249,12 +405,10 @@ local function ImportedWhere(g)
     return { zone = map and ns.MapName(map) or zone, mapID = map, x = x, y = y }
 end
 
-function Glimpse.Where(g)
-    local row = g and g.hinge
-    if not row then return ImportedWhere(g) end
+local function RowWhere(guid, row)
     -- (met as a battleground's raid formed: in the battleground, zone only,
     -- as a row inside an instance is)
-    local m = row.time and MatchOf(g.guid, row.time, row.me)
+    local m = guid and row.time and MatchOf(guid, row.time, row.me)
     if m and m.mapName then return { zone = m.mapName, instanceID = m.map } end
     local j = row.me and ns.Journey.For(row.me)
     local map, x, y
@@ -270,6 +424,24 @@ function Glimpse.Where(g)
     end
     if x then return { zone = ns.MapName(map), mapID = map, x = x, y = y } end
     return nil
+end
+
+function Glimpse.Where(g)
+    if g and g.hinge then return RowWhere(g.guid, g.hinge) end
+    local f = g and g.featured
+    if f then
+        if f.kind == "row" and f.row then return RowWhere(g.guid, f.row) end
+        if f.kind == "visit" and f.visit then
+            return f.visit.name and f.visit.name ~= ""
+                and { zone = f.visit.name, instanceID = f.visit.instanceID } or nil
+        end
+        if f.kind == "match" and f.match then
+            return f.match.mapName and f.match.mapName ~= ""
+                and { zone = f.match.mapName, instanceID = f.match.map } or nil
+        end
+        return nil
+    end
+    return ImportedWhere(g)
 end
 
 -- Adds them from the glimpse (its foot strip's link): one click, as
