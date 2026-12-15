@@ -1,0 +1,45 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre id="out">running…</pre>
+<script src="../casc.js"></script>
+<script>
+const GAME = "http://localhost:8732";
+function httpSource(base) {
+  return {
+    async read(path) {
+      const r = await fetch(base + "/" + path.split("/").map(encodeURIComponent).join("/"));
+      if (!r.ok) throw new Error(path + " -> " + r.status);
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async readRange(path, off, len) {
+      const r = await fetch(base + "/" + path.split("/").map(encodeURIComponent).join("/"), { headers: { Range: "bytes=" + off + "-" + (off + len - 1) } });
+      if (r.status !== 206 && r.status !== 200) throw new Error(path + " range -> " + r.status);
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async list(dir) {
+      const r = await fetch(base + "/" + dir.split("/").map(encodeURIComponent).join("/") + "/");
+      const html = await r.text();
+      const names = [], re = /href="([^"?#]+)"/g; let m;
+      while ((m = re.exec(html))) { let n = decodeURIComponent(m[1]).replace(/\/$/, ""); if (n && n !== ".." && !n.startsWith("/")) names.push(n); }
+      return names;
+    },
+  };
+}
+const out = [];
+const log = (s) => { out.push(s); document.getElementById("out").textContent = out.join("\n"); };
+(async () => {
+  try {
+    const t0 = performance.now();
+    const casc = new SD.Casc(httpSource(GAME), { onlog: log });
+    await casc.open();
+    log("build: " + ((casc.cfg["build-name"] || [""])[0]));
+    const fdids = [8025428, 8025432, 1429];   // Azeroth base tiles; 1429 is a UiMap id (not a file) -> expect miss
+    for (const fd of fdids) {
+      const data = await casc.readFDID(fd);
+      if (data) log("FDID " + fd + " -> " + data.length + " bytes, magic '" +
+        String.fromCharCode(data[0], data[1], data[2], data[3]) + "'" + (data[0] === 0x42 && data[1] === 0x4C && data[2] === 0x50 && data[3] === 0x32 ? " (BLP2 image)" : ""));
+      else log("FDID " + fd + " -> not in local storage");
+    }
+    log("root files: " + casc.root.size + ", idx: " + casc.idx.size);
+    log("ok in " + Math.round(performance.now() - t0) + " ms");
+  } catch (e) { log("THROW: " + (e && e.stack || e)); }
+})();
+</script></body></html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Diary — companion</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Social Diary</h1>
+  <p class="tag">Your diary, read outside the game. Nothing you open ever leaves this computer.</p>
+
+  <div class="bar">
+    <label class="btn" for="file">Open a file…</label>
+    <input type="file" id="file" accept=".lua,.txt">
+    <button id="pick">Pick your WoW folder…</button>
+    <button id="refresh">Refresh</button>
+    <span id="status"></span>
+  </div>
+
+  <div id="drop">
+    <p><b>Drop your <code>social_diary.lua</code> here</b>, or use the buttons above.</p>
+    <p class="hint">It lives in<br>
+      <code>World of Warcraft\&lt;flavour&gt;\WTF\Account\&lt;ACCOUNT&gt;\SavedVariables\social_diary.lua</code><br>
+      “Pick your WoW folder…” lets a Chromium browser find it and re-read it with Refresh,
+      and remembers it for next time (one click to reconnect).</p>
+  </div>
+
+  <div id="book" class="hidden">
+    <span class="brass tl"></span><span class="brass tr"></span>
+    <span class="brass bl"></span><span class="brass br"></span>
+    <div id="spread">
+      <section id="page-left" class="page"><nav id="nav"></nav></section>
+      <div id="gutter"></div>
+      <section id="page-right" class="page"><div id="main"></div></section>
+    </div>
+    <nav id="ribbons"></nav>
+  </div>
+
+  <footer>Reads WoW SavedVariables locally in your browser. Not affiliated with Blizzard.
+    Part of the Social Diary addon.</footer>
+</div>
+
+<script src="lua.js"></script>
+<script src="series.js"></script>
+<script src="core/settings.js"></script>
+<script src="core/base.js"></script>
+<script src="core/read.js"></script>
+<script src="core/strangers.js"></script>
+<script src="core/journey.js"></script>
+<script src="core/recap.js"></script>
+<script src="core/prose.js"></script>
+<script src="core/timeline.js"></script>
+<script src="core/words.js"></script>
+<script src="core/kinds.js"></script>
+<script src="ui/draw.js"></script>
+<script src="ui/timeline.js"></script>
+<script src="ui/book.js"></script>
+<script src="ui/pages.js"></script>
+<script src="ui/road.js"></script>
+<script src="extract/data/metadata.js"></script>
+<script src="extract/casc.js"></script>
+<script src="extract/blp.js"></script>
+<script src="extract/maps.js"></script>
+<script src="extract/store.js"></script>
+<script src="extract/run.js"></script>
+<script src="ui/options.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

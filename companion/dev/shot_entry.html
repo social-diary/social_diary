@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>entry shot</title></head><body>
+<div id="err" style="position:fixed;top:0;left:0;right:0;z-index:999;background:#c00;color:#fff;font:13px monospace;padding:6px;white-space:pre-wrap;display:none"></div>
+<div class="wrap"><div class="bar"><span id="status"></span></div><div id="drop"></div>
+<div id="book" class="hidden">
+  <span class="brass tl"></span><span class="brass tr"></span><span class="brass bl"></span><span class="brass br"></span>
+  <div id="spread">
+    <section id="page-left" class="page"><nav id="nav"></nav></section>
+    <div id="gutter"></div>
+    <section id="page-right" class="page"><div id="main"></div></section>
+  </div>
+  <nav id="ribbons"></nav>
+</div></div>
+<link rel="stylesheet" href="../style.css">
+<script>window.onerror=function(m,s,l,c){var e=document.getElementById('err');e.style.display='block';e.textContent+='ERROR: '+m+' @'+l+':'+c+'\n';};</script>
+<script src="../lua.js"></script><script src="../series.js"></script>
+<script src="../core/settings.js"></script>
+<script src="../core/base.js"></script><script src="../core/read.js"></script>
+<script src="../core/strangers.js"></script><script src="../core/journey.js"></script>
+<script src="../core/recap.js"></script><script src="../core/prose.js"></script>
+<script src="../core/timeline.js"></script><script src="../core/words.js"></script>
+<script src="../core/kinds.js"></script><script src="../ui/draw.js"></script>
+<script src="../ui/timeline.js"></script><script src="../ui/book.js"></script>
+<script src="../ui/pages.js"></script><script src="../ui/road.js"></script><script src="../ui/options.js"></script>
+<script src="../app.js"></script><script src="fixture.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  try {
+    SD.Settings.set('mapSource','url'); SD.Settings.set('mapUrlTemplate','../maps/{mapID}.jpg');
+    SD.load(window.FIXTURE, 'fixture');
+    SD.UI.Book.show('journey');
+    var m = /entry=(\d+)/.exec(location.search);
+    if (m) { var t = document.getElementById('entry-' + m[1]); if (t) t.scrollIntoView({block:'start'}); }
+  } catch(e){ var el=document.getElementById('err'); el.style.display='block'; el.textContent+='THROW: '+e.stack; }
+});
+</script></body></html>

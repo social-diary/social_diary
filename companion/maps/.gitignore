@@ -1,0 +1,6 @@
+# Extracted or user-provided zone maps (from tools/extract_maps.py). Local only.
+*.jpg
+*.jpeg
+*.png
+*.webp
+index.json

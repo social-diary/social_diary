@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font:13px monospace;background:#222;color:#ddd}canvas{border:1px solid #555;margin:6px;max-width:460px;height:auto}</style></head>
+<body><pre id="out">building…</pre><div id="shots"></div>
+<script src="../casc.js"></script><script src="../blp.js"></script><script src="../maps.js"></script>
+<script>
+const GAME = "http://localhost:8732", APP = "";
+function httpSource(base){return{
+  async read(p){const r=await fetch(base+"/"+p.split("/").map(encodeURIComponent).join("/"));if(!r.ok)throw new Error(p+" "+r.status);return new Uint8Array(await r.arrayBuffer());},
+  async readRange(p,o,l){const r=await fetch(base+"/"+p.split("/").map(encodeURIComponent).join("/"),{headers:{Range:"bytes="+o+"-"+(o+l-1)}});if(r.status!==206&&r.status!==200)throw new Error(p+" "+r.status);return new Uint8Array(await r.arrayBuffer());},
+  async list(d){const r=await fetch(base+"/"+d.split("/").map(encodeURIComponent).join("/")+"/");const h=await r.text();const n=[],re=/href="([^"?#]+)"/g;let m;while((m=re.exec(h))){let s=decodeURIComponent(m[1]).replace(/\/$/,"");if(s&&s!==".."&&!s.startsWith("/"))n.push(s);}return n;},
+};}
+const out=[],log=s=>{out.push(s);document.getElementById("out").textContent=out.join("\n");};
+async function golden(mid,w,h){
+  const img=new Image(); img.crossOrigin="anonymous"; img.src="/maps/"+mid+".jpg";
+  await img.decode();
+  const cv=document.createElement("canvas"); cv.width=w; cv.height=h;
+  cv.getContext("2d").drawImage(img,0,0,w,h);
+  return cv.getContext("2d").getImageData(0,0,w,h).data;
+}
+function meanDiff(a,b){let s=0,n=0;for(let i=0;i<a.length;i+=4){s+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);n+=3;}return s/n;}
+(async()=>{try{
+  const base=await (await fetch("../data/basemaps.json")).json();
+  Object.assign(base, await (await fetch("../data/dungeonmaps.json")).json());
+  const ovl=await (await fetch("../data/overlays.json")).json();
+  const casc=new SD.Casc(httpSource(GAME)); await casc.open();
+  log("build "+(casc.cfg["build-name"]||[""])[0]);
+  for(const mid of [291,310,947]){
+    const info=base[String(mid)], overlays=(ovl[String(mid)]||{}).overlays;
+    if(!info){log("["+mid+"] no basemap");continue;}
+    const {canvas,misses,total}=await SD.MapBuilder.build(casc,info,overlays);
+    const built=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+    let diff="(no golden)";
+    try{ diff=meanDiff(built,await golden(mid,canvas.width,canvas.height)).toFixed(2); }catch(e){ diff="golden err: "+e.message; }
+    log("["+mid+"] "+info.name+" "+canvas.width+"x"+canvas.height+"  tiles "+(total-misses.length)+"/"+total+" misses "+misses.length+"  meanDiff "+diff);
+    document.getElementById("shots").appendChild(canvas);
+  }
+  log("done");
+}catch(e){log("THROW: "+(e&&e.stack||e));}})();
+</script></body></html>

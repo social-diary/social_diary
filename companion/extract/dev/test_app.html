@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>extract app test</title>
+<base href="http://localhost:8731/"></head><body>
+<div id="err" style="position:fixed;top:0;left:0;right:0;z-index:999;background:#c00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap;display:none"></div>
+<div class="wrap"><div class="bar"><span id="status"></span></div><div id="drop"></div>
+<div id="book" class="hidden">
+  <span class="brass tl"></span><span class="brass tr"></span><span class="brass bl"></span><span class="brass br"></span>
+  <div id="spread">
+    <section id="page-left" class="page"><nav id="nav"></nav></section>
+    <div id="gutter"></div>
+    <section id="page-right" class="page"><div id="main"></div></section>
+  </div>
+  <nav id="ribbons"></nav>
+</div></div>
+<link rel="stylesheet" href="/style.css">
+<script>window.onerror=function(m,s,l,c){var e=document.getElementById('err');e.style.display='block';e.textContent+='ERROR: '+m+' @'+l+':'+c+'\n';};</script>
+<script src="/lua.js"></script><script src="/series.js"></script>
+<script src="/core/settings.js"></script>
+<script src="/core/base.js"></script><script src="/core/read.js"></script>
+<script src="/core/strangers.js"></script><script src="/core/journey.js"></script>
+<script src="/core/recap.js"></script><script src="/core/prose.js"></script>
+<script src="/core/timeline.js"></script><script src="/core/words.js"></script>
+<script src="/core/kinds.js"></script><script src="/ui/draw.js"></script>
+<script src="/ui/timeline.js"></script><script src="/ui/book.js"></script>
+<script src="/ui/pages.js"></script><script src="/ui/road.js"></script>
+<script src="/extract/casc.js"></script><script src="/extract/blp.js"></script><script src="/extract/maps.js"></script>
+<script src="/extract/store.js"></script><script src="/extract/run.js"></script>
+<script src="/ui/options.js"></script><script src="/app.js"></script><script src="/dev/fixture.js"></script>
+<script>
+const GAME="http://localhost:8732";
+function httpSource(base){return{
+  async read(p){const r=await fetch(base+"/"+p.split("/").map(encodeURIComponent).join("/"));if(!r.ok)throw new Error(p+" "+r.status);return new Uint8Array(await r.arrayBuffer());},
+  async readRange(p,o,l){const r=await fetch(base+"/"+p.split("/").map(encodeURIComponent).join("/"),{headers:{Range:"bytes="+o+"-"+(o+l-1)}});return new Uint8Array(await r.arrayBuffer());},
+  async list(d){const r=await fetch(base+"/"+d.split("/").map(encodeURIComponent).join("/")+"/");const h=await r.text();const n=[],re=/href="([^"?#]+)"/g;let m;while((m=re.exec(h))){let s=decodeURIComponent(m[1]).replace(/\/$/,"");if(s&&s!==".."&&!s.startsWith("/"))n.push(s);}return n;},
+};}
+// IndexedDB stalls under headless --virtual-time-budget, so swap MapStore's
+// persistence for an in-memory one here; the build/settings/diary path below is
+// exactly the production one. (IDB itself is exercised by the real app.)
+const mem = new Map();
+SD.MapStore.clear = async () => { for (const u of mem.values()) URL.revokeObjectURL(u); mem.clear(); };
+SD.MapStore.put = async (id, blob) => { id = Number(id); const o = mem.get(id); if (o) URL.revokeObjectURL(o); mem.set(id, URL.createObjectURL(blob)); };
+SD.MapStore.url = (id) => mem.get(Number(id)) || null;
+SD.MapStore.count = () => mem.size;
+SD.MapStore.load = async () => {};
+
+const st = (s) => { document.getElementById('status').textContent = s; };
+document.addEventListener('DOMContentLoaded', async function(){
+  try {
+    st('1 clearing'); await SD.MapStore.clear();                 // fresh each run
+    st('2 loading fixture'); SD.load(window.FIXTURE, 'fixture');
+    // drive the real build path, but with the http source instead of a picked folder
+    st('3 needed maps'); const ids = await SD.Extract.neededMapIDs();
+    document.getElementById('status').textContent = 'needed maps: ' + ids.join(', ');
+    const res = await SD.Extract.build({ handle: null, source: httpSource(GAME), mapIDs: ids,
+      onProgress: (d,t,l)=>{ document.getElementById('status').textContent = 'built '+d+'/'+t+(l?' '+l:''); } });
+    SD.Settings.set('mapSource','game');
+    SD.UI.Book.show('journey');
+    const t = document.getElementById('entry-7') || document.getElementById('entry-8');  // L11 Westfall / L14
+    if (t) t.scrollIntoView({block:'start'});
+    document.getElementById('status').textContent = 'built '+res.built+'/'+res.total+' maps, '+SD.MapStore.count()+' in store';
+  } catch(e){ var el=document.getElementById('err'); el.style.display='block'; el.textContent+='THROW: '+(e&&e.stack||e); }
+});
+</script></body></html>
