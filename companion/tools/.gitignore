@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.cdncache/
+basemaps.json
+dungeonmaps.json

@@ -1,0 +1,40 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre id="out"></pre>
+<script>window.onerror=function(m,s,l,c){document.getElementById('out').textContent+='ERROR: '+m+' @'+l+':'+c+'\n';};</script>
+<script src="../lua.js"></script><script src="../series.js"></script>
+<script src="../core/settings.js"></script>
+<script src="../core/base.js"></script><script src="../core/read.js"></script>
+<script src="../core/strangers.js"></script><script src="../core/journey.js"></script>
+<script src="../core/recap.js"></script><script src="../core/prose.js"></script>
+<script src="../core/timeline.js"></script><script src="../core/words.js"></script>
+<script src="../core/kinds.js"></script>
+<script src="fixture.js"></script>
+<script>
+var out = [];
+function line(s){ out.push(s); }
+try {
+  SD.load = function(text){
+    var data = LuaSV.parse(text);
+    SD.db = data.SocialDiaryDB.shared; SD.own = data.SocialDiaryDB.own;
+  };
+  SD.load(window.FIXTURE);
+  var now = 1797300000; SD.Now = function(){ return now; };
+  for (var ch of SD.JourneyCharacters()) {
+    var guid = ch.guid;
+    var recap = SD.Recap.build(guid);
+    SD.Prose.resetNames();
+    line('#### ' + SD.Characters.FullName(guid) + '  (' + recap.entries.length + ' entries)');
+    if (recap.prologue) line('   prologue: ' + SD.Prose.prologue(recap.prologue));
+    for (var e of recap.entries) {
+      line('== ' + SD.Prose.title(e, now) + (SD.Prose.current(e) ? '  ('+SD.Prose.current(e)+')' : '') + (e.out ? '  -> L'+e.out.level : ''));
+      for (var l of SD.Prose.lines(e, now)) line('   ' + l);
+      var zones = e.places.filter(function(p){ return !p.dungeon && p.seconds >= 60; });
+      if (zones.length) line('   zones: ' + zones.map(function(p){ return (SD.Prose.zoneName(p.mapID)||('map'+p.mapID)) + ' ' + Math.round(p.seconds/60) + 'm'; }).join(', '));
+      if (e.dungeons.length) line('   dungeons: ' + e.dungeons.map(function(d){ return d.name + (SD.Recap.runWorthy(d.visit)?'*':''); }).join(', '));
+      if (e.people.length) line('   people: ' + e.people.map(function(p){ return SD.Characters.Name(p.guid) + '(' + Math.round(p.seconds/60) + 'm)'; }).join(', '));
+      if (e.notes.length) line('   notes: ' + e.notes.length);
+    }
+    line('');
+  }
+} catch(e){ line('THROW: ' + (e && e.stack || e)); }
+document.getElementById('out').textContent = out.join('\n');
+</script></body></html>

@@ -1,0 +1,4 @@
+# The map extractor's only dependency. Pillow decodes the client's BLP tiles
+# and composites each zone. CASC reading is pure Python (casc.py) -- no
+# compiler and no other libraries needed.
+Pillow>=10.0

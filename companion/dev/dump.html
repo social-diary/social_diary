@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre id="out"></pre>
+<script>window.onerror=function(m,s,l,c){document.getElementById('out').textContent+='ERROR: '+m+' @'+l+':'+c+'\n';};</script>
+<script src="../lua.js"></script><script src="../series.js"></script>
+<script src="../core/base.js"></script><script src="../core/read.js"></script>
+<script src="../core/strangers.js"></script><script src="../core/journey.js"></script>
+<script src="../core/timeline.js"></script><script src="../core/words.js"></script>
+<script src="../core/kinds.js"></script><script src="../ui/draw.js"></script>
+<script src="../ui/timeline.js"></script><script src="../ui/book.js"></script>
+<script src="../ui/pages.js"></script><script src="../app.js"></script><script src="fixture.js"></script>
+<script>
+var out = [];
+function line(s){ out.push(s); }
+try {
+  SD.load(window.FIXTURE, 'fixture');
+  function walk(item, guid, depth){
+    var d = SD.DescribeItem(item, guid);
+    var pad = '  '.repeat(depth);
+    line(pad + '[' + (d.when||'') + '] ' + (d.icon?'('+d.icon+') ':'') + (d.text||'') + (d.sub? '  // '+d.sub : ''));
+    if (SD.TimelineText.IsEpisode(item)) {
+      (item.lines||[]).forEach(function(c){ walk(c, guid, depth+1); });
+    }
+    (item.notes||[]).forEach(function(n){ line(pad+'  NOTE: '+SD.TimelineText.DescribeNote(n, guid)[0]); });
+  }
+  for (var guid of SD.Diary.Each()) {
+    var entry = SD.Diary.Get(guid), rec = SD.charRec(guid) || {};
+    var info = { level: rec.level||entry.theirLevel, race: entry.race||rec.race, class: entry.class||rec.class, faction: entry.faction||rec.faction };
+    line('==== ' + SD.Characters.FullName(guid) + ' ====');
+    line('  who: ' + SD.Format.WhoLine(info, entry.guildAtAdd||rec.guild));
+    if (entry.relationship) line('  rel: ' + entry.relationship);
+    if (rec.seen||entry.seen) line('  seen: ' + SD.Format.SeenText(rec.seen||entry.seen));
+    var f = SD.Format.FightsText(SD.Interactions.Fights(guid));
+    if (f) line('  fights: ' + f);
+    SD.Timeline.For(guid).forEach(function(item){ walk(item, guid, 0); });
+    line('');
+  }
+} catch(e){ line('THROW: ' + e.stack); }
+document.getElementById('out').textContent = out.join('\n');
+</script></body></html>
