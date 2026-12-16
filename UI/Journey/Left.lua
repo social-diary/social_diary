@@ -47,20 +47,41 @@ local BATTLE = { pole = 1.2, h = 10, w = 7, flag = 5, pieces = 4 }
 -- Hunter".
 local function FillHeader()
     local page = YourDiary.page
-    local own = ns.ownGUID and ns.OwnCharacters()[ns.ownGUID] or {}
-    local name = table.concat({ own.first or ns.Plain(UnitName("player")) or "", own.surname or "" }, " ")
+    -- The character being viewed, which the picker may have changed from the
+    -- one logged in (UI/Journey/Viewing.lua). Its name and, when it is an
+    -- alt, its level and class come from the stored record rather than the
+    -- live UnitXxx("player"), which is always the current character.
+    local guid = YourDiary.ViewingGUID()
+    local current = guid == ns.ownGUID
+    local own = (guid and ns.OwnCharacters()[guid]) or {}
+    local name = table.concat({ own.first or (current and ns.Plain(UnitName("player"))) or "", own.surname or "" }, " ")
         :gsub("%s+$", "")
     page.name:SetFontObject(FONT.title)
     page.name:SetText(Text.Upper(name))
     if (page.name:GetUnboundedStringWidth() or 0) > LEFT_W then page.name:SetFontObject(FONT.titleSmall) end
 
-    local level = ns.Plain(UnitLevel("player"))
-    local race, class = ns.Plain(UnitRace("player")), ns.Plain(UnitClass("player"))
+    local level, race, class
+    if current then
+        level = ns.Plain(UnitLevel("player"))
+        race, class = ns.Plain(UnitRace("player")), ns.Plain(UnitClass("player"))
+    else
+        level = own.level
+        local ok, record = pcall(ns.Characters.Get, guid)
+        if ok and type(record) == "table" and record.class then
+            class = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[record.class]) or record.class
+        end
+    end
     local parts = {}
     if type(level) == "number" and level > 0 then parts[#parts + 1] = Fmt(L["Level %d"], level) end
     if type(race) == "string" and race ~= "" then parts[#parts + 1] = race end
     if type(class) == "string" and class ~= "" then parts[#parts + 1] = class end
     page.who:SetText(table.concat(parts, " "))
+
+    -- The character picker shows itself only where there is more than one to
+    -- choose between (UI/Journey/Viewing.lua).
+    local multi = YourDiary.MultiChar()
+    if page.nameButton then page.nameButton:SetShown(multi) end
+    if page.nameChevron then page.nameChevron:SetShown(multi) end
 end
 
 -- A name is a way to their page: People, open at them; a stranger's
@@ -136,7 +157,7 @@ end
 -- out as it is first asked and kept on the entry).
 local function PiecesOf(e)
     local page = YourDiary.page
-    return ns.JourneyRecap.Pieces(ns.Journey.For(ns.ownGUID), e, page.ctx or {})
+    return ns.JourneyRecap.Pieces(ns.Journey.For(ns.UI.YourDiary.ViewingGUID()), e, page.ctx or {})
 end
 
 -- The piece of `e` the right page shows, and its index: the one opened

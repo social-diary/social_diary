@@ -990,7 +990,7 @@ local function Fill()
     if not piece then return YourDiary.Unchoose() end
     YourDiary.PlatesOf(piece)
     local now = page.now or ns.Now()
-    local choices = ns.JourneyRecap.Choices(ns.Journey.For(ns.ownGUID), piece, page.ctx or {}, piece.cover)
+    local choices = ns.JourneyRecap.Choices(ns.Journey.For(ns.UI.YourDiary.ViewingGUID()), piece, page.ctx or {}, piece.cover)
     page.choices = choices
 
     ch.rubric:SetText(Text.Title(e, now))

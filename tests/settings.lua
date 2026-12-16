@@ -363,17 +363,17 @@ Check(P.tooltipSeen.unavailable, "'seen N times' available with tooltips off")
 P.tooltips:Click()
 Check(not P.tooltipSeen.unavailable, "'seen N times' did not come back with tooltips")
 
--- The pages beneath: one entry, so five pages with the settings last; off,
+-- The pages beneath: one entry, so seven pages with the settings last; off,
 -- a full even stack, at once.
 local book = _G.SocialDiaryJournalFrame.book
 local function Stack() return book.stackPages[1] .. "/" .. book.stackPages[2] end
 Eq(ns.db.settings.bookStack, true, "the growing stack is off by default")
-Eq(Stack(), "4/2", "the settings' stack")
+Eq(Stack(), "6/2", "the settings' stack")
 P.bookStack:Click()
 Eq(ns.db.settings.bookStack, false, "the box did not switch the growing stack off")
 Eq(Stack(), "6/6", "the stack did not go still")
 P.bookStack:Click()
-Eq(Stack(), "4/2", "the stack did not come back")
+Eq(Stack(), "6/2", "the stack did not come back")
 
 -- Loose sheets bend by default; the box lays them flat.
 Eq(ns.db.settings.flatSheets, false, "loose sheets are flat by default")

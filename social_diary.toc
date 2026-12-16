@@ -213,6 +213,17 @@ Core/SaveParts.lua
 Core/Hints.lua
 Core/ChangelogData.lua
 Core/Slash.lua
+# Progression over time: the shared packed-series store and the gold sampler
+# that writes the character's purse (j.gold). The skill series (j.skills) is
+# kept by Features/ProfessionCaps alongside its caps.
+Core/Series.lua
+Core/Progress/GoldTrack.lua
+# The Progress page's milestone registry: features add ledger lines through it.
+Core/Milestones.lua
+# The Guild Diary's ledger (time with guild-mates, from sessions and each
+# person's guild) and its roster snapshot (packed; uses the ledger's packer).
+Core/GuildDiary.lua
+Core/Progress/GuildRoster.lua
 # Road to Sixty import: Read and Convert are plain functions; Run is the
 # only part touching the client (.claude/features/rt60-import.md).
 Core/Bridges/RoadToSixty/Read.lua
@@ -311,6 +322,8 @@ UI/Journal/Pad.lua
 # Your Diary's page (ns.UI.YourDiary): the module and its look first, each
 # file after those it takes from as it loads, the page itself last.
 UI/Journey/Look.lua
+# The character picker's data side and /sd view: after Look.lua (ns.UI.YourDiary).
+UI/Journey/Viewing.lua
 UI/Journey/Left.lua
 UI/Journey/Layouts.lua
 UI/Journey/Leaders.lua
@@ -357,6 +370,13 @@ UI/Dungeon/NoteMenu.lua
 UI/Dungeon/Pad.lua
 UI/Journal/Nearby.lua
 UI/Journal/NearbyPad.lua
+# The Guild Diary page and the Progress page (milestone ledger): ribbon
+# pages, registered as they load, before the book is built; each with its
+# gamepad scope after it.
+UI/Journal/Guild.lua
+UI/Journal/GuildPad.lua
+UI/Progress/Page.lua
+UI/Progress/ProgressPad.lua
 UI/Journal/Empty.lua
 UI/Journal/Glimpse.lua
 UI/Journal/PeoplePad.lua
@@ -482,6 +502,19 @@ Features/ProfessionCaps/Kind.lua
 Features/ProfessionCaps/Text.lua
 Features/ProfessionCaps/Mark.lua
 Features/ProfessionCaps/Capture.lua
+# Crafting milestones (the progression plan): the first craft of each quality
+# and a recipe learned in a dungeon, kept on the road. A first craft is a
+# plate moment where it was made (Text/Mark, after the UI as the caps are);
+# a dungeon recipe stays a Progress line (ns.Milestones). Capture is
+# independent of the other CHAT_MSG_LOOT readers.
+Features/CraftMilestones/Kind.lua
+Features/CraftMilestones/Text.lua
+Features/CraftMilestones/Mark.lua
+Features/CraftMilestones/Capture.lua
+# Wealth (the progression plan): a quiet line in a level's prose where the
+# purse first passed a round figure. Reads Core/Progress/GoldTrack's series;
+# no mark, no capture of its own.
+Features/Wealth/Text.lua
 Features/QuestFinales/Kind.lua
 Features/QuestFinales/Data.lua
 Features/QuestFinales/Text.lua
@@ -597,6 +630,7 @@ Features/Campfire/Dev.lua
 Features/Firsts/Dev.lua
 Features/Upgrades/Dev.lua
 Features/ProfessionCaps/Dev.lua
+Features/CraftMilestones/Dev.lua
 Features/QuestFinales/Dev.lua
 Features/CityTrips/Dev.lua
 Features/WorldPvP/Dev.lua

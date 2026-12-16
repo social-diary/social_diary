@@ -43,10 +43,11 @@ local function Professions()
     local list = {}
     -- pairs: an empty slot (no second profession, no fishing) is a nil.
     for _, index in pairs({ GetProfessions() }) do
-        local name, _, rank, max, _, _, line = GetProfessionInfo(index)
+        local name, icon, rank, max, _, _, line = GetProfessionInfo(index)
         name, rank, max, line = ns.Plain(name), ns.Plain(rank), ns.Plain(max), ns.Plain(line)
         if type(line) == "number" and type(rank) == "number" and type(max) == "number" then
-            list[line] = { rank = rank, max = max, name = type(name) == "string" and name ~= "" and name or nil }
+            list[line] = { rank = rank, max = max, name = type(name) == "string" and name ~= "" and name or nil,
+                icon = icon }
         end
     end
     return list
@@ -69,6 +70,22 @@ local function ReadSkills()
             end
         end
     end
+
+    -- The rank over time, for the Progress page's milestones: one packed
+    -- series a profession (Core/Series.lua), a point at each new rank. The
+    -- same read the caps use, so a skill burst stays one reading.
+    if ns.Series then
+        if type(j.skills) ~= "table" then j.skills = {} end
+        local t = ns.Now()
+        for line, s in pairs(now) do
+            local rec = j.skills[line]
+            if type(rec) ~= "table" then rec = {}; j.skills[line] = rec end
+            if s.name then rec.name = s.name end
+            if s.icon then rec.icon = s.icon end
+            rec.s = ns.Series.Append(rec.s, t, s.rank, { minDelta = 1, fullResDays = 30, maxPoints = 1000 })
+        end
+    end
+
     skills = now
 end
 

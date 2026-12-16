@@ -31,17 +31,17 @@ local function Build() end
 --------------------------------------------------------------------------
 Section("the journal's own pages")
 
-Eq(Keys(J.Ribbons()), "journey people nearby settings", "the ribbons, left to right")
-Eq(J.Ribbons()[3].colour .. " " .. J.Ribbons()[3].label, "purple Recently nearby", "a ribbon's cloth and words")
-Eq(Keys(J.BuildOrder()), "people journey nearby settings",
+Eq(Keys(J.Ribbons()), "journey progress people guild nearby settings", "the ribbons, left to right")
+Eq(J.Ribbons()[5].colour .. " " .. J.Ribbons()[5].label, "purple Recently nearby", "a ribbon's cloth and words")
+Eq(Keys(J.BuildOrder()), "people journey progress nearby guild settings",
     "the pages are not built in the book's old order (the golden dump's frames follow it)")
-Eq(Keys(J.PagesByKey()), "journey nearby people settings", "the containers' order")
+Eq(Keys(J.PagesByKey()), "guild journey nearby people progress settings", "the containers' order")
 Eq(J.Page("frontispiece"), nil, "the frontispiece is still a page")
 Eq(J.Page("front"), nil, "the front matter is still a page")
 Eq(J.Page("people").leaf, 2, "People does not lie second")
 Eq(J.Page("settings").leaf, -1, "the settings do not lie last")
 Check(J.Page("people").leaves ~= nil, "People has no leaf inside it")
-Eq(J.StackCounts(), 4, "four pages in the stack")
+Eq(J.StackCounts(), 6, "six pages in the stack")
 
 --------------------------------------------------------------------------
 Section("what a page must say")
@@ -97,7 +97,7 @@ Section("a page of the test's own: its ribbon, build, refresh and leaf")
 
 local built, refreshed, goneBuilt = nil, 0, false
 J.RegisterPage("test", {
-    order = 35, ribbon = { colour = "red", label = "Test page" }, leaf = -3,
+    order = 35, ribbon = { colour = "red", label = "Test page" }, leaf = -4,
     build = function(container, panel)
         built = { container = container, panel = panel, frame = CreateFrame("Frame", nil, container) }
     end,
@@ -107,15 +107,15 @@ J.RegisterPage("test", {
     end,
 })
 -- Registered and taken out again before the book is made: no trace.
-J.RegisterPage("gone", { order = 5, ribbon = { colour = "green", label = "Gone" }, leaf = 3,
+J.RegisterPage("gone", { order = 5, ribbon = { colour = "green", label = "Gone" }, leaf = 4,
     build = function() goneBuilt = true end })
-Eq(Keys(J.Ribbons()), "gone journey people nearby test settings", "the page's ribbon not in its order")
+Eq(Keys(J.Ribbons()), "gone journey progress people guild nearby test settings", "the page's ribbon not in its order")
 Check(J.RemovePage("gone") ~= nil, "a page taken out was not found")
 Eq(J.RemovePage("gone"), nil, "a page taken out twice")
-Eq(Keys(J.Ribbons()), "journey people nearby test settings", "the ribbons with the test's page")
-Eq(Keys(J.BuildOrder()), "people journey nearby settings test",
+Eq(Keys(J.Ribbons()), "journey progress people guild nearby test settings", "the ribbons with the test's page")
+Eq(Keys(J.BuildOrder()), "people journey progress nearby guild settings test",
     "a page that says no buildOrder is not built after the others")
-Eq(J.StackCounts(), 5, "the test's page not in the stack")
+Eq(J.StackCounts(), 7, "the test's page not in the stack")
 
 -- The order the book builds them in, as it is made.
 local madeOrder = {}
@@ -128,7 +128,7 @@ for _, spec in ipairs(J.Pages()) do
 end
 ns.UI.ShowJournal()
 local book = J.journal
-Eq(table.concat(madeOrder, " "), "people journey nearby settings test",
+Eq(table.concat(madeOrder, " "), "people journey progress nearby guild settings test",
     "the book did not build its pages in their build order")
 -- The containers were made by key, before any page was built into one.
 local made = {}
@@ -147,7 +147,7 @@ Eq(refreshed, 0, "a page refreshed while another was open")
 local function X(key) return book.ribbons[key].recorded.points[1].args[3] end
 Check(book.ribbons.test and book.ribbons.test.label == "Test page", "the page has no ribbon")
 Eq(X("journey") .. " " .. X("people") .. " " .. X("nearby") .. " " .. X("test") .. " " .. X("settings"),
-    "90 120 150 180 210", "the ribbons' places")
+    "90 150 210 240 270", "the ribbons' places")
 
 -- Pulled, it turns the book to the page and refreshes it.
 book.ribbons.test:Click()
@@ -162,8 +162,8 @@ Check(ns.UI.JournalShowing("test"), "JournalShowing does not know the page")
 -- Third from the back: under it on the right, the settings, Recently
 -- nearby and the flyleaves.
 local function Stack() return book.book.stackPages[1] .. "/" .. book.book.stackPages[2] end
-local pages = math.min(25, 5 + ns.Diary.Count())
-Eq(Stack(), (pages - 3) .. "/" .. (2 + 2), "the page's place in the stack")
+local pages = math.min(25, 7 + ns.Diary.Count())
+Eq(Stack(), (pages - 4) .. "/" .. (2 + 3), "the page's place in the stack")
 ns.UI.SetJournalView("settings")
 Eq(Stack(), (pages - 1) .. "/2", "the settings' place with the test's page in the book")
 ns.UI.SetJournalView("journey")

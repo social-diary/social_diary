@@ -204,6 +204,31 @@ local function BuildPage(parent)
     page.name:SetPoint("TOPLEFT", LEFT_X, -HEAD.name)
     page.who = Style.Text(parent, FONT.faded)
     page.who:SetPoint("TOPLEFT", LEFT_X, -HEAD.who)
+
+    -- The name opens a picker of the user's characters whose diary to show
+    -- (UI/Journey/Viewing.lua), shown only where there is more than one
+    -- (FillHeader toggles it). A faded chevron after the name is the
+    -- affordance; the button covers the name and the chevron both.
+    page.nameChevron = parent:CreateTexture(nil, "ARTWORK")
+    page.nameChevron:SetTexture("Interface\\Buttons\\UI-SortArrow")
+    page.nameChevron:SetSize(14, 14)
+    page.nameChevron:SetVertexColor(0.42, 0.36, 0.26)
+    page.nameChevron:SetPoint("LEFT", page.name, "RIGHT", 4, 0)
+    page.nameChevron:Hide()
+    page.nameButton = CreateFrame("Button", nil, parent)
+    page.nameButton:SetPoint("TOPLEFT", page.name, "TOPLEFT", -2, 2)
+    page.nameButton:SetPoint("BOTTOMRIGHT", page.nameChevron, "BOTTOMRIGHT", 2, -2)
+    page.nameButton:SetFrameLevel(parent:GetFrameLevel() + 5)
+    page.nameButton:RegisterForClicks("LeftButtonUp")
+    page.nameButton:SetScript("OnClick", function(self) ns.UI.YourDiary.OpenCharacterMenu(self) end)
+    page.nameButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:AddLine(ns.L["View another character's diary"])
+        GameTooltip:Show()
+    end)
+    page.nameButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.nameButton:Hide()
+
     page.rule = parent:CreateTexture(nil, "ARTWORK")
     page.rule:SetSize(HEAD.ruleW, 1)
     page.rule:SetPoint("TOPLEFT", LEFT_X, -HEAD.rule)
@@ -296,7 +321,7 @@ end
 -- stop or road still open included, or a level reached), or "on" or "off"
 -- for the empty page, by the setting.
 local function State()
-    local j = ns.Journey.Mine()
+    local j = ns.Journey.For(ns.UI.YourDiary.ViewingGUID())
     if ns.Journey.Any(j) then return "entries" end
     return ns.JourneyCapture.On() and "on" or "off"
 end
@@ -550,7 +575,7 @@ function ns.UI.RefreshJourneyPage(opening)
         return
     end
 
-    local recap, ctx = ns.JourneyRecap.For(ns.ownGUID)
+    local recap, ctx = ns.JourneyRecap.For(ns.UI.YourDiary.ViewingGUID())
     if not recap then return end
     local now = ns.Now()
     local day = ns.DayStart(now)

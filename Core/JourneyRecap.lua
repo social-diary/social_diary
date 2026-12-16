@@ -365,7 +365,11 @@ local Offer
 -- time in each, the longest stops in the order made, dungeons, flights, who you were with,
 -- fights and notes.
 local function Gather(j, a, b, ctx)
-    local e = { from = a, to = b, places = {}, stops = {}, dungeons = {}, flights = {},
+    -- `journey` is the road being read, so a prose paragraph may reach a
+    -- journey-wide series that is no moment of its own (Features/Wealth, the
+    -- purse: a quiet line, no mark on the map, so nothing is gathered into the
+    -- entry for it). Read only; never written back.
+    local e = { from = a, to = b, journey = j, places = {}, stops = {}, dungeons = {}, flights = {},
         people = {}, fights = {}, notes = {}, deaths = {}, roads = {}, hidden = {}, seconds = 0 }
     for _, spec in ipairs(MOMENTS) do e[spec.entry] = {} end
     local byMap = {}

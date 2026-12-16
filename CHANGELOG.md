@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Shiny new Things
+
+- _Your Diary_ can now show any of your characters, not only this one
+- A _Progress_ page: your levels, gold and profession milestones as a ledger
+- Crafting milestones: your first green, blue and epic made, and recipes found in dungeons
+- A _Guild Diary_: the time you have spent with each guild-mate
+
 ## [5.2.0]
 
 With this update, the diary now marks players you've already met in the Dungeon Finder window with a paper strip, so you can see who you know in a group before you join. Also, Searching _Recently nearby_ now searches all days instead of just the selected one, and the look and feel settings get a page of their own.
