@@ -159,20 +159,20 @@ J.ribbons.people:Click()
 Check(J.views.people:IsShown() and J.ribbons.people.active, "the red ribbon did not turn back")
 ns.UI.SelectPerson(nil)
 
--- The stack beneath follows the page and the diary: four pages of its
+-- The stack beneath follows the page and the diary: six pages of its
 -- own and one per entry (three here), two flyleaves at the back. Your
 -- Diary is the first page, People the second, Recently nearby and the
 -- settings at the back.
 local function Stack() return J.book.stackPages[1] .. "/" .. J.book.stackPages[2] end
-Eq(Stack(), "1/7", "People's stack")
+Eq(Stack(), "1/9", "People's stack")
 J.ribbons.journey:Click()
-Eq(Stack(), "0/8", "Your Diary's stack")
+Eq(Stack(), "0/10", "Your Diary's stack")
 J.ribbons.nearby:Click()
-Eq(Stack(), "5/3", "Recently nearby's stack")
+Eq(Stack(), "7/3", "Recently nearby's stack")
 J.ribbons.settings:Click()
-Eq(Stack(), "6/2", "the settings' stack")
+Eq(Stack(), "8/2", "the settings' stack")
 J.ribbons.people:Click()
-Eq(Stack(), "1/7", "the stack did not move back for People")
+Eq(Stack(), "1/9", "the stack did not move back for People")
 
 -- The entries' pages are leafed through in the order they are read: the
 -- first person opened lies on the page after People's, the next after
@@ -181,32 +181,32 @@ Eq(Stack(), "1/7", "the stack did not move back for People")
 ns.UI.CloseJournal()
 ns.UI.ShowJournal()
 ns.UI.SelectPerson(B)
-Eq(Stack(), "2/6", "the first entry read")
+Eq(Stack(), "2/8", "the first entry read")
 ns.UI.SelectPerson(A)
-Eq(Stack(), "3/5", "the second entry read: one page on")
+Eq(Stack(), "3/7", "the second entry read: one page on")
 ns.UI.SelectPerson(B)
-Eq(Stack(), "2/6", "the first entry again: back to its page")
+Eq(Stack(), "2/8", "the first entry again: back to its page")
 ns.UI.SelectPerson(C)
-Eq(Stack(), "4/4", "the third entry read: the next page, not the back")
+Eq(Stack(), "4/6", "the third entry read: the next page, not the back")
 J.ribbons.settings:Click()
-Eq(Stack(), "6/2", "the settings' stack with someone selected")
+Eq(Stack(), "8/2", "the settings' stack with someone selected")
 J.ribbons.people:Click()
-Eq(Stack(), "4/4", "back on People: the selected entry's page again")
+Eq(Stack(), "4/6", "back on People: the selected entry's page again")
 ns.UI.SelectPerson(nil)
-Eq(Stack(), "1/7", "nobody selected: People's own page")
+Eq(Stack(), "1/9", "nobody selected: People's own page")
 
 -- Read past the pages there are, the rest share the last.
 local Count = ns.Diary.Count
 ns.Diary.Count = function() return 1 end
 ns.UI.SelectPerson(C)
-Eq(Stack(), "2/4", "more read than pages: the last entry page")
+Eq(Stack(), "2/6", "more read than pages: the last entry page")
 ns.Diary.Count = Count
 ns.UI.SelectPerson(nil)
 
 ns.UI.CloseJournal()
 ns.UI.ShowJournal()
 ns.UI.SelectPerson(C)
-Eq(Stack(), "2/6", "reopened, the book starts over")
+Eq(Stack(), "2/8", "reopened, the book starts over")
 ns.UI.SelectPerson(nil)
 
 -- It grows up to 25 pages; past six on a side the edges get finer, so the
@@ -219,7 +219,7 @@ Check(leftIn > -1 and leftIn < 1, "a full side overran its room: " .. leftIn)
 Check(rightIn > 6 and rightIn < 10, "two pages on a side: " .. rightIn)
 ns.Diary.Count = Count
 ns.UI.RefreshJournal()
-Eq(Stack(), "1/7", "the stack did not shrink back with the diary")
+Eq(Stack(), "1/9", "the stack did not shrink back with the diary")
 
 -- The list is grouped: a heading row, then people under it.
 local function PersonRows()

@@ -32,6 +32,8 @@ local LOOSE = {
     RefreshTimeline = "tests",
     RefreshNearbyPage = "tests",
     RefreshJourneyPage = "tests",
+    RefreshGuildPage = "tests",
+    RefreshProgressPage = "tests",
     RedrawJourneyPage = "Dev",      -- /sd journey, the tests, plate_dump.lua
     OpenZoneSheet = "tests",
     OpenVisit = "tests",            -- the table spread's one way in (DGN-1); the super plate's next
@@ -69,6 +71,8 @@ local LOOSE = {
     -- Test hooks: each returns (or is) a page's or a window's state
     JourneyPage = "tests",          -- also Dev and plate_dump.lua
     NearbyPage = "tests",           -- set when the page is built
+    GuildPage = "tests",            -- set when the page is built
+    ProgressPage = "tests",         -- set when the page is built
     SettingsPage = "tests",
     Slip = "tests",
     OnUnitTooltip = "tests",        -- kept for a tooltip test; none reads it yet

@@ -200,7 +200,8 @@ local LOOSE = { x = 160, y = 442, steps = 6, outer = 4, inner = 2,
 local BOOK = { x = 238, y = 96, w = 250, h = 330, title = "SOCIAL\nDIARY" }
 local RIBBONS = {
     top = 322, width = 16, notch = 6, edge = 2, sheen = { 4, 3, 0.14 }, shadow = { 1, 1, 0.30 },
-    at = { journey = { 40, 64, 4 }, people = { 62, 52, -2 }, nearby = { 84, 70, 6 }, settings = { 106, 46, 1 } },
+    at = { journey = { 40, 64, 4 }, progress = { 54, 58, 2 }, people = { 68, 52, -2 }, guild = { 82, 60, -4 },
+        nearby = { 96, 70, 6 }, settings = { 110, 46, 1 } },
 }
 
 -- The diary's note, beside the book: its top left and size, its margin and

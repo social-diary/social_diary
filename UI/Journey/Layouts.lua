@@ -88,7 +88,7 @@ end
 local function PlatesOf(e)
     local page = YourDiary.page
     if e.plates then return e.plates, e.layout, e.pattern end
-    local j = ns.Journey.For(ns.ownGUID)
+    local j = ns.Journey.For(ns.UI.YourDiary.ViewingGUID())
     local plates, layout, key, cover = {}, nil, nil, nil
     for n = 1, #SMALLEST do
         local aw, ah = SMALLEST[n][1], SMALLEST[n][2]
@@ -129,7 +129,7 @@ local function SheetOf(mapID)
     local page = YourDiary.page
     local sheet = page.sheets[mapID]
     if not sheet then
-        sheet = ns.JourneyRecap.Sheet(ns.Journey.For(ns.ownGUID), mapID, page.ctx or {})
+        sheet = ns.JourneyRecap.Sheet(ns.Journey.For(ns.UI.YourDiary.ViewingGUID()), mapID, page.ctx or {})
         page.sheets[mapID] = sheet
     end
     return sheet
@@ -139,7 +139,7 @@ local function MomentsOf(e)
     local page = YourDiary.page
     local list = page.moments[e]
     if not list then
-        list = ns.JourneyRecap.Moments(ns.Journey.For(ns.ownGUID), e, page.ctx or {})
+        list = ns.JourneyRecap.Moments(ns.Journey.For(ns.UI.YourDiary.ViewingGUID()), e, page.ctx or {})
         page.moments[e] = list
     end
     return list

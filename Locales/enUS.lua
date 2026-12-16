@@ -304,6 +304,23 @@ ns.Locale.Add("enUS", {
     ["one more close call|%s more close calls##plural"] = "one more close call|%s more close calls",
     ["a close call"] = "a close call",
     ["a close call with %s"] = "a close call with %s",
+    -- Features/CraftMilestones/Kind.lua
+    ["Crafted your first %1$s: %2$s##craft"] = "Crafted your first %1$s: %2$s",
+    ["Crafted your first %s##craft"] = "Crafted your first %s",
+    ["Discovered %s in a dungeon"] = "Discovered %s in a dungeon",
+    -- Features/CraftMilestones/Text.lua
+    ["blue##quality"] = "blue",
+    ["green##quality"] = "green",
+    ["orange##quality"] = "orange",
+    ["purple##quality"] = "purple",
+    ["your first %1$s, %2$s##craft"] = "your first %1$s, %2$s",
+    ["your first %s##craftcolour"] = "your first %s",
+    ["your first craft"] = "your first craft",
+    ["your first craft, %s"] = "your first craft, %s",
+    ["A first craft"] = "A first craft",
+    ["first %s##craftrow"] = "first %s",
+    ["You made %s."] = "You made %s.",
+    ["%s first crafts##n"] = "%s first crafts",
     -- Features/CrafterDetection/Kind.lua
     ["wore what changed hands between you"] = "wore what changed hands between you",
     ["{You} wore the %s they sold {you}"] = "{You} wore the %s they sold {you}",
@@ -748,6 +765,8 @@ ns.Locale.Add("enUS", {
     ["Your %1$s made way for %2$s."] = "Your %1$s made way for %2$s.",
     ["You put on a new piece of gear.|You put on %s new pieces of gear.##plural"] = "You put on a new piece of gear.|You put on %s new pieces of gear.",
     ["one more piece of gear went on besides.|%s more pieces of gear went on besides.##plural"] = "one more piece of gear went on besides.|%s more pieces of gear went on besides.",
+    -- Features/Wealth/Text.lua
+    ["Your purse passed %s gold."] = "Your purse passed %s gold.",
     -- Features/Witnesses/Kind.lua
     ["%1$s watched {you} die to %2$s"] = "%1$s watched {you} die to %2$s",
     ["%1$s watched {you} die to %2$s %3$s##zone"] = "%1$s watched {you} die to %2$s %3$s",
@@ -1012,6 +1031,15 @@ ns.Locale.Add("enUS", {
     ["Or press a button"] = "Or press a button",
     ["Everyone you cross paths with is saved for %s."] = "Everyone you cross paths with is saved for %s.",
     ["One is there already.|%d are there already.##plural"] = "One is there already.|%d are there already.",
+    -- UI/Journal/Guild.lua
+    ["Which guild"] = "Which guild",
+    ["Guild Diary"] = "Guild Diary",
+    ["No guild"] = "No guild",
+    ["No guild-mates recorded yet."] = "No guild-mates recorded yet.",
+    ["You are not in a guild."] = "You are not in a guild.",
+    -- UI/Journal/GuildPad.lua
+    ["Go to the guild-mates"] = "Go to the guild-mates",
+    ["Back to the guild-mates"] = "Back to the guild-mates",
     -- UI/Journal/HintPad.lua
     ["Put the hint away"] = "Put the hint away",
     -- UI/Journal/Hints.lua
@@ -1267,6 +1295,7 @@ ns.Locale.Add("enUS", {
     ["Go to the names"] = "Go to the names",
     ["Back to the sheet"] = "Back to the sheet",
     -- UI/Journey/Page.lua
+    ["View another character's diary"] = "View another character's diary",
     ["Your road is not being kept just now."] = "Your road is not being kept just now.",
     ["Keep it again"] = "Keep it again",
     ["Your Diary"] = "Your Diary",
@@ -1811,6 +1840,8 @@ ns.Locale.Add("enUS", {
     ["levels %1$d to %2$d"] = "levels %1$d to %2$d",
     ["level %s"] = "level %s",
     ["a fight|%d fights##plural"] = "a fight|%d fights",
+    -- UI/Journey/Viewing.lua
+    ["Whose diary to show"] = "Whose diary to show",
     -- UI/Kit/Confirm.lua
     ["Delete"] = "Delete",
     ["Cancel"] = "Cancel",
@@ -1881,6 +1912,15 @@ ns.Locale.Add("enUS", {
     -- UI/Paper/Strip.lua
     ["“##quote open"] = "“",
     ["”##quote close"] = "”",
+    -- UI/Progress/Page.lua
+    ["Whose professions"] = "Whose professions",
+    ["%1$s reached %2$s##profession tier"] = "%1$s reached %2$s",
+    ["Professions"] = "Professions",
+    ["Nothing of this character's trades is kept yet."] = "Nothing of this character's trades is kept yet.",
+    -- UI/Progress/ProgressPad.lua
+    ["Go to the milestones"] = "Go to the milestones",
+    ["Open the plate"] = "Open the plate",
+    ["Back to the milestones"] = "Back to the milestones",
     -- UI/Settings/Macro.lua
     ["Open Social Diary"] = "Open Social Diary",
     ["Your macros are full, so there is no room for it. %s works anywhere, typed in chat."] = "Your macros are full, so there is no room for it. %s works anywhere, typed in chat.",

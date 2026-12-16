@@ -393,7 +393,7 @@ function Parts.Marks(shared)
             local e = pool.e
             -- (less the deaths the player left off the page, Core/Chosen.lua:
             -- their cross goes with them)
-            local count = ns.Chosen.DeathsShown(ns.Journey.For(ns.ownGUID), pool.segs or { pool.seg }, pool.deaths)
+            local count = ns.Chosen.DeathsShown(ns.Journey.For(ns.UI.YourDiary.ViewingGUID()), pool.segs or { pool.seg }, pool.deaths)
             if pool.drawn and count > 0 then
                 local d = Trail.Extent(e, -D, -D) + DEATH.gap
                 pool.cx, pool.cy = Apart(e.x - d * D, e.y - d * D, DEATH.dot / 2, -D, -D)

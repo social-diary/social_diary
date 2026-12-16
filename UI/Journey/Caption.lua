@@ -323,7 +323,7 @@ local function DrawPlates(e)
         page.nothing:Show()
         return 0
     end
-    local j = ns.Journey.For(ns.ownGUID)
+    local j = ns.Journey.For(ns.UI.YourDiary.ViewingGUID())
     local began = j and j.startedAt
     -- FL tries its print tucked into the full plate's row first (`tucked`,
     -- F+L) where both plates are held by their windows there; whether it

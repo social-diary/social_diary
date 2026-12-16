@@ -77,6 +77,12 @@ local DIARY = {
     -- records) carries `imported`, a field no older record has.
     imports = {},
 
+    -- [guildName] = a snapshot of the guild's roster (Core/Progress/GuildRoster.lua):
+    -- { at, members = <packed> }, so the Guild Diary (Core/GuildDiary.lua) can
+    -- list every guild-mate. New and additive: an older diary gets it empty
+    -- from here, no step.
+    guilds = {},
+
     -- Bookkeeping that is about the addon rather than about other players.
     meta = {
         lastLogin = nil,
@@ -1156,6 +1162,14 @@ function ns.TouchOwnCharacter()
     entry.surname = surname or entry.surname
     entry.realm = ns.Plain(GetRealmName())
     entry.level = ns.Plain(UnitLevel("player"), entry.level)
+    -- The class token ("DRUID"), for the character picker's colours
+    -- (UI/Journey/Viewing.lua). Additive: an older own entry gets it at this
+    -- character's next login.
+    entry.class = ns.Plain(select(2, UnitClass("player"))) or entry.class
+    -- The guild name, for the Guild Diary (Core/GuildDiary.lua). Best-effort
+    -- at login (guild data may load a moment later); kept if the client has
+    -- none yet rather than wiped. Additive, no schema change.
+    entry.guild = (GetGuildInfo and ns.Plain((GetGuildInfo("player")))) or entry.guild
     entry.lastLogin = ns.Now()
     own[guid] = entry
 

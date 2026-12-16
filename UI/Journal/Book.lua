@@ -428,6 +428,8 @@ end
 -- Diary to begin with (JRN-16). Opened on someone, it opens on them, and
 -- the parcel keeps offering the introduction until it has been seen.
 function ns.UI.ShowJournal(guid)
+    -- Each opening starts on the current character (UI/Journey/Viewing.lua).
+    if ns.UI.YourDiary and ns.UI.YourDiary.ResetViewing then ns.UI.YourDiary.ResetViewing() end
     J.journal = J.journal or Build()
     -- A book opened afresh is leafed through from the start again, and
     -- counts as an opening for the hints (Core/Hints.lua).

@@ -533,6 +533,12 @@ Style.RIBBONS = {
     -- Your Diary's (8.11): bottle green, the first ribbon.
     green = { cloth = { 0.15, 0.30, 0.17 }, edge = { 0.06, 0.14, 0.07 },
         drape = { 0, 0.8, 1.6, 3.0, 3.8 }, twist = { 14, 8, 0.18 } },
+    -- The Guild Diary's: steel blue.
+    blue = { cloth = { 0.13, 0.26, 0.42 }, edge = { 0.05, 0.12, 0.21 },
+        drape = { 0, 0.8, 1.6, 3.0, 3.8 }, twist = { 14, 8, 0.18 } },
+    -- The Progress page's: amber.
+    amber = { cloth = { 0.46, 0.32, 0.10 }, edge = { 0.26, 0.17, 0.05 },
+        drape = { 0, 0.8, 1.6, 3.0, 3.8 }, twist = { 14, 8, 0.18 } },
 }
 local SHEEN = { 1, 0.6, 0.55 }
 

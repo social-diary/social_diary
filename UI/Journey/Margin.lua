@@ -426,7 +426,7 @@ local function MarginNote(plate, e, it, named)
         local record = guid and ns.db.characters[guid]
         sex = sex or (record and record.sex)
         local what, whats = Text.MarginWhat(g.moments, e.level,
-            { who = guid, j = ns.Journey.Mine(), index = page.fights, sex = sex })
+            { who = guid, j = ns.Journey.For(ns.UI.YourDiary.ViewingGUID()), index = page.fights, sex = sex })
         local seed = table.concat({ seedWho, plate.mapID or 0, level }, ":")
         strip:SetNote({ name = name or Text.MarginWho(guid), names = names, whats = whats,
             what = what, quote = quote,
