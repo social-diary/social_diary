@@ -166,6 +166,34 @@ Eq(Caption({ CLOSE, LUCK }), "Got away from a Plainstrider with 6%" .. NB .. "he
     .. "Plainstriders for 7" .. NB .. "Plainstrider Meat.", "a close call and bad luck")
 Eq(Caption({ LUCK }), "31" .. NB .. "Plainstriders for 7" .. NB .. "Plainstrider Meat.", "bad luck alone")
 
+-- A full stop is taken off and checked for as a whole character: the
+-- Chinese full stop (U+3002) is three bytes, and cutting one off left half
+-- a character the client draws as a box.
+local STOP = "\227\128\130"
+Eq(Text.Unstopped("Got away."), "Got away", "the English full stop taken off")
+Eq(Text.Unstopped("Got away" .. STOP), "Got away", "the Chinese full stop taken off whole")
+Eq(Text.Unstopped("Got away"), "Got away", "no full stop, nothing taken off")
+Eq(Text.Unstopped("Got away\227\128\129"), "Got away\227\128\129", "a comma sharing its first bytes is kept")
+Eq(Text.Unstopped(""), "", "nothing stays nothing")
+Check(Text.Stopped("20 Min.") and Text.Stopped("Got away" .. STOP), "both full stops end a sentence")
+Check(not Text.Stopped("Got away") and not Text.Stopped(""), "and nothing else does")
+do
+    local KEYS = { "Got away from %1$s with %2$s.", "%s.", "A close call" }
+    local was = {}
+    for i, key in ipairs(KEYS) do was[i] = rawget(ns.L, key) end
+    -- Words as a Chinese translation writes them: its own full stop.
+    rawset(ns.L, KEYS[1], "Away from %1$s with %2$s" .. STOP)
+    rawset(ns.L, KEYS[2], "%s" .. STOP)
+    Eq(Caption({ CLOSE }), "Away from a Plainstrider with 6%" .. NB .. "health" .. STOP,
+        "a close call alone keeps its full stop whole")
+    Eq(Caption({ CLOSE, LUCK }), "Away from a Plainstrider with 6%" .. NB .. "health, and 31" .. NB
+        .. "Plainstriders for 7" .. NB .. "Plainstrider Meat" .. STOP, "and leads a list with no half character")
+    rawset(ns.L, KEYS[3], "A close call" .. STOP)
+    Eq(Caption({ CLOSE }, true), "A close call" .. STOP, "no second full stop after a Chinese one")
+    for i, key in ipairs(KEYS) do rawset(ns.L, key, was[i]) end
+end
+Eq(Caption({ CLOSE }), "Got away from a Plainstrider with 6%" .. NB .. "health.", "the English words again")
+
 --------------------------------------------------------------------------
 Section("on the plate")
 
