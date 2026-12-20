@@ -12,6 +12,7 @@ local addonName, ns = ...
 local CloseCalls = ns.CloseCalls
 local Text = ns.UI.JourneyText
 local Capital, Health, NUMBER, When = Text.Capital, Text.Health, Text.NUMBER, Text.When
+local Unstopped = Text.Unstopped
 local L, Fmt = ns.L, ns.Fmt
 
 -- A close call's creature in a sentence: "a Plainstrider", "Hogger", "a
@@ -212,7 +213,7 @@ Text.RegisterCaption("close", {
     moment = "close",
     take = function(m) return m.call end,
     lead = { at = 60, say = function(calls, c)
-        if #calls == 1 then return c.said.close and L["A close call"] or CloseCalls.Sentence(calls[1]):sub(1, -2) end
+        if #calls == 1 then return c.said.close and L["A close call"] or Unstopped(CloseCalls.Sentence(calls[1])) end
         return Capital(Calls(calls, c))
     end },
     tail = { at = 50, say = Calls },
