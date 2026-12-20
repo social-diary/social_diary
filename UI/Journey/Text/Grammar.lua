@@ -108,6 +108,31 @@ local function Health(call)
     return Glue(Fmt(L["%d%% health"], call.pct or 0))
 end
 
+-- The full stops a sentence may end in, as bytes: the English "." and the
+-- Chinese full stop (U+3002, three bytes in UTF-8). A translated sentence
+-- ends in its language's own, so cutting a byte off one would leave half a
+-- character, which the client draws as a box.
+local STOPS = { ".", "\227\128\130" }
+
+-- How many bytes the full stop `text` ends in takes, or nil.
+local function StopBytes(text)
+    for _, stop in ipairs(STOPS) do
+        if text:sub(-#stop) == stop then return #stop end
+    end
+    return nil
+end
+
+-- Whether `text` ends in a full stop.
+local function Stopped(text)
+    return StopBytes(text) ~= nil
+end
+
+-- `text` without the full stop it ends in, else as it is.
+local function Unstopped(text)
+    local n = StopBytes(text)
+    return n and text:sub(1, -n - 1) or text
+end
+
 -- A number held to the word after it, as a time is ("31 Plainstriders"
 -- never breaks after the 31); the rest of the words may wrap.
 local function Count(n, words)
@@ -277,6 +302,8 @@ end
 --   ItemWord(n, item)     an item's name for `n` of it ("Plainstrider Meat")
 --   Items(n, item)        "one Hezrul's Head", "7 Plainstrider Meat"
 --   Health(call)          "6% health", glued
+--   Stopped(text)         whether it ends in a full stop ("." or U+3002)
+--   Unstopped(text)       it without that full stop, whole characters
 --   Written(text)         the player's words, escapes taken out
 --   List(items, opts)     "A, B and 2 others" (ns.UI.Format.List)
 -- Each is set where it is written: Duration, Spoken, WORDS, Day and When
@@ -286,4 +313,5 @@ Text.Glue, Text.Capital, Text.MapName, Text.Who = Glue, Capital, MapName, Who
 Text.Upper = Upper
 Text.Times, Text.NUMBER, Text.Count, Text.ItemWord, Text.Items = Times, NUMBER, Count, ItemWord, Items
 Text.Health, Text.Counts = Health, Counts
+Text.Stopped, Text.Unstopped = Stopped, Unstopped
 Text.List = List

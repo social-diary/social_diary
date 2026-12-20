@@ -15,6 +15,7 @@ local Text = ns.UI.JourneyText
 local List = Format.List
 local Spoken, Capital, MapName, Day = Text.Spoken, Text.Capital, Text.MapName, Text.Day
 local Duration, NUMBER, Short = Text.Duration, Text.NUMBER, Text.Short
+local Stopped = Text.Stopped
 local L, Fmt = ns.L, ns.Fmt
 
 -- "today", "yesterday", "Tuesday", or "4 October" past a week: the day a
@@ -321,8 +322,9 @@ function Text.PlateCaption(plate, began, said)
         text = Fmt(i == #tail and L["%1$s, and %2$s##list"] or L["%1$s, %2$s##list"], text, words)
     end
     -- No second full stop after one a translation's abbreviation brings
-    -- ("20 Min."); the English words never end in one.
-    if text:sub(-1) ~= "." then text = Fmt(L["%s."], text) end
+    -- ("20 Min.") or a Chinese sentence's own (U+3002); the English words
+    -- never end in one.
+    if not Stopped(text) then text = Fmt(L["%s."], text) end
     for _, coda in ipairs(C.codas) do
         local sentence = coda.spec.coda.say(c)
         if sentence then text = text .. " " .. sentence end
